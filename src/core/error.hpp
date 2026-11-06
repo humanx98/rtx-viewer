@@ -1,0 +1,58 @@
+#pragma once
+
+#include <expected>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace rtx::core {
+
+// Recoverable failure categories. Every fallible operation in the project returns
+// std::expected<T, Error>; exceptions and process termination are reserved for unrecoverable
+// states (constitution, Principle I).
+enum class ErrorCode {
+    FileNotFound,
+    FileRead,
+    ParseError,
+    IndexOutOfRange,
+    EmptyMesh,
+    DegenerateMesh,
+    NoCapableDevice,
+    Vulkan,
+    Dialog,
+};
+
+struct Error {
+    ErrorCode code;
+    std::string message;  // human-readable; load errors include the file name
+};
+
+[[nodiscard]] constexpr std::string_view toString(ErrorCode code) noexcept {
+    switch (code) {
+    case ErrorCode::FileNotFound:
+        return "file not found";
+    case ErrorCode::FileRead:
+        return "file read error";
+    case ErrorCode::ParseError:
+        return "parse error";
+    case ErrorCode::IndexOutOfRange:
+        return "index out of range";
+    case ErrorCode::EmptyMesh:
+        return "empty mesh";
+    case ErrorCode::DegenerateMesh:
+        return "degenerate mesh";
+    case ErrorCode::NoCapableDevice:
+        return "no capable device";
+    case ErrorCode::Vulkan:
+        return "Vulkan error";
+    case ErrorCode::Dialog:
+        return "dialog error";
+    }
+    return "unknown error";
+}
+
+[[nodiscard]] inline std::unexpected<Error> makeError(ErrorCode code, std::string message) {
+    return std::unexpected(Error{code, std::move(message)});
+}
+
+}  // namespace rtx::core

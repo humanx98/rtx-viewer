@@ -1,0 +1,23 @@
+# Build output
+build/
+bin/
+obj/
+out/
+*.o
+*.a
+*.so
+*.spv
+
+# Tooling caches
+.cache/
+compile_commands.json
+*.log
+.env*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp

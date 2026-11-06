@@ -1,0 +1,174 @@
+#include "ui/main_window.hpp"
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace rtx::ui {
+
+namespace {
+
+constexpr const char* kViewportTitle = "Viewport";
+constexpr const char* kStatsTitle = "Stats";
+
+void centeredText(ImVec2 origin, ImVec2 size, const std::string& text, ImU32 color) {
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    const float wrapWidth = std::max(100.0F, size.x - 40.0F);
+    const ImVec2 textSize =
+        ImGui::CalcTextSize(text.c_str(), nullptr, false, wrapWidth);
+    const ImVec2 pos{origin.x + (size.x - textSize.x) * 0.5F,
+                     origin.y + (size.y - textSize.y) * 0.5F};
+    drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, color, text.c_str(), nullptr,
+                      wrapWidth);
+}
+
+}  // namespace
+
+void MainWindow::buildDockLayout(std::uint32_t dockspaceId) {
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::DockBuilderRemoveNode(dockspaceId);
+    ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dockspaceId, viewport->WorkSize);
+
+    ImGuiID center = 0;
+    const ImGuiID right =
+        ImGui::DockBuilderSplitNode(dockspaceId, ImGuiDir_Right, 0.25F, nullptr, &center);
+    ImGui::DockBuilderDockWindow(kStatsTitle, right);
+    ImGui::DockBuilderDockWindow(kViewportTitle, center);
+    ImGui::DockBuilderFinish(dockspaceId);
+    layoutBuilt_ = true;
+}
+
+UiActions MainWindow::draw(const UiState& state, MessageLog& messages,
+                           const DrawFrameFn& drawFrame) {
+    UiActions actions;
+
+    drawMenuBar(state, actions);
+
+    const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+    const ImGuiID dockspaceId = ImGui::GetID("MainDockspace");
+    ImGui::DockSpaceOverViewport(dockspaceId, mainViewport, ImGuiDockNodeFlags_None);
+    if (!layoutBuilt_) {
+        buildDockLayout(dockspaceId);
+    }
+
+    drawViewportPanel(state, actions, drawFrame);
+    drawStatsPanel(state, messages);
+    return actions;
+}
+
+void MainWindow::drawMenuBar(const UiState& state, UiActions& actions) {
+    if (ImGui::BeginMainMenuBar()) {
+        if (ImGui::BeginMenu("File")) {
+            if (ImGui::MenuItem("Open OBJ...", "Ctrl+O", false, state.openEnabled)) {
+                actions.openRequested = true;
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Quit", "Ctrl+Q")) {
+                actions.quitRequested = true;
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::EndMainMenuBar();
+    }
+    if (!ImGui::GetIO().WantTextInput) {
+        if (state.openEnabled && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_O)) {
+            actions.openRequested = true;
+        }
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Q)) {
+            actions.quitRequested = true;
+        }
+    }
+}
+
+void MainWindow::drawViewportPanel(const UiState& state, UiActions& actions,
+                                   const DrawFrameFn& drawFrame) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
+    const bool open = ImGui::Begin(kViewportTitle, nullptr,
+                                   ImGuiWindowFlags_NoScrollbar |
+                                       ImGuiWindowFlags_NoScrollWithMouse |
+                                       ImGuiWindowFlags_NoCollapse);
+    ImGui::PopStyleVar();
+    if (!open) {
+        ImGui::End();
+        dragging_ = false;
+        return;
+    }
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const ImVec2 scale = io.DisplayFramebufferScale;
+    actions.viewportContentSize = {
+        static_cast<std::uint32_t>(std::max(0.0F, std::floor(avail.x * scale.x))),
+        static_cast<std::uint32_t>(std::max(0.0F, std::floor(avail.y * scale.y)))};
+    actions.viewportContentOrigin = {static_cast<std::int32_t>(std::lround(pos.x * scale.x)),
+                                     static_cast<std::int32_t>(std::lround(pos.y * scale.y))};
+    actions.viewportHovered = ImGui::IsWindowHovered();
+    actions.viewportFocused = ImGui::IsWindowFocused();
+
+    if (state.noDeviceMessage) {
+        centeredText(pos, avail, *state.noDeviceMessage, IM_COL32(255, 180, 120, 255));
+    } else {
+        drawFrame();
+    }
+
+    const bool loading = state.loadingFileName.has_value();
+    if (loading) {
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(pos, ImVec2(pos.x + avail.x, pos.y + avail.y),
+                                IM_COL32(0, 0, 0, 110));
+        centeredText(pos, avail, "Loading " + *state.loadingFileName + "…",
+                     IM_COL32(255, 255, 255, 255));
+    }
+
+    // Camera input: only while the panel is hovered or focused, and only when idle.
+    const bool inputAllowed = !loading && !state.noDeviceMessage;
+    if (inputAllowed) {
+        if (actions.viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            dragging_ = true;
+        }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            dragging_ = false;
+        }
+        if (dragging_) {
+            actions.cameraInput.dragDelta = {io.MouseDelta.x, io.MouseDelta.y};
+        }
+        if ((actions.viewportHovered || actions.viewportFocused) && !io.WantTextInput) {
+            actions.cameraInput.forward = ImGui::IsKeyDown(ImGuiKey_W);
+            actions.cameraInput.back = ImGui::IsKeyDown(ImGuiKey_S);
+            actions.cameraInput.left = ImGui::IsKeyDown(ImGuiKey_A);
+            actions.cameraInput.right = ImGui::IsKeyDown(ImGuiKey_D);
+        }
+    } else {
+        dragging_ = false;
+    }
+
+    ImGui::End();
+}
+
+void MainWindow::drawStatsPanel(const UiState& state, MessageLog& messages) {
+    if (ImGui::Begin(kStatsTitle, nullptr, ImGuiWindowFlags_NoCollapse)) {
+        ImGui::Text("Backend: %.*s", static_cast<int>(state.backendName.size()),
+                    state.backendName.data());
+        ImGui::Text("GPU: %.*s", static_cast<int>(state.gpuName.size()), state.gpuName.data());
+        if (state.stats.valid) {
+            ImGui::Text("GPU trace time (avg 0.5 s): %.2f ms", state.stats.avgGpuMs);
+            ImGui::Text("FPS: %.0f", state.stats.fps);
+        } else {
+            ImGui::TextUnformatted("GPU trace time (avg 0.5 s): —");
+            ImGui::TextUnformatted("FPS: —");
+        }
+        ImGui::Text("Objects: %zu", state.objectCount);
+        if (state.loadingFileName) {
+            ImGui::TextDisabled("Loading %s...", state.loadingFileName->c_str());
+        }
+        messages.draw();
+    }
+    ImGui::End();
+}
+
+}  // namespace rtx::ui

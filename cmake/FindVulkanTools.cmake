@@ -1,0 +1,63 @@
+# Detects the Vulkan SDK (headers, loader, glslc) and the system packages that the approved
+# submodules need. Every missing piece fails configuration with an actionable message
+# (constitution, Principle VII).
+
+find_package(Vulkan 1.3 COMPONENTS glslc)
+
+if(NOT Vulkan_FOUND)
+    message(FATAL_ERROR
+        "Vulkan SDK (headers + loader) not found.\n"
+        "Install the LunarG Vulkan SDK and set it up for this shell, e.g.\n"
+        "    source <sdk-root>/<version>/setup-env.sh\n"
+        "so that the VULKAN_SDK environment variable points at <version>/x86_64,\n"
+        "or install the system packages: libvulkan-dev vulkan-headers.")
+endif()
+
+if(NOT Vulkan_glslc_FOUND OR NOT Vulkan_GLSLC_EXECUTABLE)
+    message(FATAL_ERROR
+        "glslc (GLSL to SPIR-V compiler) not found.\n"
+        "It ships with the LunarG Vulkan SDK (source <sdk>/setup-env.sh) or install the\n"
+        "package 'shaderc' / 'glslc'. Shaders are compiled at build time; runtime shader\n"
+        "compilation is not permitted.")
+endif()
+
+message(STATUS "Vulkan headers: ${Vulkan_INCLUDE_DIRS}")
+message(STATUS "glslc: ${Vulkan_GLSLC_EXECUTABLE}")
+
+find_package(PkgConfig REQUIRED)
+
+# name;ubuntu package
+set(_rtx_required_pkgs
+    "gtk+-3.0;libgtk-3-dev (needed by nativefiledialog-extended)"
+    "wayland-client;libwayland-dev (needed by GLFW)"
+    "wayland-cursor;libwayland-dev (needed by GLFW)"
+    "wayland-egl;libwayland-dev (needed by GLFW)"
+    "xkbcommon;libxkbcommon-dev (needed by GLFW)"
+    "x11;xorg-dev (needed by GLFW)"
+    "xrandr;xorg-dev (needed by GLFW)"
+    "xinerama;xorg-dev (needed by GLFW)"
+    "xcursor;xorg-dev (needed by GLFW)"
+    "xi;xorg-dev (needed by GLFW)"
+)
+
+set(_rtx_missing "")
+foreach(_entry IN LISTS _rtx_required_pkgs)
+    list(GET _entry 0 _pkg)
+    list(GET _entry 1 _hint)
+    string(MAKE_C_IDENTIFIER "${_pkg}" _var)
+    pkg_check_modules(RTX_${_var} QUIET "${_pkg}")
+    if(NOT RTX_${_var}_FOUND)
+        list(APPEND _rtx_missing "  ${_pkg}  ->  ${_hint}")
+    endif()
+endforeach()
+
+if(_rtx_missing)
+    list(JOIN _rtx_missing "\n" _rtx_missing_text)
+    message(FATAL_ERROR
+        "Missing system development packages:\n${_rtx_missing_text}\n"
+        "On Ubuntu/Debian run:\n"
+        "    sudo apt install pkg-config libgtk-3-dev xorg-dev libwayland-dev libxkbcommon-dev")
+endif()
+
+unset(_rtx_required_pkgs)
+unset(_rtx_missing)

@@ -1,0 +1,6 @@
+# Flat quad in the z = 0 plane.
+v -2 -1 0
+v  2 -1 0
+v  2  1 0
+v -2  1 0
+f 1 2 3 4

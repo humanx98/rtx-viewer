@@ -1,0 +1,27 @@
+# Unit cube centered at the origin, outward-facing CCW triangles.
+v -0.5 -0.5 -0.5
+v  0.5 -0.5 -0.5
+v  0.5  0.5 -0.5
+v -0.5  0.5 -0.5
+v -0.5 -0.5  0.5
+v  0.5 -0.5  0.5
+v  0.5  0.5  0.5
+v -0.5  0.5  0.5
+# +Z
+f 5 6 7
+f 5 7 8
+# -Z
+f 2 1 4
+f 2 4 3
+# -X
+f 1 5 8
+f 1 8 4
+# +X
+f 6 2 3
+f 6 3 7
+# +Y
+f 8 7 3
+f 8 3 4
+# -Y
+f 1 2 6
+f 1 6 5

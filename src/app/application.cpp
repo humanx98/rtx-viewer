@@ -9,9 +9,14 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <format>
+#include <fstream>
 #include <span>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace rtx::app {
 
@@ -76,11 +81,9 @@ bool Application::initialize() {
     const auto devices = instance_->devices();
     for (const auto& d : devices) {
         core::logInfo("Device {}: {} (api {}.{})", d.id, d.name,
-                      render::apiVersionMajor(d.apiVersion),
-                      render::apiVersionMinor(d.apiVersion));
+                      render::apiVersionMajor(d.apiVersion), render::apiVersionMinor(d.apiVersion));
     }
-    const auto candidates =
-        render::evaluateDevices(devices, render::vulkan_rt::requirements());
+    const auto candidates = render::evaluateDevices(devices, render::vulkan_rt::requirements());
     std::optional<std::uint32_t> renderDeviceId;
     if (auto picked = render::pickDefaultDevice(candidates); picked) {
         auto renderer = render::vulkan_rt::createVulkanRtRenderer(*instance_, picked->id);
@@ -118,9 +121,17 @@ bool Application::initialize() {
     return true;
 }
 
-int Application::run() {
+int Application::run(std::span<const std::filesystem::path> objPaths) {
     if (!initialize()) {
         return 1;
+    }
+    pendingPaths_.assign(objPaths.begin(), objPaths.end());
+    if (const char* dump = std::getenv("RTX_VIEWER_DUMP_FRAME"); dump != nullptr && *dump != 0) {
+        dumpPath_ = std::filesystem::path{dump};
+        if (const char* exitAfter = std::getenv("RTX_VIEWER_EXIT_AFTER_DUMP");
+            exitAfter != nullptr && std::string_view{exitAfter} == "1") {
+            exitAfterDump_ = true;
+        }
     }
 
     while (viewport_->isOpen()) {
@@ -171,9 +182,42 @@ void Application::frame(float dtSeconds) {
     if (actions.openRequested && state_ != State::Loading) {
         beginLoad();
     }
+    if (state_ != State::Loading && !pendingPaths_.empty()) {
+        startLoad(std::move(pendingPaths_.front()));
+        pendingPaths_.pop_front();
+    }
     if (state_ == State::Idle) {
         renderScene(actions, dtSeconds);
     }
+}
+
+void Application::startLoad(std::filesystem::path path) {
+    load_ = std::make_unique<ModelLoad>(std::move(path), loader_);
+    state_ = State::Loading;
+    core::logInfo("Loading {}", load_->path().string());
+}
+
+void Application::dumpFrame(const render::FrameView& frame) {
+    std::ofstream out(*dumpPath_, std::ios::binary);
+    if (!out) {
+        core::logError("Cannot write frame dump {}", dumpPath_->string());
+        return;
+    }
+    out << "P6\n" << frame.extent.width << ' ' << frame.extent.height << "\n255\n";
+    std::vector<unsigned char> row(static_cast<std::size_t>(frame.extent.width) * 3);
+    for (std::uint32_t y = 0; y < frame.extent.height; ++y) {
+        for (std::uint32_t x = 0; x < frame.extent.width; ++x) {
+            const glm::vec4& p = frame.pixels[static_cast<std::size_t>(y) * frame.extent.width + x];
+            for (int c = 0; c < 3; ++c) {
+                row[static_cast<std::size_t>(x) * 3 + static_cast<std::size_t>(c)] =
+                    static_cast<unsigned char>(std::lround(std::clamp(p[c], 0.0F, 1.0F) * 255.0F));
+            }
+        }
+        out.write(reinterpret_cast<const char*>(row.data()),
+                  static_cast<std::streamsize>(row.size()));
+    }
+    core::logInfo("Frame dump written to {} ({}x{})", dumpPath_->string(), frame.extent.width,
+                  frame.extent.height);
 }
 
 void Application::beginLoad() {
@@ -185,9 +229,7 @@ void Application::beginLoad() {
     if (!chosen->has_value()) {
         return;  // cancelled: nothing changes
     }
-    load_ = std::make_unique<ModelLoad>(std::move(**chosen), loader_);
-    state_ = State::Loading;
-    core::logInfo("Loading {}", load_->path().string());
+    startLoad(std::move(**chosen));
 }
 
 void Application::pollLoad() {
@@ -215,8 +257,7 @@ void Application::pollLoad() {
     }
     const auto& object = scene_.add(fileName, *mesh);
     core::logInfo("Loaded {}: {} vertices, {} triangles (object {})", fileName,
-                  object.mesh->positions.size(), object.mesh->triangleCount(),
-                  object.id.value);
+                  object.mesh->positions.size(), object.mesh->triangleCount(), object.id.value);
     camera_.reset(aspectRatio());
 }
 
@@ -242,6 +283,15 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     }
     stats_.addGpuSample(result->gpuTimeMs);
     stats_.addFrameTick();
+
+    if (dumpPath_ && pendingPaths_.empty()) {
+        dumpFrame(result->frame);
+        core::logInfo("GPU trace time of the dumped frame: {:.3f} ms", result->gpuTimeMs);
+        dumpPath_.reset();
+        if (exitAfterDump_) {
+            viewport_->requestClose();
+        }
+    }
 }
 
 }  // namespace rtx::app

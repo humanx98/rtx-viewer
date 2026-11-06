@@ -6,24 +6,26 @@ using vulkan_common::BufferDesc;
 using vulkan_common::createBuffer;
 using vulkan_common::unwrap;
 
-FrameTargets::~FrameTargets() { destroy(); }
+FrameTargets::~FrameTargets() {
+    destroy();
+}
 
 std::expected<void, core::Error> FrameTargets::create(const Context& context) {
     ctx_ = context;
-    RTX_VK_ASSIGN(uniforms_,
-                  createBuffer(ctx_.allocator, ctx_.device, *ctx_.dispatch,
-                               BufferDesc{.size = sizeof(RtFrameUniforms),
-                                          .usage = vk::BufferUsageFlagBits::eUniformBuffer,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO,
-                                          .allocationFlags =
-                                              VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                              VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
-                               "rt uniform buffer"));
-    RTX_VK_ASSIGN(queryPool_,
-                  unwrap(ctx_.device.createQueryPool(
-                             vk::QueryPoolCreateInfo{{}, vk::QueryType::eTimestamp, 2}, nullptr,
-                             *ctx_.dispatch),
-                         "vkCreateQueryPool"));
+    RTX_VK_ASSIGN(
+        uniforms_,
+        createBuffer(
+            ctx_.allocator, ctx_.device, *ctx_.dispatch,
+            BufferDesc{.size = sizeof(RtFrameUniforms),
+                       .usage = vk::BufferUsageFlagBits::eUniformBuffer,
+                       .memoryUsage = VMA_MEMORY_USAGE_AUTO,
+                       .allocationFlags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                                          VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
+            "rt uniform buffer"));
+    RTX_VK_ASSIGN(queryPool_, unwrap(ctx_.device.createQueryPool(
+                                         vk::QueryPoolCreateInfo{{}, vk::QueryType::eTimestamp, 2},
+                                         nullptr, *ctx_.dispatch),
+                                     "vkCreateQueryPool"));
     return {};
 }
 
@@ -49,8 +51,8 @@ std::expected<void, core::Error> FrameTargets::ensureExtent(Extent2D extent) {
     output_.destroy(ctx_.allocator);
     readback_.destroy(ctx_.allocator);
 
-    const vk::DeviceSize bytes = static_cast<vk::DeviceSize>(extent.pixelCount()) *
-                                 sizeof(glm::vec4);
+    const vk::DeviceSize bytes =
+        static_cast<vk::DeviceSize>(extent.pixelCount()) * sizeof(glm::vec4);
     RTX_VK_ASSIGN(output_,
                   createBuffer(ctx_.allocator, ctx_.device, *ctx_.dispatch,
                                BufferDesc{.size = bytes,
@@ -59,15 +61,15 @@ std::expected<void, core::Error> FrameTargets::ensureExtent(Extent2D extent) {
                                                    vk::BufferUsageFlagBits::eTransferSrc,
                                           .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE},
                                "rt output buffer"));
-    RTX_VK_ASSIGN(readback_,
-                  createBuffer(ctx_.allocator, ctx_.device, *ctx_.dispatch,
-                               BufferDesc{.size = bytes,
-                                          .usage = vk::BufferUsageFlagBits::eTransferDst,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
-                                          .allocationFlags =
-                                              VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                              VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT},
-                               "rt readback buffer"));
+    RTX_VK_ASSIGN(
+        readback_,
+        createBuffer(ctx_.allocator, ctx_.device, *ctx_.dispatch,
+                     BufferDesc{.size = bytes,
+                                .usage = vk::BufferUsageFlagBits::eTransferDst,
+                                .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                                .allocationFlags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                                                   VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT},
+                     "rt readback buffer"));
     extent_ = extent;
     return {};
 }

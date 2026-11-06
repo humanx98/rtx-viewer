@@ -35,10 +35,14 @@ std::string_view capabilityName(DeviceCapabilities single) noexcept {
 namespace {
 
 constexpr std::array kAllCapabilities = {
-    DeviceCapabilities::AccelerationStructure, DeviceCapabilities::RayTracingPipeline,
-    DeviceCapabilities::RayQuery,              DeviceCapabilities::BufferDeviceAddress,
-    DeviceCapabilities::DeferredHostOperations, DeviceCapabilities::Synchronization2,
-    DeviceCapabilities::ShaderInt64,           DeviceCapabilities::Timestamps,
+    DeviceCapabilities::AccelerationStructure,
+    DeviceCapabilities::RayTracingPipeline,
+    DeviceCapabilities::RayQuery,
+    DeviceCapabilities::BufferDeviceAddress,
+    DeviceCapabilities::DeferredHostOperations,
+    DeviceCapabilities::Synchronization2,
+    DeviceCapabilities::ShaderInt64,
+    DeviceCapabilities::Timestamps,
     DeviceCapabilities::DynamicRendering,
 };
 

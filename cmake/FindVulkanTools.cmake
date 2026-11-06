@@ -26,22 +26,23 @@ message(STATUS "glslc: ${Vulkan_GLSLC_EXECUTABLE}")
 
 find_package(PkgConfig REQUIRED)
 
-# name;ubuntu package
+# pkg-config name | Ubuntu package hint
 set(_rtx_required_pkgs
-    "gtk+-3.0;libgtk-3-dev (needed by nativefiledialog-extended)"
-    "wayland-client;libwayland-dev (needed by GLFW)"
-    "wayland-cursor;libwayland-dev (needed by GLFW)"
-    "wayland-egl;libwayland-dev (needed by GLFW)"
-    "xkbcommon;libxkbcommon-dev (needed by GLFW)"
-    "x11;xorg-dev (needed by GLFW)"
-    "xrandr;xorg-dev (needed by GLFW)"
-    "xinerama;xorg-dev (needed by GLFW)"
-    "xcursor;xorg-dev (needed by GLFW)"
-    "xi;xorg-dev (needed by GLFW)"
+    "gtk+-3.0|libgtk-3-dev (needed by nativefiledialog-extended)"
+    "wayland-client|libwayland-dev (needed by GLFW)"
+    "wayland-cursor|libwayland-dev (needed by GLFW)"
+    "wayland-egl|libwayland-dev (needed by GLFW)"
+    "xkbcommon|libxkbcommon-dev (needed by GLFW)"
+    "x11|xorg-dev (needed by GLFW)"
+    "xrandr|xorg-dev (needed by GLFW)"
+    "xinerama|xorg-dev (needed by GLFW)"
+    "xcursor|xorg-dev (needed by GLFW)"
+    "xi|xorg-dev (needed by GLFW)"
 )
 
 set(_rtx_missing "")
 foreach(_entry IN LISTS _rtx_required_pkgs)
+    string(REPLACE "|" ";" _entry "${_entry}")
     list(GET _entry 0 _pkg)
     list(GET _entry 1 _hint)
     string(MAKE_C_IDENTIFIER "${_pkg}" _var)

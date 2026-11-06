@@ -33,13 +33,21 @@ void OrbitCamera::reset(float aspect) {
     distance = radius / std::sin(halfFov);
 }
 
-glm::vec3 OrbitCamera::eye() const { return target + distance * orbitDirection(yaw, pitch); }
+glm::vec3 OrbitCamera::eye() const {
+    return target + distance * orbitDirection(yaw, pitch);
+}
 
-glm::vec3 OrbitCamera::forward() const { return glm::normalize(target - eye()); }
+glm::vec3 OrbitCamera::forward() const {
+    return glm::normalize(target - eye());
+}
 
-glm::vec3 OrbitCamera::right() const { return glm::normalize(glm::cross(forward(), kWorldUp)); }
+glm::vec3 OrbitCamera::right() const {
+    return glm::normalize(glm::cross(forward(), kWorldUp));
+}
 
-glm::mat4 OrbitCamera::view() const { return glm::lookAt(eye(), target, kWorldUp); }
+glm::mat4 OrbitCamera::view() const {
+    return glm::lookAt(eye(), target, kWorldUp);
+}
 
 glm::mat4 OrbitCamera::projection(float aspect) const {
     const float safeAspect = aspect > 0.0F ? aspect : 1.0F;

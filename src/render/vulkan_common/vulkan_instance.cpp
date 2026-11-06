@@ -31,10 +31,10 @@ constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
 #endif
 }
 
-VKAPI_ATTR vk::Bool32 VKAPI_CALL
-debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity,
-              vk::DebugUtilsMessageTypeFlagsEXT /*types*/,
-              const vk::DebugUtilsMessengerCallbackDataEXT* data, void* /*user*/) {
+VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity,
+                                               vk::DebugUtilsMessageTypeFlagsEXT /*types*/,
+                                               const vk::DebugUtilsMessengerCallbackDataEXT* data,
+                                               void* /*user*/) {
     const std::string_view message = data->pMessage != nullptr ? data->pMessage : "";
     if (severity == vk::DebugUtilsMessageSeverityFlagBitsEXT::eError) {
         core::logError("[vulkan] {}", message);
@@ -101,7 +101,8 @@ VulkanInstance::create(std::span<const char* const> requiredExtensions) {
     } else if (wantValidation) {
         core::logWarn("Validation layer {} not available", kValidationLayer);
     }
-    const bool debugUtils = impl->validationEnabled && hasExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    const bool debugUtils =
+        impl->validationEnabled && hasExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     if (debugUtils) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
@@ -134,14 +135,16 @@ VulkanInstance::create(std::span<const char* const> requiredExtensions) {
         }
     }
 
-    RTX_VK_ASSIGN(impl->physicalDevices, unwrap(impl->instance.enumeratePhysicalDevices(),
-                                                "vkEnumeratePhysicalDevices"));
+    RTX_VK_ASSIGN(impl->physicalDevices,
+                  unwrap(impl->instance.enumeratePhysicalDevices(), "vkEnumeratePhysicalDevices"));
 
     core::logInfo("Vulkan instance created (validation {}), {} physical device(s)",
                   impl->validationEnabled ? "on" : "off", impl->physicalDevices.size());
     return std::unique_ptr<VulkanInstance>(new VulkanInstance(std::move(impl)));
 }
 
-std::vector<DeviceInfo> VulkanInstance::devices() const { return queryDevices(*impl_); }
+std::vector<DeviceInfo> VulkanInstance::devices() const {
+    return queryDevices(*impl_);
+}
 
 }  // namespace rtx::render::vulkan_common

@@ -52,8 +52,20 @@ Expected: no formatting differences, no clang-tidy findings, build has zero warn
 ## Run
 
 ```bash
-./build/debug/rtx-viewer
+./build/debug/src/rtx-viewer
 ```
+
+## Scripted runs
+
+For repeatable checks without the file dialog, models can be given on the command line and the
+first rendered frame dumped to a file:
+
+```bash
+RTX_VIEWER_DUMP_FRAME=/tmp/cube.ppm RTX_VIEWER_EXIT_AFTER_DUMP=1 ./build/debug/src/rtx-viewer tests/data/cube.obj
+```
+
+The dump is the renderer's RGBA32F frame (before presentation), so it checks rendering, not the
+swapchain path. Results of the runs done so far are in [validation.md](validation.md).
 
 ## Manual validation scenarios
 

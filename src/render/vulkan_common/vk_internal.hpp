@@ -93,22 +93,22 @@ template <class T>
 }
 
 // Propagates an error out of the enclosing function.
-#define RTX_VK_TRY(expr)                                                                        \
-    do {                                                                                        \
-        if (auto rtxResult_ = (expr); !rtxResult_) {                                            \
-            return std::unexpected(std::move(rtxResult_.error()));                              \
-        }                                                                                       \
+#define RTX_VK_TRY(expr)                                                                           \
+    do {                                                                                           \
+        if (auto rtxResult_ = (expr); !rtxResult_) {                                               \
+            return std::unexpected(std::move(rtxResult_.error()));                                 \
+        }                                                                                          \
     } while (false)
 
 // Assigns the value of an expected to `lhs` (an existing lvalue or a declaration such as
 // `auto x` / `const vk::Fence f`) or propagates its error. One use per source line.
 #define RTX_VK_CONCAT_IMPL(a, b) a##b
 #define RTX_VK_CONCAT(a, b) RTX_VK_CONCAT_IMPL(a, b)
-#define RTX_VK_ASSIGN(lhs, expr)                                                                \
-    auto RTX_VK_CONCAT(rtxValue_, __LINE__) = (expr);                                           \
-    if (!RTX_VK_CONCAT(rtxValue_, __LINE__)) {                                                  \
-        return std::unexpected(std::move(RTX_VK_CONCAT(rtxValue_, __LINE__).error()));          \
-    }                                                                                           \
+#define RTX_VK_ASSIGN(lhs, expr)                                                                   \
+    auto RTX_VK_CONCAT(rtxValue_, __LINE__) = (expr);                                              \
+    if (!RTX_VK_CONCAT(rtxValue_, __LINE__)) {                                                     \
+        return std::unexpected(std::move(RTX_VK_CONCAT(rtxValue_, __LINE__).error()));             \
+    }                                                                                              \
     lhs = std::move(*RTX_VK_CONCAT(rtxValue_, __LINE__))
 
 // ---- buffers -----------------------------------------------------------------------------------
@@ -118,8 +118,8 @@ template <class T>
 struct Buffer {
     vk::Buffer handle;
     VmaAllocation allocation{nullptr};
-    void* mapped{nullptr};              // persistently mapped pointer (host-visible only)
-    vk::DeviceAddress address{0};       // valid when created with eShaderDeviceAddress
+    void* mapped{nullptr};         // persistently mapped pointer (host-visible only)
+    vk::DeviceAddress address{0};  // valid when created with eShaderDeviceAddress
     vk::DeviceSize size{0};
 
     Buffer() = default;
@@ -176,8 +176,7 @@ createBuffer(VmaAllocator allocator, vk::Device device, const Dispatch& d, const
         desc.alignment > 0
             ? vmaCreateBufferWithAlignment(allocator, &cBufferInfo, &allocInfo, desc.alignment,
                                            &raw, &buffer.allocation, &info)
-            : vmaCreateBuffer(allocator, &cBufferInfo, &allocInfo, &raw, &buffer.allocation,
-                              &info);
+            : vmaCreateBuffer(allocator, &cBufferInfo, &allocInfo, &raw, &buffer.allocation, &info);
     RTX_VK_TRY(check(r, what));
     buffer.handle = vk::Buffer{raw};
     buffer.mapped = info.pMappedData;
@@ -241,10 +240,10 @@ oneTimeSubmit(vk::Device device, const Dispatch& d, vk::CommandPool pool, vk::Qu
     };
 
     auto result = [&]() -> std::expected<void, core::Error> {
-        RTX_VK_TRY(check(cmd.begin(vk::CommandBufferBeginInfo{
-                                       vk::CommandBufferUsageFlagBits::eOneTimeSubmit},
-                                   d),
-                         "vkBeginCommandBuffer"));
+        RTX_VK_TRY(check(
+            cmd.begin(vk::CommandBufferBeginInfo{vk::CommandBufferUsageFlagBits::eOneTimeSubmit},
+                      d),
+            "vkBeginCommandBuffer"));
         record(cmd);
         RTX_VK_TRY(check(cmd.end(d), "vkEndCommandBuffer"));
         const vk::CommandBufferSubmitInfo cmdInfo{cmd};

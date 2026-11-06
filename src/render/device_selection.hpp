@@ -16,8 +16,8 @@ namespace rtx::render {
 // Pure CPU device policy (constitution, Principle VI): integrated GPUs and CPU/software devices
 // are listed but not selectable; discrete GPUs missing a required capability are not selectable
 // with the missing capability named. Input order is preserved.
-[[nodiscard]] std::vector<DeviceCandidate>
-evaluateDevices(std::span<const DeviceInfo> devices, const BackendRequirements& requirements);
+[[nodiscard]] std::vector<DeviceCandidate> evaluateDevices(std::span<const DeviceInfo> devices,
+                                                           const BackendRequirements& requirements);
 
 // First selectable candidate, or Error{NoCapableDevice} listing every device with its reason.
 [[nodiscard]] std::expected<DeviceInfo, core::Error>

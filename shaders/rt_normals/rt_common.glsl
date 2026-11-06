@@ -19,20 +19,28 @@ layout(set = 0, binding = 0, std140) uniform RtFrameUniforms {
 u;
 
 // Output frame: RGBA32F texels, row-major, top row first.
-layout(buffer_reference, std430) buffer OutputTexels { vec4 texels[]; };
+layout(buffer_reference, std430) buffer OutputTexels {
+    vec4 texels[];
+};
 
 // Vertex positions as loaded from the file: three floats per vertex (12-byte stride).
-layout(buffer_reference, std430) buffer Positions { float f[]; };
+layout(buffer_reference, std430) buffer Positions {
+    float f[];
+};
 
 // Triangle list indices.
-layout(buffer_reference, std430) buffer Indices { uint i[]; };
+layout(buffer_reference, std430) buffer Indices {
+    uint i[];
+};
 
 struct ObjectGeometry {
     uint64_t vertexAddress;
     uint64_t indexAddress;
 };
 
-layout(buffer_reference, std430) buffer ObjectTable { ObjectGeometry objects[]; };
+layout(buffer_reference, std430) buffer ObjectTable {
+    ObjectGeometry objects[];
+};
 
 struct RayPayload {
     vec4 color;

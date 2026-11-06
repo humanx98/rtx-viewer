@@ -17,8 +17,7 @@ constexpr const char* kStatsTitle = "Stats";
 void centeredText(ImVec2 origin, ImVec2 size, const std::string& text, ImU32 color) {
     ImDrawList* drawList = ImGui::GetWindowDrawList();
     const float wrapWidth = std::max(100.0F, size.x - 40.0F);
-    const ImVec2 textSize =
-        ImGui::CalcTextSize(text.c_str(), nullptr, false, wrapWidth);
+    const ImVec2 textSize = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrapWidth);
     const ImVec2 pos{origin.x + (size.x - textSize.x) * 0.5F,
                      origin.y + (size.y - textSize.y) * 0.5F};
     drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, color, text.c_str(), nullptr,
@@ -87,10 +86,10 @@ void MainWindow::drawMenuBar(const UiState& state, UiActions& actions) {
 void MainWindow::drawViewportPanel(const UiState& state, UiActions& actions,
                                    const DrawFrameFn& drawFrame) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
-    const bool open = ImGui::Begin(kViewportTitle, nullptr,
-                                   ImGuiWindowFlags_NoScrollbar |
-                                       ImGuiWindowFlags_NoScrollWithMouse |
-                                       ImGuiWindowFlags_NoCollapse);
+    const bool open =
+        ImGui::Begin(kViewportTitle, nullptr,
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                         ImGuiWindowFlags_NoCollapse);
     ImGui::PopStyleVar();
     if (!open) {
         ImGui::End();

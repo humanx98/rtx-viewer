@@ -31,9 +31,8 @@ public:
     RtPipeline& operator=(RtPipeline&&) = delete;
     ~RtPipeline();
 
-    [[nodiscard]] std::expected<void, core::Error> create(const Context& context,
-                                                          vk::Buffer uniformBuffer,
-                                                          vk::DeviceSize uniformSize);
+    [[nodiscard]] std::expected<void, core::Error>
+    create(const Context& context, vk::Buffer uniformBuffer, vk::DeviceSize uniformSize);
     void destroy();
 
     [[nodiscard]] vk::Pipeline pipeline() const noexcept { return pipeline_; }

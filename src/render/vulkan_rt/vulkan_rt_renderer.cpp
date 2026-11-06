@@ -116,23 +116,22 @@ std::expected<void, core::Error> VulkanRtRenderer::createDevice(const VulkanInst
              static_cast<VkDevice>(device_), VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr);
     queue_ = device_.getQueue(queueFamily_, 0, dl_);
 
-    RTX_VK_ASSIGN(allocator_, vulkan_common::createAllocator(
-                                  instance.impl(), physicalDevice_, device_, dl_,
-                                  VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT));
+    RTX_VK_ASSIGN(allocator_,
+                  vulkan_common::createAllocator(instance.impl(), physicalDevice_, device_, dl_,
+                                                 VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT));
 
     RTX_VK_ASSIGN(commandPool_,
                   unwrap(device_.createCommandPool(
                              vk::CommandPoolCreateInfo{
-                                 vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
-                                 queueFamily_},
+                                 vk::CommandPoolCreateFlagBits::eResetCommandBuffer, queueFamily_},
                              nullptr, dl_),
                          "vkCreateCommandPool(rt)"));
-    RTX_VK_ASSIGN(const auto buffers,
-                  unwrap(device_.allocateCommandBuffers(
-                             vk::CommandBufferAllocateInfo{commandPool_,
-                                                           vk::CommandBufferLevel::ePrimary, 1},
-                             dl_),
-                         "vkAllocateCommandBuffers(rt)"));
+    RTX_VK_ASSIGN(
+        const auto buffers,
+        unwrap(device_.allocateCommandBuffers(
+                   vk::CommandBufferAllocateInfo{commandPool_, vk::CommandBufferLevel::ePrimary, 1},
+                   dl_),
+               "vkAllocateCommandBuffers(rt)"));
     frameCommandBuffer_ = buffers.front();
     RTX_VK_ASSIGN(frameFence_, unwrap(device_.createFence(vk::FenceCreateInfo{}, nullptr, dl_),
                                       "vkCreateFence(rt)"));
@@ -261,29 +260,27 @@ std::expected<RenderResult, core::Error> VulkanRtRenderer::render(const CameraDa
     cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, pool, 1, dl_);
 
     // Output buffer -> readback buffer (outside the measured region).
-    const vk::BufferMemoryBarrier2 toCopy{
-        vk::PipelineStageFlagBits2::eRayTracingShaderKHR,
-        vk::AccessFlagBits2::eShaderStorageWrite,
-        vk::PipelineStageFlagBits2::eCopy,
-        vk::AccessFlagBits2::eTransferRead,
-        VK_QUEUE_FAMILY_IGNORED,
-        VK_QUEUE_FAMILY_IGNORED,
-        targets_.output().handle,
-        0,
-        VK_WHOLE_SIZE};
+    const vk::BufferMemoryBarrier2 toCopy{vk::PipelineStageFlagBits2::eRayTracingShaderKHR,
+                                          vk::AccessFlagBits2::eShaderStorageWrite,
+                                          vk::PipelineStageFlagBits2::eCopy,
+                                          vk::AccessFlagBits2::eTransferRead,
+                                          VK_QUEUE_FAMILY_IGNORED,
+                                          VK_QUEUE_FAMILY_IGNORED,
+                                          targets_.output().handle,
+                                          0,
+                                          VK_WHOLE_SIZE};
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, toCopy, {}}, dl_);
     cmd.copyBuffer(targets_.output().handle, targets_.readback().handle,
                    vk::BufferCopy{0, 0, targets_.output().size}, dl_);
-    const vk::BufferMemoryBarrier2 toHost{
-        vk::PipelineStageFlagBits2::eCopy,
-        vk::AccessFlagBits2::eTransferWrite,
-        vk::PipelineStageFlagBits2::eHost,
-        vk::AccessFlagBits2::eHostRead,
-        VK_QUEUE_FAMILY_IGNORED,
-        VK_QUEUE_FAMILY_IGNORED,
-        targets_.readback().handle,
-        0,
-        VK_WHOLE_SIZE};
+    const vk::BufferMemoryBarrier2 toHost{vk::PipelineStageFlagBits2::eCopy,
+                                          vk::AccessFlagBits2::eTransferWrite,
+                                          vk::PipelineStageFlagBits2::eHost,
+                                          vk::AccessFlagBits2::eHostRead,
+                                          VK_QUEUE_FAMILY_IGNORED,
+                                          VK_QUEUE_FAMILY_IGNORED,
+                                          targets_.readback().handle,
+                                          0,
+                                          VK_WHOLE_SIZE};
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, toHost, {}}, dl_);
     RTX_VK_TRY(check(cmd.end(dl_), "vkEndCommandBuffer(rt)"));
 
@@ -292,19 +289,17 @@ std::expected<RenderResult, core::Error> VulkanRtRenderer::render(const CameraDa
     const vk::SubmitInfo2 submit{{}, {}, cmdInfo, {}};
     RTX_VK_TRY(check(device_.resetFences(frameFence_, dl_), "vkResetFences(rt)"));
     RTX_VK_TRY(check(queue_.submit2(submit, frameFence_, dl_), "vkQueueSubmit2(rt)"));
-    RTX_VK_TRY(check(device_.waitForFences(frameFence_, VK_TRUE, UINT64_MAX, dl_),
-                     "vkWaitForFences(rt)"));
+    RTX_VK_TRY(
+        check(device_.waitForFences(frameFence_, VK_TRUE, UINT64_MAX, dl_), "vkWaitForFences(rt)"));
 
     std::array<std::uint64_t, 2> timestamps{};
-    RTX_VK_TRY(check(device_.getQueryPoolResults(pool, 0, 2, sizeof(timestamps),
-                                                 timestamps.data(), sizeof(std::uint64_t),
-                                                 vk::QueryResultFlagBits::e64 |
-                                                     vk::QueryResultFlagBits::eWait,
-                                                 dl_),
+    RTX_VK_TRY(check(device_.getQueryPoolResults(
+                         pool, 0, 2, sizeof(timestamps), timestamps.data(), sizeof(std::uint64_t),
+                         vk::QueryResultFlagBits::e64 | vk::QueryResultFlagBits::eWait, dl_),
                      "vkGetQueryPoolResults"));
     const std::uint64_t ticks = (timestamps[1] - timestamps[0]) & timestampMask_;
-    const double gpuTimeMs = static_cast<double>(ticks) *
-                             static_cast<double>(timestampPeriodNs_) / 1.0e6;
+    const double gpuTimeMs =
+        static_cast<double>(ticks) * static_cast<double>(timestampPeriodNs_) / 1.0e6;
 
     RTX_VK_TRY(vulkan_common::invalidateBuffer(allocator_, targets_.readback(),
                                                "vmaInvalidateAllocation(readback)"));
@@ -321,12 +316,11 @@ std::expected<RenderResult, core::Error> VulkanRtRenderer::render(const CameraDa
 BackendRequirements requirements() {
     return BackendRequirements{
         .minApiVersion = makeApiVersion(1, 3),
-        .required = DeviceCapabilities::AccelerationStructure |
-                    DeviceCapabilities::RayTracingPipeline |
-                    DeviceCapabilities::BufferDeviceAddress |
-                    DeviceCapabilities::DeferredHostOperations |
-                    DeviceCapabilities::Synchronization2 | DeviceCapabilities::ShaderInt64 |
-                    DeviceCapabilities::Timestamps,
+        .required =
+            DeviceCapabilities::AccelerationStructure | DeviceCapabilities::RayTracingPipeline |
+            DeviceCapabilities::BufferDeviceAddress | DeviceCapabilities::DeferredHostOperations |
+            DeviceCapabilities::Synchronization2 | DeviceCapabilities::ShaderInt64 |
+            DeviceCapabilities::Timestamps,
     };
 }
 

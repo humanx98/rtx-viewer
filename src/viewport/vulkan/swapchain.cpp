@@ -24,8 +24,7 @@ bool isSrgb(vk::Format format) noexcept {
 vk::SurfaceFormatKHR chooseSurfaceFormat(std::span<const vk::SurfaceFormatKHR> available,
                                          bool preferSrgb) {
     if (available.empty()) {
-        return vk::SurfaceFormatKHR{vk::Format::eB8G8R8A8Unorm,
-                                    vk::ColorSpaceKHR::eSrgbNonlinear};
+        return vk::SurfaceFormatKHR{vk::Format::eB8G8R8A8Unorm, vk::ColorSpaceKHR::eSrgbNonlinear};
     }
     if (preferSrgb) {
         const auto it = std::ranges::find_if(
@@ -46,7 +45,9 @@ vk::SurfaceFormatKHR chooseSurfaceFormat(std::span<const vk::SurfaceFormatKHR> a
     return available.front();
 }
 
-Swapchain::~Swapchain() { destroy(); }
+Swapchain::~Swapchain() {
+    destroy();
+}
 
 void Swapchain::destroyViews() {
     if (params_.device) {
@@ -84,8 +85,8 @@ std::expected<void, core::Error> Swapchain::create(const Params& params,
 
     vk::Extent2D extent = caps.currentExtent;
     if (extent.width == 0xFFFFFFFFU) {
-        extent.width = std::clamp(framebufferSize.width, caps.minImageExtent.width,
-                                  caps.maxImageExtent.width);
+        extent.width =
+            std::clamp(framebufferSize.width, caps.minImageExtent.width, caps.maxImageExtent.width);
         extent.height = std::clamp(framebufferSize.height, caps.minImageExtent.height,
                                    caps.maxImageExtent.height);
     }
@@ -115,8 +116,8 @@ std::expected<void, core::Error> Swapchain::create(const Params& params,
         VK_TRUE,
         old,
     };
-    RTX_VK_ASSIGN(swapchain_,
-                  unwrap(params_.device.createSwapchainKHR(info, nullptr, d), "vkCreateSwapchainKHR"));
+    RTX_VK_ASSIGN(swapchain_, unwrap(params_.device.createSwapchainKHR(info, nullptr, d),
+                                     "vkCreateSwapchainKHR"));
     if (old) {
         params_.device.destroySwapchainKHR(old, nullptr, d);
     }
@@ -130,15 +131,11 @@ std::expected<void, core::Error> Swapchain::create(const Params& params,
     views_.reserve(images_.size());
     for (const vk::Image image : images_) {
         const vk::ImageViewCreateInfo viewInfo{
-            {},
-            image,
-            vk::ImageViewType::e2D,
-            format_,
-            {},
-            vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}};
-        RTX_VK_ASSIGN(const vk::ImageView view,
-                      unwrap(params_.device.createImageView(viewInfo, nullptr, d),
-                             "vkCreateImageView"));
+            {},      image, vk::ImageViewType::e2D,
+            format_, {},    vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}};
+        RTX_VK_ASSIGN(
+            const vk::ImageView view,
+            unwrap(params_.device.createImageView(viewInfo, nullptr, d), "vkCreateImageView"));
         views_.push_back(view);
     }
     return {};

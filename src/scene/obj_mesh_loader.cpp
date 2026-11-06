@@ -43,9 +43,8 @@ constexpr std::array<std::string_view, 1> kExtensions = {"obj"};
     return core::ErrorCode::FileRead;
 }
 
-[[nodiscard]] std::unexpected<core::Error> loadError(const std::filesystem::path& path,
-                                                     const rapidobj::Error& error,
-                                                     bool fileExists) {
+[[nodiscard]] std::unexpected<core::Error>
+loadError(const std::filesystem::path& path, const rapidobj::Error& error, bool fileExists) {
     const core::ErrorCode code = mapErrorCode(error, fileExists);
     std::string message = std::format("{}: {}", fileName(path), error.code.message());
     if (error.line_num > 0) {
@@ -56,7 +55,9 @@ constexpr std::array<std::string_view, 1> kExtensions = {"obj"};
 
 }  // namespace
 
-std::span<const std::string_view> ObjMeshLoader::extensions() const { return kExtensions; }
+std::span<const std::string_view> ObjMeshLoader::extensions() const {
+    return kExtensions;
+}
 
 std::expected<Mesh, core::Error> ObjMeshLoader::load(const std::filesystem::path& path) const {
     std::error_code ec;
@@ -83,8 +84,7 @@ std::expected<Mesh, core::Error> ObjMeshLoader::load(const std::filesystem::path
     const std::size_t vertexCount = positions.size() / 3;
     mesh.positions.reserve(vertexCount);
     for (std::size_t i = 0; i < vertexCount; ++i) {
-        mesh.positions.emplace_back(positions[3 * i], positions[3 * i + 1],
-                                    positions[3 * i + 2]);
+        mesh.positions.emplace_back(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
     }
 
     std::size_t triangleCount = 0;
@@ -95,8 +95,8 @@ std::expected<Mesh, core::Error> ObjMeshLoader::load(const std::filesystem::path
     }
     mesh.indices.reserve(3 * triangleCount);
 
-    const auto checkedIndex = [&](const rapidobj::Index& index)
-        -> std::expected<std::uint32_t, core::Error> {
+    const auto checkedIndex =
+        [&](const rapidobj::Index& index) -> std::expected<std::uint32_t, core::Error> {
         if (index.position_index < 0 ||
             static_cast<std::size_t>(index.position_index) >= vertexCount) {
             return core::makeError(

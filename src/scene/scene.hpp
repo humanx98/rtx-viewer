@@ -14,10 +14,10 @@ namespace rtx::scene {
 
 struct SceneObject {
     ObjectId id;
-    std::string name;                       // source file name (no directory)
-    std::shared_ptr<const Mesh> mesh;       // immutable after load
-    Aabb bounds;                            // computed once on the CPU at load
-    glm::mat4 placement{1.0F};              // initialized to normalizationMatrix(bounds)
+    std::string name;                  // source file name (no directory)
+    std::shared_ptr<const Mesh> mesh;  // immutable after load
+    Aabb bounds;                       // computed once on the CPU at load
+    glm::mat4 placement{1.0F};         // initialized to normalizationMatrix(bounds)
 };
 
 // In-memory list of objects. Starts empty; grows by one object per successfully opened file.

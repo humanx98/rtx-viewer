@@ -137,10 +137,9 @@ VulkanViewport::choosePresentDevice(const VulkanInstance& instance,
         }
     }
 
-    constexpr DeviceCapabilities kNeeded = DeviceCapabilities::BufferDeviceAddress |
-                                           DeviceCapabilities::ShaderInt64 |
-                                           DeviceCapabilities::DynamicRendering |
-                                           DeviceCapabilities::Synchronization2;
+    constexpr DeviceCapabilities kNeeded =
+        DeviceCapabilities::BufferDeviceAddress | DeviceCapabilities::ShaderInt64 |
+        DeviceCapabilities::DynamicRendering | DeviceCapabilities::Synchronization2;
     std::string reasons;
     for (const std::uint32_t id : order) {
         const vk::PhysicalDevice pd = physicalDevices[id];
@@ -153,8 +152,7 @@ VulkanViewport::choosePresentDevice(const VulkanInstance& instance,
         const bool hasSwapchain =
             exts.result == vk::Result::eSuccess &&
             std::ranges::any_of(exts.value, [](const vk::ExtensionProperties& e) {
-                return std::string_view{e.extensionName.data()} ==
-                       VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+                return std::string_view{e.extensionName.data()} == VK_KHR_SWAPCHAIN_EXTENSION_NAME;
             });
         if (!hasSwapchain) {
             reasons += info.name + ": no VK_KHR_swapchain; ";
@@ -189,6 +187,7 @@ std::expected<void, core::Error> VulkanViewport::createDevice(const VulkanInstan
     vk::PhysicalDeviceVulkan13Features vk13;
     vk13.dynamicRendering = VK_TRUE;
     vk13.synchronization2 = VK_TRUE;
+    vk13.shaderDemoteToHelperInvocation = VK_TRUE;  // `discard` in present_frame.frag
     vk::PhysicalDeviceVulkan12Features vk12;
     vk12.bufferDeviceAddress = VK_TRUE;
     vk12.pNext = &vk13;
@@ -211,15 +210,13 @@ std::expected<void, core::Error> VulkanViewport::createDevice(const VulkanInstan
     RTX_VK_ASSIGN(commandPool_,
                   unwrap(device_.createCommandPool(
                              vk::CommandPoolCreateInfo{
-                                 vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
-                                 queueFamily_},
+                                 vk::CommandPoolCreateFlagBits::eResetCommandBuffer, queueFamily_},
                              nullptr, dl_),
                          "vkCreateCommandPool(viewport)"));
     RTX_VK_ASSIGN(const auto buffers,
                   unwrap(device_.allocateCommandBuffers(
-                             vk::CommandBufferAllocateInfo{commandPool_,
-                                                           vk::CommandBufferLevel::ePrimary,
-                                                           kFramesInFlight},
+                             vk::CommandBufferAllocateInfo{
+                                 commandPool_, vk::CommandBufferLevel::ePrimary, kFramesInFlight},
                              dl_),
                          "vkAllocateCommandBuffers(viewport)"));
     std::ranges::copy(buffers, commandBuffers_.begin());
@@ -228,11 +225,11 @@ std::expected<void, core::Error> VulkanViewport::createDevice(const VulkanInstan
 
 std::expected<void, core::Error> VulkanViewport::createSyncObjects() {
     for (std::uint32_t i = 0; i < kFramesInFlight; ++i) {
-        RTX_VK_ASSIGN(inFlightFences_[i],
-                      unwrap(device_.createFence(
-                                 vk::FenceCreateInfo{vk::FenceCreateFlagBits::eSignaled}, nullptr,
-                                 dl_),
-                             "vkCreateFence"));
+        RTX_VK_ASSIGN(
+            inFlightFences_[i],
+            unwrap(device_.createFence(vk::FenceCreateInfo{vk::FenceCreateFlagBits::eSignaled},
+                                       nullptr, dl_),
+                   "vkCreateFence"));
         RTX_VK_ASSIGN(imageAvailable_[i],
                       unwrap(device_.createSemaphore(vk::SemaphoreCreateInfo{}, nullptr, dl_),
                              "vkCreateSemaphore"));
@@ -242,13 +239,12 @@ std::expected<void, core::Error> VulkanViewport::createSyncObjects() {
 
 std::expected<void, core::Error> VulkanViewport::recreateSwapchain(vk::Extent2D size) {
     (void)device_.waitIdle(dl_);
-    RTX_VK_TRY(swapchain_.create(
-        vulkan::Swapchain::Params{.physicalDevice = physicalDevice_,
-                                  .device = device_,
-                                  .dispatch = &dl_,
-                                  .surface = surface_,
-                                  .preferSrgb = preferSrgb_},
-        size));
+    RTX_VK_TRY(swapchain_.create(vulkan::Swapchain::Params{.physicalDevice = physicalDevice_,
+                                                           .device = device_,
+                                                           .dispatch = &dl_,
+                                                           .surface = surface_,
+                                                           .preferSrgb = preferSrgb_},
+                                 size));
 
     // One render-finished semaphore per swapchain image.
     for (const vk::Semaphore s : renderFinished_) {
@@ -272,13 +268,9 @@ std::expected<void, core::Error> VulkanViewport::recreateSwapchain(vk::Extent2D 
 }
 
 PFN_vkVoidFunction VulkanViewport::imguiLoader(const char* name, void* user) {
+    // Instance-level lookup works for every function (device functions go through the
+    // loader's dispatch); asking vkGetDeviceProcAddr for instance functions is invalid.
     auto* self = static_cast<VulkanViewport*>(user);
-    if (self->device_) {
-        if (PFN_vkVoidFunction fn = self->dl_.vkGetDeviceProcAddr(self->device_, name);
-            fn != nullptr) {
-            return fn;
-        }
-    }
     return self->getInstanceProcAddr_(self->instance_, name);
 }
 
@@ -326,7 +318,8 @@ std::expected<void, core::Error> VulkanViewport::initImGui(const VulkanInstance&
 }
 
 std::expected<void, core::Error>
-VulkanViewport::init(const VulkanInstance& instance, std::optional<std::uint32_t> preferredDeviceId) {
+VulkanViewport::init(const VulkanInstance& instance,
+                     std::optional<std::uint32_t> preferredDeviceId) {
     instance_ = instance.impl().instance;
     getInstanceProcAddr_ = instance.impl().getInstanceProcAddr;
     apiVersion_ = instance.impl().apiVersion;
@@ -352,17 +345,15 @@ VulkanViewport::init(const VulkanInstance& instance, std::optional<std::uint32_t
     int w = 0;
     int h = 0;
     glfwGetFramebufferSize(window_, &w, &h);
-    RTX_VK_TRY(recreateSwapchain(
-        vk::Extent2D{static_cast<std::uint32_t>(std::max(w, 1)),
-                     static_cast<std::uint32_t>(std::max(h, 1))}));
+    RTX_VK_TRY(recreateSwapchain(vk::Extent2D{static_cast<std::uint32_t>(std::max(w, 1)),
+                                              static_cast<std::uint32_t>(std::max(h, 1))}));
 
     RTX_VK_TRY(initImGui(instance));
-    RTX_VK_TRY(presenter_.create(
-        vulkan::FramePresenter::Context{.device = device_,
-                                        .dispatch = &dl_,
-                                        .allocator = allocator_,
-                                        .framesInFlight = kFramesInFlight},
-        swapchain_.format()));
+    RTX_VK_TRY(presenter_.create(vulkan::FramePresenter::Context{.device = device_,
+                                                                 .dispatch = &dl_,
+                                                                 .allocator = allocator_,
+                                                                 .framesInFlight = kFramesInFlight},
+                                 swapchain_.format()));
 
     core::logInfo("Viewport: presenting on {} (swapchain format {}{})", deviceName_,
                   vk::to_string(swapchain_.format()),
@@ -460,10 +451,10 @@ bool VulkanViewport::beginFrame() {
     (void)device_.resetFences(fence, dl_);
     const vk::CommandBuffer cmd = commandBuffers_[frameIndex_];
     (void)cmd.reset({}, dl_);
-    if (auto r = check(cmd.begin(vk::CommandBufferBeginInfo{
-                                     vk::CommandBufferUsageFlagBits::eOneTimeSubmit},
-                                 dl_),
-                       "vkBeginCommandBuffer");
+    if (auto r = check(
+            cmd.begin(vk::CommandBufferBeginInfo{vk::CommandBufferUsageFlagBits::eOneTimeSubmit},
+                      dl_),
+            "vkBeginCommandBuffer");
         !r) {
         core::logError("{}", r.error().message);
         return false;
@@ -501,17 +492,16 @@ std::expected<void, core::Error> VulkanViewport::endFrame() {
     const vk::Image image = swapchain_.image(imageIndex_);
     const vk::ImageSubresourceRange colorRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
 
-    const vk::ImageMemoryBarrier2 toColor{
-        vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        vk::AccessFlagBits2::eNone,
-        vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        vk::AccessFlagBits2::eColorAttachmentWrite,
-        vk::ImageLayout::eUndefined,
-        vk::ImageLayout::eColorAttachmentOptimal,
-        VK_QUEUE_FAMILY_IGNORED,
-        VK_QUEUE_FAMILY_IGNORED,
-        image,
-        colorRange};
+    const vk::ImageMemoryBarrier2 toColor{vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                                          vk::AccessFlagBits2::eNone,
+                                          vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                                          vk::AccessFlagBits2::eColorAttachmentWrite,
+                                          vk::ImageLayout::eUndefined,
+                                          vk::ImageLayout::eColorAttachmentOptimal,
+                                          VK_QUEUE_FAMILY_IGNORED,
+                                          VK_QUEUE_FAMILY_IGNORED,
+                                          image,
+                                          colorRange};
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, {}, toColor}, dl_);
 
     const vk::RenderingAttachmentInfo colorAttachment{
@@ -529,17 +519,16 @@ std::expected<void, core::Error> VulkanViewport::endFrame() {
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
     cmd.endRendering(dl_);
 
-    const vk::ImageMemoryBarrier2 toPresent{
-        vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        vk::AccessFlagBits2::eColorAttachmentWrite,
-        vk::PipelineStageFlagBits2::eBottomOfPipe,
-        vk::AccessFlagBits2::eNone,
-        vk::ImageLayout::eColorAttachmentOptimal,
-        vk::ImageLayout::ePresentSrcKHR,
-        VK_QUEUE_FAMILY_IGNORED,
-        VK_QUEUE_FAMILY_IGNORED,
-        image,
-        colorRange};
+    const vk::ImageMemoryBarrier2 toPresent{vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                                            vk::AccessFlagBits2::eColorAttachmentWrite,
+                                            vk::PipelineStageFlagBits2::eBottomOfPipe,
+                                            vk::AccessFlagBits2::eNone,
+                                            vk::ImageLayout::eColorAttachmentOptimal,
+                                            vk::ImageLayout::ePresentSrcKHR,
+                                            VK_QUEUE_FAMILY_IGNORED,
+                                            VK_QUEUE_FAMILY_IGNORED,
+                                            image,
+                                            colorRange};
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, {}, toPresent}, dl_);
     RTX_VK_TRY(check(cmd.end(dl_), "vkEndCommandBuffer"));
 
@@ -563,7 +552,8 @@ std::expected<void, core::Error> VulkanViewport::endFrame() {
 }  // namespace
 
 std::expected<std::unique_ptr<Viewport>, core::Error>
-createVulkanViewport(const VulkanInstance& instance, std::optional<std::uint32_t> preferredDeviceId) {
+createVulkanViewport(const VulkanInstance& instance,
+                     std::optional<std::uint32_t> preferredDeviceId) {
     auto viewport = std::make_unique<VulkanViewport>();
     RTX_VK_TRY(viewport->init(instance, preferredDeviceId));
     return viewport;

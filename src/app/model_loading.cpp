@@ -19,7 +19,9 @@ std::expected<void, core::Error> initDialogs() {
     return {};
 }
 
-void shutdownDialogs() { NFD_Quit(); }
+void shutdownDialogs() {
+    NFD_Quit();
+}
 
 std::expected<std::optional<std::filesystem::path>, core::Error> openObjDialog() {
     // nativefiledialog-extended appends an "All files" entry on GTK automatically.
@@ -54,15 +56,14 @@ ModelLoad::ModelLoad(std::filesystem::path path, const scene::MeshLoader& loader
     : path_(std::move(path)), fileName_(path_.filename().string()) {
     std::promise<std::expected<std::shared_ptr<const scene::Mesh>, core::Error>> promise;
     future_ = promise.get_future();
-    thread_ = std::jthread(
-        [promise = std::move(promise), &loader, p = path_]() mutable {
-            auto mesh = loader.load(p);
-            if (mesh) {
-                promise.set_value(std::make_shared<const scene::Mesh>(std::move(*mesh)));
-            } else {
-                promise.set_value(std::unexpected(std::move(mesh.error())));
-            }
-        });
+    thread_ = std::jthread([promise = std::move(promise), &loader, p = path_]() mutable {
+        auto mesh = loader.load(p);
+        if (mesh) {
+            promise.set_value(std::make_shared<const scene::Mesh>(std::move(*mesh)));
+        } else {
+            promise.set_value(std::unexpected(std::move(mesh.error())));
+        }
+    });
 }
 
 ModelLoad::~ModelLoad() = default;

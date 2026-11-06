@@ -31,7 +31,7 @@ struct UiState {
 struct UiActions {
     bool openRequested{false};
     bool quitRequested{false};
-    glm::uvec2 viewportContentSize{0};   // framebuffer pixels
+    glm::uvec2 viewportContentSize{0};    // framebuffer pixels
     glm::ivec2 viewportContentOrigin{0};  // framebuffer pixels
     bool viewportHovered{false};
     bool viewportFocused{false};
@@ -48,8 +48,7 @@ public:
 
 private:
     void drawMenuBar(const UiState& state, UiActions& actions);
-    void drawViewportPanel(const UiState& state, UiActions& actions,
-                           const DrawFrameFn& drawFrame);
+    void drawViewportPanel(const UiState& state, UiActions& actions, const DrawFrameFn& drawFrame);
     void drawStatsPanel(const UiState& state, MessageLog& messages);
     void buildDockLayout(std::uint32_t dockspaceId);
 

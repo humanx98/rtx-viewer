@@ -74,8 +74,8 @@ public:
 
     // Renders one frame of `extent` pixels from `camera`, waits until the RGBA32F result is in
     // CPU-visible memory, and returns a view of it plus the GPU time of the trace dispatch.
-    [[nodiscard]] virtual std::expected<RenderResult, core::Error>
-    render(const CameraData& camera, Extent2D extent) = 0;
+    [[nodiscard]] virtual std::expected<RenderResult, core::Error> render(const CameraData& camera,
+                                                                          Extent2D extent) = 0;
 };
 
 }  // namespace rtx::render

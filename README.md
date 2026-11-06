@@ -67,6 +67,10 @@ under `third_party/` (git submodules) is exempt.
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
 | `Ctrl+Q` | Quit |
 
+`rtx-viewer [model.obj ...]` loads the given files at startup.
+
 Environment variables: `RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation layer on or off
 (default: on in debug builds); `RTX_VIEWER_PREFER_SRGB=1` (debug builds) prefers an sRGB
-swapchain format to check the sRGB compensation.
+swapchain format to check the sRGB compensation; `RTX_VIEWER_DUMP_FRAME=<file.ppm>` writes the
+first rendered frame (after the command-line models are loaded) to a PPM file, and
+`RTX_VIEWER_EXIT_AFTER_DUMP=1` closes the window afterwards.

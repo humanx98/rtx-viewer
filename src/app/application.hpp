@@ -11,8 +11,11 @@
 #include "ui/messages.hpp"
 #include "viewport/viewport.hpp"
 
+#include <deque>
+#include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace rtx::app {
@@ -28,8 +31,9 @@ public:
     Application& operator=(Application&&) = delete;
     ~Application();
 
+    // `objPaths`: OBJ files to load at startup, in order (same path as File -> Open).
     // Returns the process exit code.
-    int run();
+    int run(std::span<const std::filesystem::path> objPaths);
 
 private:
     enum class State { Idle, Loading, NoDevice };
@@ -37,7 +41,9 @@ private:
     [[nodiscard]] bool initialize();
     void frame(float dtSeconds);
     void beginLoad();
+    void startLoad(std::filesystem::path path);
     void pollLoad();
+    void dumpFrame(const render::FrameView& frame);
     void renderScene(const ui::UiActions& actions, float dtSeconds);
     [[nodiscard]] ui::UiState uiState() const;
     [[nodiscard]] float aspectRatio() const noexcept;
@@ -58,8 +64,14 @@ private:
     State state_{State::Idle};
     std::string noDeviceMessage_;
     std::unique_ptr<ModelLoad> load_;
+    std::deque<std::filesystem::path> pendingPaths_;  // command-line models not loaded yet
     glm::uvec2 viewportSize_{0};
     double lastTime_{0.0};
+
+    // Debug aid: RTX_VIEWER_DUMP_FRAME=<file.ppm> writes the first frame rendered after all
+    // command-line models are loaded; RTX_VIEWER_EXIT_AFTER_DUMP=1 then closes the window.
+    std::optional<std::filesystem::path> dumpPath_;
+    bool exitAfterDump_{false};
 };
 
 }  // namespace rtx::app

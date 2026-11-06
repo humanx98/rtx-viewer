@@ -45,7 +45,9 @@ Aabb transformedBounds(const Aabb& bounds, const glm::mat4& m) {
 
 TEST_CASE("computeAabb covers only the vertices referenced by indices", "[bounds]") {
     Mesh mesh;
-    mesh.positions = {{0.0F, 0.0F, 0.0F}, {1.0F, 2.0F, 3.0F}, {-5.0F, -5.0F, -5.0F},
+    mesh.positions = {{0.0F, 0.0F, 0.0F},
+                      {1.0F, 2.0F, 3.0F},
+                      {-5.0F, -5.0F, -5.0F},
                       {100.0F, 100.0F, 100.0F}};  // last vertex unreferenced
     mesh.indices = {0, 1, 2};
 

@@ -11,7 +11,9 @@ layout(set = 0, binding = 0, std140) uniform ViewportUniforms {
 }
 u;
 
-layout(buffer_reference, std430) buffer FrameTexels { vec4 texels[]; };
+layout(buffer_reference, std430) buffer FrameTexels {
+    vec4 texels[];
+};
 
 layout(location = 0) out vec4 outColor;
 

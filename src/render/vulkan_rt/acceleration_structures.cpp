@@ -26,7 +26,9 @@ namespace {
 
 }  // namespace
 
-SceneAccel::~SceneAccel() { destroy(); }
+SceneAccel::~SceneAccel() {
+    destroy();
+}
 
 std::expected<void, core::Error> SceneAccel::create(const Context& context) {
     ctx_ = context;
@@ -67,39 +69,40 @@ void SceneAccel::destroy() {
     ctx_ = {};
 }
 
-std::expected<Buffer, core::Error>
-SceneAccel::uploadDeviceBuffer(std::span<const std::byte> data, vk::BufferUsageFlags usage,
-                               std::string_view what) {
+std::expected<Buffer, core::Error> SceneAccel::uploadDeviceBuffer(std::span<const std::byte> data,
+                                                                  vk::BufferUsageFlags usage,
+                                                                  std::string_view what) {
     const Dispatch& d = *ctx_.dispatch;
     const vk::DeviceSize bytes = std::max<vk::DeviceSize>(data.size_bytes(), 16);
 
-    RTX_VK_ASSIGN(Buffer staging,
-                  createBuffer(ctx_.allocator, ctx_.device, d,
-                               BufferDesc{.size = bytes,
-                                          .usage = vk::BufferUsageFlagBits::eTransferSrc,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
-                                          .allocationFlags =
-                                              VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                              VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
-                               "staging buffer"));
+    RTX_VK_ASSIGN(
+        Buffer staging,
+        createBuffer(
+            ctx_.allocator, ctx_.device, d,
+            BufferDesc{.size = bytes,
+                       .usage = vk::BufferUsageFlagBits::eTransferSrc,
+                       .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                       .allocationFlags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                                          VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
+            "staging buffer"));
     if (!data.empty()) {
         std::memcpy(staging.mapped, data.data(), data.size_bytes());
     }
     auto result = [&]() -> std::expected<Buffer, core::Error> {
         RTX_VK_TRY(flushBuffer(ctx_.allocator, staging, "vmaFlushAllocation(staging)"));
-        RTX_VK_ASSIGN(Buffer device,
-                      createBuffer(ctx_.allocator, ctx_.device, d,
-                                   BufferDesc{.size = bytes,
-                                              .usage = usage |
-                                                       vk::BufferUsageFlagBits::eTransferDst,
-                                              .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE},
-                                   what));
+        RTX_VK_ASSIGN(
+            Buffer device,
+            createBuffer(ctx_.allocator, ctx_.device, d,
+                         BufferDesc{.size = bytes,
+                                    .usage = usage | vk::BufferUsageFlagBits::eTransferDst,
+                                    .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE},
+                         what));
         const vk::Buffer dst = device.handle;
         const vk::Buffer src = staging.handle;
-        auto submit = oneTimeSubmit(ctx_.device, d, ctx_.commandPool, ctx_.queue,
-                                    [&](vk::CommandBuffer cmd) {
-                                        cmd.copyBuffer(src, dst, vk::BufferCopy{0, 0, bytes}, d);
-                                    });
+        auto submit =
+            oneTimeSubmit(ctx_.device, d, ctx_.commandPool, ctx_.queue, [&](vk::CommandBuffer cmd) {
+                cmd.copyBuffer(src, dst, vk::BufferCopy{0, 0, bytes}, d);
+            });
         if (!submit) {
             device.destroy(ctx_.allocator);
             return std::unexpected(submit.error());
@@ -110,9 +113,8 @@ SceneAccel::uploadDeviceBuffer(std::span<const std::byte> data, vk::BufferUsageF
     return result;
 }
 
-std::expected<void, core::Error> SceneAccel::buildBlas(ObjectAccel& object,
-                                                       std::uint32_t triangleCount,
-                                                       std::uint32_t vertexCount) {
+std::expected<void, core::Error>
+SceneAccel::buildBlas(ObjectAccel& object, std::uint32_t triangleCount, std::uint32_t vertexCount) {
     const Dispatch& d = *ctx_.dispatch;
 
     vk::AccelerationStructureGeometryTrianglesDataKHR triangles{
@@ -138,24 +140,23 @@ std::expected<void, core::Error> SceneAccel::buildBlas(ObjectAccel& object,
         ctx_.device.getAccelerationStructureBuildSizesKHR(
             vk::AccelerationStructureBuildTypeKHR::eDevice, build, triangleCount, d);
 
-    RTX_VK_ASSIGN(object.blasStorage,
-                  createBuffer(ctx_.allocator, ctx_.device, d,
-                               BufferDesc{.size = sizes.accelerationStructureSize,
-                                          .usage = vk::BufferUsageFlagBits::
-                                                       eAccelerationStructureStorageKHR |
-                                                   vk::BufferUsageFlagBits::eShaderDeviceAddress,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE},
-                               "BLAS storage"));
-    RTX_VK_ASSIGN(object.blas,
-                  unwrap(ctx_.device.createAccelerationStructureKHR(
-                             vk::AccelerationStructureCreateInfoKHR{
-                                 {},
-                                 object.blasStorage.handle,
-                                 0,
-                                 sizes.accelerationStructureSize,
-                                 vk::AccelerationStructureTypeKHR::eBottomLevel},
-                             nullptr, d),
-                         "vkCreateAccelerationStructureKHR(BLAS)"));
+    RTX_VK_ASSIGN(
+        object.blasStorage,
+        createBuffer(ctx_.allocator, ctx_.device, d,
+                     BufferDesc{.size = sizes.accelerationStructureSize,
+                                .usage = vk::BufferUsageFlagBits::eAccelerationStructureStorageKHR |
+                                         vk::BufferUsageFlagBits::eShaderDeviceAddress,
+                                .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE},
+                     "BLAS storage"));
+    RTX_VK_ASSIGN(object.blas, unwrap(ctx_.device.createAccelerationStructureKHR(
+                                          vk::AccelerationStructureCreateInfoKHR{
+                                              {},
+                                              object.blasStorage.handle,
+                                              0,
+                                              sizes.accelerationStructureSize,
+                                              vk::AccelerationStructureTypeKHR::eBottomLevel},
+                                          nullptr, d),
+                                      "vkCreateAccelerationStructureKHR(BLAS)"));
 
     RTX_VK_ASSIGN(Buffer scratch,
                   createBuffer(ctx_.allocator, ctx_.device, d,
@@ -170,10 +171,10 @@ std::expected<void, core::Error> SceneAccel::buildBlas(ObjectAccel& object,
     const vk::AccelerationStructureBuildRangeInfoKHR range{triangleCount, 0, 0, 0};
     const vk::AccelerationStructureBuildRangeInfoKHR* rangePtr = &range;
 
-    auto submit = oneTimeSubmit(ctx_.device, d, ctx_.commandPool, ctx_.queue,
-                                [&](vk::CommandBuffer cmd) {
-                                    cmd.buildAccelerationStructuresKHR(build, rangePtr, d);
-                                });
+    auto submit =
+        oneTimeSubmit(ctx_.device, d, ctx_.commandPool, ctx_.queue, [&](vk::CommandBuffer cmd) {
+            cmd.buildAccelerationStructuresKHR(build, rangePtr, d);
+        });
     scratch.destroy(ctx_.allocator);
     RTX_VK_TRY(submit);
 
@@ -219,17 +220,18 @@ std::expected<void, core::Error> SceneAccel::rebuildTlas() {
     const auto instanceCount = static_cast<std::uint32_t>(instances.size());
     const vk::DeviceSize instanceBytes =
         std::max<std::size_t>(instances.size(), 1) * sizeof(vk::AccelerationStructureInstanceKHR);
-    RTX_VK_ASSIGN(instances_,
-                  createBuffer(ctx_.allocator, ctx_.device, d,
-                               BufferDesc{.size = instanceBytes,
-                                          .usage = vk::BufferUsageFlagBits::
-                                                       eAccelerationStructureBuildInputReadOnlyKHR |
-                                                   vk::BufferUsageFlagBits::eShaderDeviceAddress,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
-                                          .allocationFlags =
-                                              VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                              VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
-                               "TLAS instances"));
+    RTX_VK_ASSIGN(
+        instances_,
+        createBuffer(
+            ctx_.allocator, ctx_.device, d,
+            BufferDesc{.size = instanceBytes,
+                       .usage =
+                           vk::BufferUsageFlagBits::eAccelerationStructureBuildInputReadOnlyKHR |
+                           vk::BufferUsageFlagBits::eShaderDeviceAddress,
+                       .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                       .allocationFlags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                                          VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
+            "TLAS instances"));
     if (!instances.empty()) {
         std::memcpy(instances_.mapped, instances.data(),
                     instances.size() * sizeof(vk::AccelerationStructureInstanceKHR));
@@ -239,8 +241,7 @@ std::expected<void, core::Error> SceneAccel::rebuildTlas() {
     const vk::AccelerationStructureGeometryInstancesDataKHR instancesData{
         VK_FALSE, vk::DeviceOrHostAddressConstKHR{instances_.address}};
     vk::AccelerationStructureGeometryKHR geometry{
-        vk::GeometryTypeKHR::eInstances,
-        vk::AccelerationStructureGeometryDataKHR{instancesData}};
+        vk::GeometryTypeKHR::eInstances, vk::AccelerationStructureGeometryDataKHR{instancesData}};
     vk::AccelerationStructureBuildGeometryInfoKHR build{
         vk::AccelerationStructureTypeKHR::eTopLevel,
         vk::BuildAccelerationStructureFlagBitsKHR::ePreferFastTrace,
@@ -252,14 +253,14 @@ std::expected<void, core::Error> SceneAccel::rebuildTlas() {
         ctx_.device.getAccelerationStructureBuildSizesKHR(
             vk::AccelerationStructureBuildTypeKHR::eDevice, build, instanceCount, d);
 
-    RTX_VK_ASSIGN(tlasStorage_,
-                  createBuffer(ctx_.allocator, ctx_.device, d,
-                               BufferDesc{.size = sizes.accelerationStructureSize,
-                                          .usage = vk::BufferUsageFlagBits::
-                                                       eAccelerationStructureStorageKHR |
-                                                   vk::BufferUsageFlagBits::eShaderDeviceAddress,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE},
-                               "TLAS storage"));
+    RTX_VK_ASSIGN(
+        tlasStorage_,
+        createBuffer(ctx_.allocator, ctx_.device, d,
+                     BufferDesc{.size = sizes.accelerationStructureSize,
+                                .usage = vk::BufferUsageFlagBits::eAccelerationStructureStorageKHR |
+                                         vk::BufferUsageFlagBits::eShaderDeviceAddress,
+                                .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE},
+                     "TLAS storage"));
     RTX_VK_ASSIGN(tlas_, unwrap(ctx_.device.createAccelerationStructureKHR(
                                     vk::AccelerationStructureCreateInfoKHR{
                                         {},
@@ -270,23 +271,24 @@ std::expected<void, core::Error> SceneAccel::rebuildTlas() {
                                     nullptr, d),
                                 "vkCreateAccelerationStructureKHR(TLAS)"));
 
-    RTX_VK_ASSIGN(Buffer scratch,
-                  createBuffer(ctx_.allocator, ctx_.device, d,
-                               BufferDesc{.size = std::max<vk::DeviceSize>(sizes.buildScratchSize, 16),
-                                          .usage = vk::BufferUsageFlagBits::eStorageBuffer |
-                                                   vk::BufferUsageFlagBits::eShaderDeviceAddress,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
-                                          .alignment = ctx_.scratchAlignment},
-                               "TLAS scratch"));
+    RTX_VK_ASSIGN(
+        Buffer scratch,
+        createBuffer(ctx_.allocator, ctx_.device, d,
+                     BufferDesc{.size = std::max<vk::DeviceSize>(sizes.buildScratchSize, 16),
+                                .usage = vk::BufferUsageFlagBits::eStorageBuffer |
+                                         vk::BufferUsageFlagBits::eShaderDeviceAddress,
+                                .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
+                                .alignment = ctx_.scratchAlignment},
+                     "TLAS scratch"));
     build.dstAccelerationStructure = tlas_;
     build.scratchData = vk::DeviceOrHostAddressKHR{scratch.address};
     const vk::AccelerationStructureBuildRangeInfoKHR range{instanceCount, 0, 0, 0};
     const vk::AccelerationStructureBuildRangeInfoKHR* rangePtr = &range;
 
-    auto submit = oneTimeSubmit(ctx_.device, d, ctx_.commandPool, ctx_.queue,
-                                [&](vk::CommandBuffer cmd) {
-                                    cmd.buildAccelerationStructuresKHR(build, rangePtr, d);
-                                });
+    auto submit =
+        oneTimeSubmit(ctx_.device, d, ctx_.commandPool, ctx_.queue, [&](vk::CommandBuffer cmd) {
+            cmd.buildAccelerationStructuresKHR(build, rangePtr, d);
+        });
     scratch.destroy(ctx_.allocator);
     RTX_VK_TRY(submit);
 
@@ -301,19 +303,16 @@ std::expected<void, core::Error> SceneAccel::addObject(const scene::Mesh& mesh,
         return core::makeError(core::ErrorCode::EmptyMesh, "mesh has no triangles");
     }
     constexpr auto kGeometryUsage =
-        vk::BufferUsageFlagBits::eStorageBuffer |
-        vk::BufferUsageFlagBits::eShaderDeviceAddress |
+        vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress |
         vk::BufferUsageFlagBits::eAccelerationStructureBuildInputReadOnlyKHR;
 
     ObjectAccel object;
     object.placement = placement;
     auto result = [&]() -> std::expected<void, core::Error> {
-        RTX_VK_ASSIGN(object.vertices,
-                      uploadDeviceBuffer(std::as_bytes(std::span{mesh.positions}),
-                                         kGeometryUsage, "vertex buffer"));
-        RTX_VK_ASSIGN(object.indices,
-                      uploadDeviceBuffer(std::as_bytes(std::span{mesh.indices}), kGeometryUsage,
-                                         "index buffer"));
+        RTX_VK_ASSIGN(object.vertices, uploadDeviceBuffer(std::as_bytes(std::span{mesh.positions}),
+                                                          kGeometryUsage, "vertex buffer"));
+        RTX_VK_ASSIGN(object.indices, uploadDeviceBuffer(std::as_bytes(std::span{mesh.indices}),
+                                                         kGeometryUsage, "index buffer"));
         return buildBlas(object, static_cast<std::uint32_t>(mesh.indices.size() / 3),
                          static_cast<std::uint32_t>(mesh.positions.size()));
     }();

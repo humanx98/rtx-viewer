@@ -20,7 +20,9 @@ using render::vulkan_common::createBuffer;
 using render::vulkan_common::flushBuffer;
 using render::vulkan_common::unwrap;
 
-FramePresenter::~FramePresenter() { destroy(); }
+FramePresenter::~FramePresenter() {
+    destroy();
+}
 
 std::expected<void, core::Error> FramePresenter::create(const Context& context,
                                                         vk::Format swapchainFormat) {
@@ -36,29 +38,28 @@ std::expected<void, core::Error> FramePresenter::create(const Context& context,
                              vk::DescriptorSetLayoutCreateInfo{{}, binding}, nullptr, d),
                          "vkCreateDescriptorSetLayout"));
 
-    const vk::DescriptorPoolSize poolSize{vk::DescriptorType::eUniformBuffer,
-                                          ctx_.framesInFlight};
-    RTX_VK_ASSIGN(descriptorPool_,
-                  unwrap(device.createDescriptorPool(
-                             vk::DescriptorPoolCreateInfo{{}, ctx_.framesInFlight, poolSize},
-                             nullptr, d),
-                         "vkCreateDescriptorPool"));
+    const vk::DescriptorPoolSize poolSize{vk::DescriptorType::eUniformBuffer, ctx_.framesInFlight};
+    RTX_VK_ASSIGN(
+        descriptorPool_,
+        unwrap(device.createDescriptorPool(
+                   vk::DescriptorPoolCreateInfo{{}, ctx_.framesInFlight, poolSize}, nullptr, d),
+               "vkCreateDescriptorPool"));
 
     RTX_VK_ASSIGN(pipelineLayout_,
-                  unwrap(device.createPipelineLayout(
-                             vk::PipelineLayoutCreateInfo{{}, setLayout_}, nullptr, d),
+                  unwrap(device.createPipelineLayout(vk::PipelineLayoutCreateInfo{{}, setLayout_},
+                                                     nullptr, d),
                          "vkCreatePipelineLayout"));
 
-    RTX_VK_ASSIGN(vertModule_,
-                  unwrap(device.createShaderModule(
-                             vk::ShaderModuleCreateInfo{{}, shaders::present_frame_vert_spv},
-                             nullptr, d),
-                         "vkCreateShaderModule(present_frame.vert)"));
-    RTX_VK_ASSIGN(fragModule_,
-                  unwrap(device.createShaderModule(
-                             vk::ShaderModuleCreateInfo{{}, shaders::present_frame_frag_spv},
-                             nullptr, d),
-                         "vkCreateShaderModule(present_frame.frag)"));
+    RTX_VK_ASSIGN(
+        vertModule_,
+        unwrap(device.createShaderModule(
+                   vk::ShaderModuleCreateInfo{{}, shaders::present_frame_vert_spv}, nullptr, d),
+               "vkCreateShaderModule(present_frame.vert)"));
+    RTX_VK_ASSIGN(
+        fragModule_,
+        unwrap(device.createShaderModule(
+                   vk::ShaderModuleCreateInfo{{}, shaders::present_frame_frag_spv}, nullptr, d),
+               "vkCreateShaderModule(present_frame.frag)"));
 
     RTX_VK_TRY(createPipeline(swapchainFormat));
 
@@ -72,19 +73,20 @@ std::expected<void, core::Error> FramePresenter::create(const Context& context,
     for (std::uint32_t i = 0; i < ctx_.framesInFlight; ++i) {
         Slot& slot = slots_[i];
         slot.set = sets[i];
-        RTX_VK_ASSIGN(slot.uniforms,
-                      createBuffer(ctx_.allocator, device, d,
-                                   BufferDesc{.size = sizeof(ViewportUniforms),
-                                              .usage = vk::BufferUsageFlagBits::eUniformBuffer,
-                                              .memoryUsage = VMA_MEMORY_USAGE_AUTO,
-                                              .allocationFlags =
-                                                  VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                                  VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
-                                   "viewport uniform buffer"));
+        RTX_VK_ASSIGN(
+            slot.uniforms,
+            createBuffer(ctx_.allocator, device, d,
+                         BufferDesc{.size = sizeof(ViewportUniforms),
+                                    .usage = vk::BufferUsageFlagBits::eUniformBuffer,
+                                    .memoryUsage = VMA_MEMORY_USAGE_AUTO,
+                                    .allocationFlags =
+                                        VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                                        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
+                         "viewport uniform buffer"));
         const vk::DescriptorBufferInfo bufferInfo{slot.uniforms.handle, 0,
                                                   sizeof(ViewportUniforms)};
-        const vk::WriteDescriptorSet write{slot.set, 0, 0, vk::DescriptorType::eUniformBuffer,
-                                           {}, bufferInfo};
+        const vk::WriteDescriptorSet write{slot.set,  0, 0, vk::DescriptorType::eUniformBuffer, {},
+                                           bufferInfo};
         device.updateDescriptorSets(write, {}, d);
     }
     return {};
@@ -94,18 +96,26 @@ std::expected<void, core::Error> FramePresenter::createPipeline(vk::Format forma
     const Dispatch& d = *ctx_.dispatch;
 
     const std::array stages = {
-        vk::PipelineShaderStageCreateInfo{{}, vk::ShaderStageFlagBits::eVertex, vertModule_,
-                                          "main"},
-        vk::PipelineShaderStageCreateInfo{{}, vk::ShaderStageFlagBits::eFragment, fragModule_,
-                                          "main"},
+        vk::PipelineShaderStageCreateInfo{
+            {}, vk::ShaderStageFlagBits::eVertex, vertModule_, "main"},
+        vk::PipelineShaderStageCreateInfo{
+            {}, vk::ShaderStageFlagBits::eFragment, fragModule_, "main"},
     };
     const vk::PipelineVertexInputStateCreateInfo vertexInput{};
     const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{
         {}, vk::PrimitiveTopology::eTriangleList, VK_FALSE};
     const vk::PipelineViewportStateCreateInfo viewportState{{}, 1, nullptr, 1, nullptr};
-    const vk::PipelineRasterizationStateCreateInfo rasterization{
-        {},      VK_FALSE, VK_FALSE, vk::PolygonMode::eFill, vk::CullModeFlagBits::eNone,
-        vk::FrontFace::eCounterClockwise, VK_FALSE, 0.0F, 0.0F, 0.0F, 1.0F};
+    const vk::PipelineRasterizationStateCreateInfo rasterization{{},
+                                                                 VK_FALSE,
+                                                                 VK_FALSE,
+                                                                 vk::PolygonMode::eFill,
+                                                                 vk::CullModeFlagBits::eNone,
+                                                                 vk::FrontFace::eCounterClockwise,
+                                                                 VK_FALSE,
+                                                                 0.0F,
+                                                                 0.0F,
+                                                                 0.0F,
+                                                                 1.0F};
     const vk::PipelineMultisampleStateCreateInfo multisample{{}, vk::SampleCountFlagBits::e1};
     const vk::PipelineColorBlendAttachmentState blendAttachment{
         VK_FALSE,
@@ -117,29 +127,20 @@ std::expected<void, core::Error> FramePresenter::createPipeline(vk::Format forma
         vk::BlendOp::eAdd,
         vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
             vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
-    const vk::PipelineColorBlendStateCreateInfo colorBlend{{}, VK_FALSE, vk::LogicOp::eCopy,
-                                                           blendAttachment};
+    const vk::PipelineColorBlendStateCreateInfo colorBlend{
+        {}, VK_FALSE, vk::LogicOp::eCopy, blendAttachment};
     const std::array dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     const vk::PipelineDynamicStateCreateInfo dynamicState{{}, dynamicStates};
     const vk::PipelineRenderingCreateInfo renderingInfo{0, format};
 
-    vk::GraphicsPipelineCreateInfo info{{},
-                                        stages,
-                                        &vertexInput,
-                                        &inputAssembly,
-                                        nullptr,
-                                        &viewportState,
-                                        &rasterization,
-                                        &multisample,
-                                        nullptr,
-                                        &colorBlend,
-                                        &dynamicState,
-                                        pipelineLayout_};
+    vk::GraphicsPipelineCreateInfo info{{},      stages,         &vertexInput,   &inputAssembly,
+                                        nullptr, &viewportState, &rasterization, &multisample,
+                                        nullptr, &colorBlend,    &dynamicState,  pipelineLayout_};
     info.pNext = &renderingInfo;
 
-    RTX_VK_ASSIGN(pipeline_, unwrap(ctx_.device.createGraphicsPipeline(vk::PipelineCache{}, info,
-                                                                        nullptr, d),
-                                    "vkCreateGraphicsPipelines(present_frame)"));
+    RTX_VK_ASSIGN(pipeline_,
+                  unwrap(ctx_.device.createGraphicsPipeline(vk::PipelineCache{}, info, nullptr, d),
+                         "vkCreateGraphicsPipelines(present_frame)"));
     pipelineFormat_ = format;
     return {};
 }
@@ -200,8 +201,8 @@ void FramePresenter::destroy() {
 }
 
 std::expected<void, core::Error> FramePresenter::ensureFrameBuffer(render::Extent2D extent) {
-    const vk::DeviceSize bytes = static_cast<vk::DeviceSize>(extent.pixelCount()) *
-                                 sizeof(glm::vec4);
+    const vk::DeviceSize bytes =
+        static_cast<vk::DeviceSize>(extent.pixelCount()) * sizeof(glm::vec4);
     if (frameBuffer_ && frameExtent_ == extent) {
         return {};
     }
@@ -240,45 +241,44 @@ std::expected<void, core::Error> FramePresenter::upload(vk::CommandBuffer cmd,
     Slot& slot = slots_[frameIndex];
     if (!slot.staging || slot.staging.size < bytes) {
         slot.staging.destroy(ctx_.allocator);
-        RTX_VK_ASSIGN(slot.staging,
-                      createBuffer(ctx_.allocator, ctx_.device, d,
-                                   BufferDesc{.size = bytes,
-                                              .usage = vk::BufferUsageFlagBits::eTransferSrc,
-                                              .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
-                                              .allocationFlags =
-                                                  VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                                  VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
-                                   "viewport staging buffer"));
+        RTX_VK_ASSIGN(
+            slot.staging,
+            createBuffer(ctx_.allocator, ctx_.device, d,
+                         BufferDesc{.size = bytes,
+                                    .usage = vk::BufferUsageFlagBits::eTransferSrc,
+                                    .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                                    .allocationFlags =
+                                        VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                                        VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT},
+                         "viewport staging buffer"));
     }
     // RGBA32F in, RGBA32F out: a plain byte copy, no conversion.
     std::memcpy(slot.staging.mapped, frame.pixels.data(), bytes);
     RTX_VK_TRY(flushBuffer(ctx_.allocator, slot.staging, "vmaFlushAllocation(staging)"));
 
     // Previous frames may still read the shared frame buffer in their fragment shaders.
-    const vk::BufferMemoryBarrier2 beforeCopy{
-        vk::PipelineStageFlagBits2::eFragmentShader,
-        vk::AccessFlagBits2::eShaderStorageRead,
-        vk::PipelineStageFlagBits2::eCopy,
-        vk::AccessFlagBits2::eTransferWrite,
-        VK_QUEUE_FAMILY_IGNORED,
-        VK_QUEUE_FAMILY_IGNORED,
-        frameBuffer_.handle,
-        0,
-        VK_WHOLE_SIZE};
+    const vk::BufferMemoryBarrier2 beforeCopy{vk::PipelineStageFlagBits2::eFragmentShader,
+                                              vk::AccessFlagBits2::eShaderStorageRead,
+                                              vk::PipelineStageFlagBits2::eCopy,
+                                              vk::AccessFlagBits2::eTransferWrite,
+                                              VK_QUEUE_FAMILY_IGNORED,
+                                              VK_QUEUE_FAMILY_IGNORED,
+                                              frameBuffer_.handle,
+                                              0,
+                                              VK_WHOLE_SIZE};
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, beforeCopy, {}}, d);
 
     cmd.copyBuffer(slot.staging.handle, frameBuffer_.handle, vk::BufferCopy{0, 0, bytes}, d);
 
-    const vk::BufferMemoryBarrier2 afterCopy{
-        vk::PipelineStageFlagBits2::eCopy,
-        vk::AccessFlagBits2::eTransferWrite,
-        vk::PipelineStageFlagBits2::eFragmentShader,
-        vk::AccessFlagBits2::eShaderStorageRead,
-        VK_QUEUE_FAMILY_IGNORED,
-        VK_QUEUE_FAMILY_IGNORED,
-        frameBuffer_.handle,
-        0,
-        VK_WHOLE_SIZE};
+    const vk::BufferMemoryBarrier2 afterCopy{vk::PipelineStageFlagBits2::eCopy,
+                                             vk::AccessFlagBits2::eTransferWrite,
+                                             vk::PipelineStageFlagBits2::eFragmentShader,
+                                             vk::AccessFlagBits2::eShaderStorageRead,
+                                             VK_QUEUE_FAMILY_IGNORED,
+                                             VK_QUEUE_FAMILY_IGNORED,
+                                             frameBuffer_.handle,
+                                             0,
+                                             VK_WHOLE_SIZE};
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, afterCopy, {}}, d);
     return {};
 }
@@ -348,17 +348,16 @@ void FramePresenter::recordDraw(const ImDrawCmd* drawCmd) {
     }
 
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline_, d);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipelineLayout_, 0, slot.set, {},
-                           d);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipelineLayout_, 0, slot.set, {}, d);
     cmd.setViewport(0,
                     vk::Viewport{0.0F, 0.0F, static_cast<float>(framebufferExtent_.width),
                                  static_cast<float>(framebufferExtent_.height), 0.0F, 1.0F},
                     d);
-    cmd.setScissor(0,
-                   vk::Rect2D{vk::Offset2D{x0, y0},
-                              vk::Extent2D{static_cast<std::uint32_t>(x1 - x0),
-                                           static_cast<std::uint32_t>(y1 - y0)}},
-                   d);
+    cmd.setScissor(
+        0,
+        vk::Rect2D{vk::Offset2D{x0, y0}, vk::Extent2D{static_cast<std::uint32_t>(x1 - x0),
+                                                      static_cast<std::uint32_t>(y1 - y0)}},
+        d);
     cmd.draw(3, 1, 0, 0, d);
 }
 

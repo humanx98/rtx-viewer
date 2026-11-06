@@ -25,14 +25,16 @@ constexpr DeviceCapabilities kRtCaps =
     DeviceCapabilities::Synchronization2 | DeviceCapabilities::ShaderInt64 |
     DeviceCapabilities::Timestamps;
 
-const BackendRequirements kRequirements{.minApiVersion = makeApiVersion(1, 3),
-                                        .required = kRtCaps};
+const BackendRequirements kRequirements{.minApiVersion = makeApiVersion(1, 3), .required = kRtCaps};
 
 DeviceInfo device(std::uint32_t id, const char* name, DeviceType type,
                   DeviceCapabilities caps = kRtCaps, std::uint32_t api = makeApiVersion(1, 4)) {
-    return DeviceInfo{
-        .id = id, .name = name, .vendorId = 0x1002, .type = type, .apiVersion = api,
-        .capabilities = caps};
+    return DeviceInfo{.id = id,
+                      .name = name,
+                      .vendorId = 0x1002,
+                      .type = type,
+                      .apiVersion = api,
+                      .capabilities = caps};
 }
 
 }  // namespace
@@ -99,8 +101,7 @@ TEST_CASE("The first capable discrete GPU is picked and input order is preserved
     CHECK(picked->name == "RX 6800M");
 }
 
-TEST_CASE("No capable device yields an error listing every device with its reason",
-          "[devices]") {
+TEST_CASE("No capable device yields an error listing every device with its reason", "[devices]") {
     const std::vector devices = {
         device(0, "Renoir", DeviceType::Integrated),
         device(1, "llvmpipe", DeviceType::Cpu),

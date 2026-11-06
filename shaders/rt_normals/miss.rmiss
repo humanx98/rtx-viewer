@@ -4,4 +4,6 @@
 
 layout(location = 0) rayPayloadInEXT RayPayload payload;
 
-void main() { payload.color = u.backgroundColor; }
+void main() {
+    payload.color = u.backgroundColor;
+}

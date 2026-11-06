@@ -51,9 +51,8 @@ public:
 
     // Presents `imageIndex`; returns true when the swapchain should be recreated (out of date
     // or suboptimal).
-    [[nodiscard]] std::expected<bool, core::Error> present(vk::Queue queue,
-                                                          vk::Semaphore renderFinished,
-                                                          std::uint32_t imageIndex);
+    [[nodiscard]] std::expected<bool, core::Error>
+    present(vk::Queue queue, vk::Semaphore renderFinished, std::uint32_t imageIndex);
 
     [[nodiscard]] vk::SwapchainKHR handle() const noexcept { return swapchain_; }
     [[nodiscard]] vk::Format format() const noexcept { return format_; }

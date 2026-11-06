@@ -22,28 +22,29 @@ constexpr std::uint32_t kGroupCount = 3;  // raygen, miss, hit
 
 }  // namespace
 
-RtPipeline::~RtPipeline() { destroy(); }
+RtPipeline::~RtPipeline() {
+    destroy();
+}
 
-std::expected<void, core::Error> RtPipeline::create(const Context& context,
-                                                    vk::Buffer uniformBuffer,
-                                                    vk::DeviceSize uniformSize) {
+std::expected<void, core::Error>
+RtPipeline::create(const Context& context, vk::Buffer uniformBuffer, vk::DeviceSize uniformSize) {
     ctx_ = context;
     const Dispatch& d = *ctx_.dispatch;
     vk::Device device = ctx_.device;
 
     // The only descriptor: the uniform buffer shared by all ray tracing stages.
-    const vk::DescriptorSetLayoutBinding binding{
-        0, vk::DescriptorType::eUniformBuffer, 1,
-        vk::ShaderStageFlagBits::eRaygenKHR | vk::ShaderStageFlagBits::eClosestHitKHR |
-            vk::ShaderStageFlagBits::eMissKHR};
+    const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eUniformBuffer, 1,
+                                                 vk::ShaderStageFlagBits::eRaygenKHR |
+                                                     vk::ShaderStageFlagBits::eClosestHitKHR |
+                                                     vk::ShaderStageFlagBits::eMissKHR};
     RTX_VK_ASSIGN(setLayout_,
                   unwrap(device.createDescriptorSetLayout(
                              vk::DescriptorSetLayoutCreateInfo{{}, binding}, nullptr, d),
                          "vkCreateDescriptorSetLayout(rt)"));
     const vk::DescriptorPoolSize poolSize{vk::DescriptorType::eUniformBuffer, 1};
     RTX_VK_ASSIGN(descriptorPool_,
-                  unwrap(device.createDescriptorPool(
-                             vk::DescriptorPoolCreateInfo{{}, 1, poolSize}, nullptr, d),
+                  unwrap(device.createDescriptorPool(vk::DescriptorPoolCreateInfo{{}, 1, poolSize},
+                                                     nullptr, d),
                          "vkCreateDescriptorPool(rt)"));
     RTX_VK_ASSIGN(const auto sets,
                   unwrap(device.allocateDescriptorSets(
@@ -68,19 +69,19 @@ std::expected<void, core::Error> RtPipeline::create(const Context& context,
                   unwrap(device.createShaderModule(
                              vk::ShaderModuleCreateInfo{{}, shaders::miss_rmiss_spv}, nullptr, d),
                          "vkCreateShaderModule(miss)"));
-    RTX_VK_ASSIGN(closestHitModule_,
-                  unwrap(device.createShaderModule(
-                             vk::ShaderModuleCreateInfo{{}, shaders::closest_hit_rchit_spv},
-                             nullptr, d),
-                         "vkCreateShaderModule(closest_hit)"));
+    RTX_VK_ASSIGN(
+        closestHitModule_,
+        unwrap(device.createShaderModule(
+                   vk::ShaderModuleCreateInfo{{}, shaders::closest_hit_rchit_spv}, nullptr, d),
+               "vkCreateShaderModule(closest_hit)"));
 
     const std::array stages = {
-        vk::PipelineShaderStageCreateInfo{{}, vk::ShaderStageFlagBits::eRaygenKHR, raygenModule_,
-                                          "main"},
-        vk::PipelineShaderStageCreateInfo{{}, vk::ShaderStageFlagBits::eMissKHR, missModule_,
-                                          "main"},
-        vk::PipelineShaderStageCreateInfo{{}, vk::ShaderStageFlagBits::eClosestHitKHR,
-                                          closestHitModule_, "main"},
+        vk::PipelineShaderStageCreateInfo{
+            {}, vk::ShaderStageFlagBits::eRaygenKHR, raygenModule_, "main"},
+        vk::PipelineShaderStageCreateInfo{
+            {}, vk::ShaderStageFlagBits::eMissKHR, missModule_, "main"},
+        vk::PipelineShaderStageCreateInfo{
+            {}, vk::ShaderStageFlagBits::eClosestHitKHR, closestHitModule_, "main"},
     };
     const std::array groups = {
         vk::RayTracingShaderGroupCreateInfoKHR{vk::RayTracingShaderGroupTypeKHR::eGeneral, 0,
@@ -95,8 +96,8 @@ std::expected<void, core::Error> RtPipeline::create(const Context& context,
     };
     static_assert(groups.size() == kGroupCount);
 
-    const vk::RayTracingPipelineCreateInfoKHR info{{},      stages,  groups,  1, nullptr,
-                                                   nullptr, nullptr, layout_};
+    const vk::RayTracingPipelineCreateInfoKHR info{{},      stages,  groups,  1,
+                                                   nullptr, nullptr, nullptr, layout_};
     RTX_VK_ASSIGN(pipeline_,
                   unwrap(device.createRayTracingPipelineKHR(vk::DeferredOperationKHR{},
                                                             vk::PipelineCache{}, info, nullptr, d),
@@ -121,22 +122,22 @@ std::expected<void, core::Error> RtPipeline::createShaderBindingTable() {
                              pipeline_, 0, kGroupCount, kGroupCount * handleSize, d),
                          "vkGetRayTracingShaderGroupHandlesKHR"));
 
-    RTX_VK_ASSIGN(sbt_,
-                  createBuffer(ctx_.allocator, ctx_.device, d,
-                               BufferDesc{.size = raygenSize + missSize + hitSize,
-                                          .usage = vk::BufferUsageFlagBits::eShaderBindingTableKHR |
-                                                   vk::BufferUsageFlagBits::eShaderDeviceAddress,
-                                          .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
-                                          .allocationFlags =
-                                              VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                              VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
-                                          .alignment = baseAlign},
-                               "shader binding table"));
+    RTX_VK_ASSIGN(
+        sbt_, createBuffer(ctx_.allocator, ctx_.device, d,
+                           BufferDesc{.size = raygenSize + missSize + hitSize,
+                                      .usage = vk::BufferUsageFlagBits::eShaderBindingTableKHR |
+                                               vk::BufferUsageFlagBits::eShaderDeviceAddress,
+                                      .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                                      .allocationFlags =
+                                          VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                                          VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+                                      .alignment = baseAlign},
+                           "shader binding table"));
 
     auto* base = static_cast<std::uint8_t*>(sbt_.mapped);
     std::memset(base, 0, sbt_.size);
-    std::memcpy(base, handles.data(), handleSize);                                  // raygen
-    std::memcpy(base + raygenSize, handles.data() + handleSize, handleSize);        // miss
+    std::memcpy(base, handles.data(), handleSize);                            // raygen
+    std::memcpy(base + raygenSize, handles.data() + handleSize, handleSize);  // miss
     std::memcpy(base + raygenSize + missSize, handles.data() + 2 * handleSize, handleSize);  // hit
     RTX_VK_TRY(flushBuffer(ctx_.allocator, sbt_, "vmaFlushAllocation(sbt)"));
 

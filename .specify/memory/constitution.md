@@ -54,9 +54,20 @@ to add.
 - The on-screen `Viewport` is a separate abstract interface with exactly one implementation:
   Vulkan, presenting through GLFW and Dear ImGui (docking branch).
 - A `Renderer` and the `Viewport` MUST NOT share GPU resources. The frame contract is:
-  Renderer renders into its own GPU buffer → Renderer copies that buffer to CPU-visible
-  memory → caller waits for the copy to complete → the CPU image is uploaded into the
-  Viewport's own GPU image. This contract MUST be implemented identically for every backend.
+  Renderer renders into its own plain GPU buffer → Renderer copies that buffer to CPU-visible
+  memory → caller waits for the copy to complete → the CPU data is uploaded into the
+  Viewport's own GPU buffer. Images MUST NOT be used to carry the frame on either side. This
+  contract MUST be implemented identically for every backend.
+- The frame format is fixed: every `Renderer` MUST render its frame as a flat array of RGBA32F
+  texels (four 32-bit floats per pixel, row-major, top row first), with color in R, G, B and
+  alpha set to 1.0. The frame MUST stay RGBA32F, with no conversion or quantization, at every
+  step of the frame contract: the Renderer's GPU buffer, the CPU-visible copy, and the
+  Viewport's GPU buffer.
+- Conversion out of RGBA32F MUST happen only when the Viewport draws to the presentation
+  surface. The surface format is whichever the display supports; the Viewport MUST pick from
+  the formats the surface reports and MUST NOT require a specific one. On-screen color MUST NOT
+  depend on the chosen surface format: the Viewport MUST compensate for sRGB encoding so that a
+  frame value of 0.5 is displayed as mid-intensity on both sRGB and linear surfaces.
 - Exactly one `VkInstance` MUST exist per process. The Viewport and each Vulkan-based
   Renderer MUST create their own logical `VkDevice`; they MAY target different physical
   devices.
@@ -66,7 +77,9 @@ to add.
 
 Rationale: the CPU round-trip is slower but makes every backend presentable through the same
 path, including HIPRT, which has no native Vulkan presentation. Keeping the two sides
-independent is what allows changing backend or device without rebuilding the window.
+independent is what allows changing backend or device without rebuilding the window. A single
+unquantized float frame format means every backend hands over bit-comparable data, and display
+format differences between machines cannot change what the user sees.
 
 ### IV. Measurable Performance
 
@@ -197,4 +210,4 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-06
+**Version**: 1.2.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-06

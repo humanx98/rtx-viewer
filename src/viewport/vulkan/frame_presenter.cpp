@@ -234,7 +234,7 @@ std::expected<void, core::Error> FramePresenter::upload(vk::CommandBuffer cmd,
                                "FrameView pixel count does not match its extent");
     }
     const Dispatch& d = *ctx_.dispatch;
-    const vk::DeviceSize bytes = static_cast<vk::DeviceSize>(frame.pixels.size_bytes());
+    const auto bytes = static_cast<vk::DeviceSize>(frame.pixels.size_bytes());
 
     RTX_VK_TRY(ensureFrameBuffer(frame.extent));
 
@@ -329,7 +329,11 @@ void FramePresenter::recordDraw(const ImDrawCmd* drawCmd) {
         .pad0 = 0,
     };
     std::memcpy(slot.uniforms.mapped, &uniforms, sizeof(uniforms));
-    (void)flushBuffer(ctx_.allocator, slot.uniforms, "vmaFlushAllocation(viewport uniforms)");
+    if (auto r =
+            flushBuffer(ctx_.allocator, slot.uniforms, "vmaFlushAllocation(viewport uniforms)");
+        !r) {
+        core::logError("{}", r.error().message);
+    }
 
     // Scissor: the ImGui clip rect (converted to framebuffer pixels) intersected with the panel
     // rect and the framebuffer.

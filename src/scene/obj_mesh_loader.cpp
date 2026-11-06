@@ -8,6 +8,7 @@
 #include <format>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace rtx::scene {
 
@@ -84,7 +85,8 @@ std::expected<Mesh, core::Error> ObjMeshLoader::load(const std::filesystem::path
     const std::size_t vertexCount = positions.size() / 3;
     mesh.positions.reserve(vertexCount);
     for (std::size_t i = 0; i < vertexCount; ++i) {
-        mesh.positions.emplace_back(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
+        mesh.positions.emplace_back(positions[3 * i], positions[(3 * i) + 1],
+                                    positions[(3 * i) + 2]);
     }
 
     std::size_t triangleCount = 0;
@@ -97,8 +99,7 @@ std::expected<Mesh, core::Error> ObjMeshLoader::load(const std::filesystem::path
 
     const auto checkedIndex =
         [&](const rapidobj::Index& index) -> std::expected<std::uint32_t, core::Error> {
-        if (index.position_index < 0 ||
-            static_cast<std::size_t>(index.position_index) >= vertexCount) {
+        if (index.position_index < 0 || std::cmp_greater_equal(index.position_index, vertexCount)) {
             return core::makeError(
                 core::ErrorCode::IndexOutOfRange,
                 std::format("{}: face index {} outside the vertex list ({} vertices)",

@@ -85,7 +85,7 @@ struct VulkanInstance::Impl {
 }
 
 template <class T>
-[[nodiscard]] std::expected<T, core::Error> unwrap(vk::ResultValue<T>&& rv, std::string_view what) {
+[[nodiscard]] std::expected<T, core::Error> unwrap(vk::ResultValue<T> rv, std::string_view what) {
     if (auto c = check(rv.result, what); !c) {
         return std::unexpected(std::move(c.error()));
     }
@@ -109,7 +109,7 @@ template <class T>
     if (!RTX_VK_CONCAT(rtxValue_, __LINE__)) {                                                     \
         return std::unexpected(std::move(RTX_VK_CONCAT(rtxValue_, __LINE__).error()));             \
     }                                                                                              \
-    lhs = std::move(*RTX_VK_CONCAT(rtxValue_, __LINE__))
+    lhs = std::move(*RTX_VK_CONCAT(rtxValue_, __LINE__))  // NOLINT(bugprone-macro-parentheses)
 
 // ---- buffers -----------------------------------------------------------------------------------
 

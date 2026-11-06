@@ -64,10 +64,10 @@ private:
     vk::ShaderModule closestHitModule_;
     vk::Pipeline pipeline_;
     Buffer sbt_;
-    vk::StridedDeviceAddressRegionKHR raygen_{};
-    vk::StridedDeviceAddressRegionKHR miss_{};
-    vk::StridedDeviceAddressRegionKHR hit_{};
-    vk::StridedDeviceAddressRegionKHR callable_{};
+    vk::StridedDeviceAddressRegionKHR raygen_;
+    vk::StridedDeviceAddressRegionKHR miss_;
+    vk::StridedDeviceAddressRegionKHR hit_;
+    vk::StridedDeviceAddressRegionKHR callable_;
 };
 
 }  // namespace rtx::render::vulkan_rt

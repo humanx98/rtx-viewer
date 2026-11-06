@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace rtx::scene {
 
@@ -29,7 +30,7 @@ void OrbitCamera::reset(float aspect) {
     const float halfFovY = fovY * 0.5F;
     const float halfFovX = std::atan(std::tan(halfFovY) * safeAspect);
     const float halfFov = std::min(halfFovY, halfFovX);
-    const float radius = std::sqrt(3.0F);
+    const float radius = std::numbers::sqrt3_v<float>;
     distance = radius / std::sin(halfFov);
 }
 

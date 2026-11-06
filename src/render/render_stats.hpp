@@ -42,7 +42,7 @@ private:
     std::deque<std::pair<TimePoint, double>> gpuSamples_;
     std::deque<TimePoint> frameTicks_;
     StatsSnapshot snapshot_;
-    TimePoint lastRefresh_{};
+    TimePoint lastRefresh_;
     bool hasRefreshed_{false};
     bool dirty_{false};
 };

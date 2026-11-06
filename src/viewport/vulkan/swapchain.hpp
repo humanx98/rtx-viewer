@@ -71,7 +71,7 @@ private:
     Params params_;
     vk::SwapchainKHR swapchain_;
     vk::Format format_{vk::Format::eUndefined};
-    vk::Extent2D extent_{};
+    vk::Extent2D extent_;
     std::uint32_t minImageCount_{0};
     std::vector<vk::Image> images_;
     std::vector<vk::ImageView> views_;

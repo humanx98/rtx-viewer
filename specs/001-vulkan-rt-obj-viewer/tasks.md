@@ -198,7 +198,7 @@ while moving; a heavier model changes the value; while loading, the last values 
 
 - [X] T063 [P] Add `tests/isolation_check.cmake` and register it in `tests/CMakeLists.txt` as a CTest test (`cmake -P`): fail if any header under `src/core`, `src/scene`, `src/render/*.hpp` (top level only), `src/render/vulkan_common/vulkan_instance.hpp`, `src/render/vulkan_rt/vulkan_rt_renderer.hpp`, `src/viewport/viewport.hpp`, `src/viewport/vulkan/vulkan_viewport.hpp`, `src/app` contains `vulkan.h`, `vulkan.hpp`, `vk::`, `Vk[A-Z]`, `VmaAllocation`, `GLFW`, or `ImGui`; also fail if `vk::raii` or `vk::Unique` appears anywhere in `src/` (constitution II, research R3).
 - [X] T064 [P] Write `README.md` at the repository root: purpose (one paragraph), prerequisites and the `apt` line from [quickstart.md](quickstart.md), submodule init, configure/build/test/run commands, and a link to the constitution and this feature's spec.
-- [ ] T065 Run the `format-check` and `tidy` targets and fix every finding in `src/`, `tests/`, and `shaders/`.
+- [X] T065 Run the `format-check` and `tidy` targets and fix every finding in `src/`, `tests/`, and `shaders/`.
 - [X] T066 Build the `release` preset from scratch and fix any warning (zero warnings with `-Werror`) across all project targets in `src/` and `tests/`.
 - [X] T067 Run the debug build with `VK_LAYER_KHRONOS_validation` through quickstart #1–#10 and fix all validation errors and warnings (including destruction order on exit) in `src/render/vulkan_rt/` and `src/viewport/vulkan/`.
 - [X] T068 Run all manual scenarios in [quickstart.md](quickstart.md) (#1–#13) and record pass/fail with notes in `specs/001-vulkan-rt-obj-viewer/validation.md`.

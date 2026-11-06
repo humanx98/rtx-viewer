@@ -197,26 +197,27 @@ void Application::startLoad(std::filesystem::path path) {
     core::logInfo("Loading {}", load_->path().string());
 }
 
-void Application::dumpFrame(const render::FrameView& frame) {
-    std::ofstream out(*dumpPath_, std::ios::binary);
+void Application::dumpFrame(const std::filesystem::path& path, const render::FrameView& frame) {
+    std::ofstream out(path, std::ios::binary);
     if (!out) {
-        core::logError("Cannot write frame dump {}", dumpPath_->string());
+        core::logError("Cannot write frame dump {}", path.string());
         return;
     }
     out << "P6\n" << frame.extent.width << ' ' << frame.extent.height << "\n255\n";
     std::vector<unsigned char> row(static_cast<std::size_t>(frame.extent.width) * 3);
     for (std::uint32_t y = 0; y < frame.extent.height; ++y) {
         for (std::uint32_t x = 0; x < frame.extent.width; ++x) {
-            const glm::vec4& p = frame.pixels[static_cast<std::size_t>(y) * frame.extent.width + x];
+            const glm::vec4& p =
+                frame.pixels[(static_cast<std::size_t>(y) * frame.extent.width) + x];
             for (int c = 0; c < 3; ++c) {
-                row[static_cast<std::size_t>(x) * 3 + static_cast<std::size_t>(c)] =
+                row[(static_cast<std::size_t>(x) * 3) + static_cast<std::size_t>(c)] =
                     static_cast<unsigned char>(std::lround(std::clamp(p[c], 0.0F, 1.0F) * 255.0F));
             }
         }
         out.write(reinterpret_cast<const char*>(row.data()),
                   static_cast<std::streamsize>(row.size()));
     }
-    core::logInfo("Frame dump written to {} ({}x{})", dumpPath_->string(), frame.extent.width,
+    core::logInfo("Frame dump written to {} ({}x{})", path.string(), frame.extent.width,
                   frame.extent.height);
 }
 
@@ -267,7 +268,8 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     }
     scene::CameraController::update(camera_, actions.cameraInput, dtSeconds);
 
-    const render::Extent2D extent{actions.viewportContentSize.x, actions.viewportContentSize.y};
+    const render::Extent2D extent{.width = actions.viewportContentSize.x,
+                                  .height = actions.viewportContentSize.y};
     if (extent.pixelCount() == 0) {
         return;  // collapsed / hidden panel: rendering pauses
     }
@@ -285,7 +287,7 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     stats_.addFrameTick();
 
     if (dumpPath_ && pendingPaths_.empty()) {
-        dumpFrame(result->frame);
+        dumpFrame(*dumpPath_, result->frame);
         core::logInfo("GPU trace time of the dumped frame: {:.3f} ms", result->gpuTimeMs);
         dumpPath_.reset();
         if (exitAfterDump_) {

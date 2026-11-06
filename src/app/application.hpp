@@ -43,7 +43,7 @@ private:
     void beginLoad();
     void startLoad(std::filesystem::path path);
     void pollLoad();
-    void dumpFrame(const render::FrameView& frame);
+    static void dumpFrame(const std::filesystem::path& path, const render::FrameView& frame);
     void renderScene(const ui::UiActions& actions, float dtSeconds);
     [[nodiscard]] ui::UiState uiState() const;
     [[nodiscard]] float aspectRatio() const noexcept;

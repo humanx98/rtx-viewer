@@ -52,7 +52,7 @@ struct Error {
 }
 
 [[nodiscard]] inline std::unexpected<Error> makeError(ErrorCode code, std::string message) {
-    return std::unexpected(Error{code, std::move(message)});
+    return std::unexpected(Error{.code = code, .message = std::move(message)});
 }
 
 }  // namespace rtx::core

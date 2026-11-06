@@ -72,12 +72,12 @@ private:
 
     [[nodiscard]] std::expected<Buffer, core::Error>
     uploadDeviceBuffer(std::span<const std::byte> data, vk::BufferUsageFlags usage,
-                       std::string_view what);
+                       std::string_view what) const;
     [[nodiscard]] std::expected<void, core::Error>
     buildBlas(ObjectAccel& object, std::uint32_t triangleCount, std::uint32_t vertexCount);
     [[nodiscard]] std::expected<void, core::Error> rebuildObjectTable();
     [[nodiscard]] std::expected<void, core::Error> rebuildTlas();
-    void destroyObject(ObjectAccel& object);
+    void destroyObject(ObjectAccel& object) const;
     void destroyTlas();
 
     Context ctx_;

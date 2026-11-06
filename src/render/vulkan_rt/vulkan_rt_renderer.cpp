@@ -27,6 +27,10 @@ constexpr glm::vec4 kBackgroundColor{0.1F, 0.1F, 0.1F, 1.0F};
 class VulkanRtRenderer final : public Renderer {
 public:
     VulkanRtRenderer() = default;
+    VulkanRtRenderer(const VulkanRtRenderer&) = delete;
+    VulkanRtRenderer& operator=(const VulkanRtRenderer&) = delete;
+    VulkanRtRenderer(VulkanRtRenderer&&) = delete;
+    VulkanRtRenderer& operator=(VulkanRtRenderer&&) = delete;
     ~VulkanRtRenderer() override { shutdown(); }
 
     [[nodiscard]] std::expected<void, core::Error> init(const VulkanInstance& instance,

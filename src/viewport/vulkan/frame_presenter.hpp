@@ -98,7 +98,7 @@ private:
 
     // Per-draw state read by the callback.
     std::uint32_t currentFrame_{0};
-    vk::Extent2D framebufferExtent_{};
+    vk::Extent2D framebufferExtent_;
     std::int32_t panelOriginX_{0};
     std::int32_t panelOriginY_{0};
     std::int32_t panelRight_{0};

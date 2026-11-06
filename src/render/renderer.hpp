@@ -34,7 +34,8 @@ struct CameraData {
 };
 
 [[nodiscard]] inline CameraData makeCameraData(const scene::OrbitCamera& camera, float aspect) {
-    return CameraData{glm::inverse(camera.view()), glm::inverse(camera.projection(aspect))};
+    return CameraData{.viewInverse = glm::inverse(camera.view()),
+                      .projInverse = glm::inverse(camera.projection(aspect))};
 }
 
 // The RGBA32F frame: width * height texels, row-major, top row first; RGB in [0, 1] for hits,

@@ -36,7 +36,7 @@ std::expected<void, core::Error> SceneAccel::create(const Context& context) {
     return rebuildTlas();
 }
 
-void SceneAccel::destroyObject(ObjectAccel& object) {
+void SceneAccel::destroyObject(ObjectAccel& object) const {
     if (object.blas) {
         ctx_.device.destroyAccelerationStructureKHR(object.blas, nullptr, *ctx_.dispatch);
         object.blas = vk::AccelerationStructureKHR{};
@@ -71,7 +71,7 @@ void SceneAccel::destroy() {
 
 std::expected<Buffer, core::Error> SceneAccel::uploadDeviceBuffer(std::span<const std::byte> data,
                                                                   vk::BufferUsageFlags usage,
-                                                                  std::string_view what) {
+                                                                  std::string_view what) const {
     const Dispatch& d = *ctx_.dispatch;
     const vk::DeviceSize bytes = std::max<vk::DeviceSize>(data.size_bytes(), 16);
 

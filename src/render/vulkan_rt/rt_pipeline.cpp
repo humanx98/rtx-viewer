@@ -119,7 +119,8 @@ std::expected<void, core::Error> RtPipeline::createShaderBindingTable() {
 
     RTX_VK_ASSIGN(const auto handles,
                   unwrap(ctx_.device.getRayTracingShaderGroupHandlesKHR<std::uint8_t>(
-                             pipeline_, 0, kGroupCount, kGroupCount * handleSize, d),
+                             pipeline_, 0, kGroupCount,
+                             static_cast<std::size_t>(kGroupCount) * handleSize, d),
                          "vkGetRayTracingShaderGroupHandlesKHR"));
 
     RTX_VK_ASSIGN(
@@ -138,7 +139,9 @@ std::expected<void, core::Error> RtPipeline::createShaderBindingTable() {
     std::memset(base, 0, sbt_.size);
     std::memcpy(base, handles.data(), handleSize);                            // raygen
     std::memcpy(base + raygenSize, handles.data() + handleSize, handleSize);  // miss
-    std::memcpy(base + raygenSize + missSize, handles.data() + 2 * handleSize, handleSize);  // hit
+    std::memcpy(base + raygenSize + missSize,
+                handles.data() + (2 * static_cast<std::size_t>(handleSize)),
+                handleSize);  // hit
     RTX_VK_TRY(flushBuffer(ctx_.allocator, sbt_, "vmaFlushAllocation(sbt)"));
 
     raygen_ = vk::StridedDeviceAddressRegionKHR{sbt_.address, raygenSize, raygenSize};

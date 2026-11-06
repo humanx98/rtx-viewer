@@ -57,6 +57,10 @@ struct PresentDeviceChoice {
 class VulkanViewport final : public Viewport {
 public:
     VulkanViewport() = default;
+    VulkanViewport(const VulkanViewport&) = delete;
+    VulkanViewport& operator=(const VulkanViewport&) = delete;
+    VulkanViewport(VulkanViewport&&) = delete;
+    VulkanViewport& operator=(VulkanViewport&&) = delete;
     ~VulkanViewport() override { shutdown(); }
 
     [[nodiscard]] std::expected<void, core::Error>
@@ -290,7 +294,7 @@ std::expected<void, core::Error> VulkanViewport::initImGui(const VulkanInstance&
         return core::makeError(core::ErrorCode::Vulkan, "ImGui_ImplVulkan_LoadFunctions failed");
     }
 
-    const VkFormat colorFormat = static_cast<VkFormat>(swapchain_.format());
+    const auto colorFormat = static_cast<VkFormat>(swapchain_.format());
     VkPipelineRenderingCreateInfoKHR renderingInfo{};
     renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
     renderingInfo.colorAttachmentCount = 1;

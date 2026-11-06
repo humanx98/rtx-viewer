@@ -18,8 +18,8 @@ void centeredText(ImVec2 origin, ImVec2 size, const std::string& text, ImU32 col
     ImDrawList* drawList = ImGui::GetWindowDrawList();
     const float wrapWidth = std::max(100.0F, size.x - 40.0F);
     const ImVec2 textSize = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrapWidth);
-    const ImVec2 pos{origin.x + (size.x - textSize.x) * 0.5F,
-                     origin.y + (size.y - textSize.y) * 0.5F};
+    const ImVec2 pos{origin.x + ((size.x - textSize.x) * 0.5F),
+                     origin.y + ((size.y - textSize.y) * 0.5F)};
     drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, color, text.c_str(), nullptr,
                       wrapWidth);
 }

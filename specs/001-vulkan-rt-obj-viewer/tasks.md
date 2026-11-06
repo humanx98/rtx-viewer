@@ -202,7 +202,7 @@ while moving; a heavier model changes the value; while loading, the last values 
 - [ ] T066 Build the `release` preset from scratch and fix any warning (zero warnings with `-Werror`) across all project targets in `src/` and `tests/`.
 - [ ] T067 Run the debug build with `VK_LAYER_KHRONOS_validation` through quickstart #1–#10 and fix all validation errors and warnings (including destruction order on exit) in `src/render/vulkan_rt/` and `src/viewport/vulkan/`.
 - [ ] T068 Run all manual scenarios in [quickstart.md](quickstart.md) (#1–#13) and record pass/fail with notes in `specs/001-vulkan-rt-obj-viewer/validation.md`.
-- [ ] T069 Propose the constitution PATCH listed in the plan's Complexity Tracking (layout modules `src/core` and `src/render/vulkan_common`; transitive system packages GTK3, X11/Wayland/xkbcommon dev headers in Principle VII) for `.specify/memory/constitution.md` via `/speckit-constitution`.
+- [X] T069 Propose the constitution PATCH listed in the plan's Complexity Tracking (layout modules `src/core` and `src/render/vulkan_common`; transitive system packages GTK3, X11/Wayland/xkbcommon dev headers in Principle VII) for `.specify/memory/constitution.md` via `/speckit-constitution`.
 
 ---
 

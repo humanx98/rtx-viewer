@@ -138,9 +138,10 @@ disabled explains to the user why they cannot be chosen instead of silently hidi
   VulkanMemoryAllocator, HIPRT, rapidobj, nativefiledialog-extended, Catch2. spdlog is
   approved as optional; `std::print` is the baseline logging facility.
 - System-level dependencies are: a Vulkan SDK or system Vulkan loader with headers and `glslc`
-  (or `glslangValidator`), and ROCm/HIP for the HIPRT backend. CMake MUST detect each of
-  these and fail configuration with a clear, actionable message when a required one is
-  missing.
+  (or `glslangValidator`), and ROCm/HIP for the HIPRT backend. The approved submodules also
+  need these system development packages: GTK3 (nativefiledialog-extended) and the X11,
+  Wayland and xkbcommon headers (GLFW). CMake MUST detect each of these and fail
+  configuration with a clear, actionable message when a required one is missing.
 - Shaders MUST be compiled from GLSL to SPIR-V at build time through CMake custom commands.
   Runtime shader compilation is not permitted for Vulkan backends.
 - The HIPRT backend MUST be gated behind a CMake option (default ON) so the project configures
@@ -180,9 +181,13 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - HIPRT: consumed as a submodule, using its bundled Orochi loader; requires ROCm/HIP present
   on the system at configure time.
 - File dialogs: nativefiledialog-extended.
-- Repository layout: `src/` for project code organized by module (`scene`, `render`,
+- Repository layout: `src/` for project code organized by module (`core` for the shared
+  `Error` type and logging, `scene`, `render`, `render/vulkan_common` for the single
+  `VkInstance`, device query and helpers shared by Vulkan implementations only,
   `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `ui`, `app`),
-  `shaders/` for GLSL, `tests/` for Catch2 tests, `third_party/` for submodules.
+  `shaders/` for GLSL, `tests/` for Catch2 tests, `third_party/` for submodules. Only the
+  public headers of `render/vulkan_common` (opaque instance handle) may be included from
+  shared code; its internal header is for Vulkan implementation directories.
 
 ## Development Workflow & Quality Gates
 
@@ -210,4 +215,4 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-06
+**Version**: 1.2.1 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-06

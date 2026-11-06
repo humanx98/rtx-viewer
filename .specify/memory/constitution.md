@@ -1,0 +1,200 @@
+# rtx-viewer Constitution
+
+rtx-viewer is a Linux-only, C++23 desktop viewer whose primary purpose is to compare the
+ray tracing performance of several GPU backends on identical scenes. The viewer loads meshes
+from the filesystem, lets the user navigate the scene with mouse and keyboard, edit or remove
+objects, switch the rendering backend and GPU device at runtime, and shows the measured render
+time for each backend. Every rule below exists to keep that comparison fair, repeatable, and
+easy to extend with new backends.
+
+## Core Principles
+
+### I. Modern C++ Toolchain
+
+- All project code MUST be C++23. The build MUST use CMake 3.28 or newer with the Ninja
+  generator and MUST compile with GCC 14+ or Clang 18+.
+- Warnings MUST be treated as errors on all project targets. Third-party code under
+  `third_party/` is exempt and MUST be compiled with warnings suppressed rather than lowering
+  the project-wide warning level.
+- Code MUST be formatted with clang-format and MUST pass clang-tidy with the repository
+  configuration before merge.
+- Recoverable failures (file not found, unparsable mesh, device lacks required extensions,
+  backend unavailable) MUST be reported through `std::expected<T, Error>` and surfaced to the
+  user in the UI. Exceptions or process termination are reserved for unrecoverable states
+  (out of memory, lost device, internal invariant violated) and MUST log the cause before
+  exiting.
+
+Rationale: a single modern toolchain keeps the codebase small and consistent, and explicit
+error values keep "backend not available on this machine" a normal, visible condition rather
+than a crash.
+
+### II. Backend Isolation
+
+- All rendering MUST go through a single abstract `Renderer` interface. Concrete
+  implementations are: Vulkan ray tracing pipeline (`VK_KHR_ray_tracing_pipeline`), Vulkan ray
+  query (`VK_KHR_ray_query`), and HIPRT. Additional backends MUST be added as new
+  implementations of the same interface, never as special cases elsewhere.
+- Backend-specific types (`Vk*`, `hip*`, `hiprt*`, driver handles, SPIR-V or kernel blobs)
+  MUST NOT appear in any header outside that backend's own implementation directory. Scene,
+  camera, UI, and Viewport code MUST depend only on the `Renderer` interface and on plain
+  project types (glm, `std::span`, project structs).
+- A backend MUST be constructible for a user-selected physical device and MUST be
+  destroyable and re-creatable at runtime when the user switches backend or device without
+  restarting the application.
+- Every backend MUST produce the same image for the same scene and camera within the
+  tolerance of floating-point differences. The reference output is the per-pixel surface
+  normal of the first hit (see Section "Technology Stack & Platform Constraints").
+
+Rationale: the project's value is a like-for-like comparison. Any leakage of one backend's
+types or behaviour into shared code biases the comparison and makes the next backend harder
+to add.
+
+### III. Renderer / Viewport Decoupling
+
+- The on-screen `Viewport` is a separate abstract interface with exactly one implementation:
+  Vulkan, presenting through GLFW and Dear ImGui (docking branch).
+- A `Renderer` and the `Viewport` MUST NOT share GPU resources. The frame contract is:
+  Renderer renders into its own GPU buffer → Renderer copies that buffer to CPU-visible
+  memory → caller waits for the copy to complete → the CPU image is uploaded into the
+  Viewport's own GPU image. This contract MUST be implemented identically for every backend.
+- Exactly one `VkInstance` MUST exist per process. The Viewport and each Vulkan-based
+  Renderer MUST create their own logical `VkDevice`; they MAY target different physical
+  devices.
+- Direct GPU-to-GPU interop between Renderer and Viewport buffers is explicitly deferred to a
+  later phase. When introduced, it MUST be optional, MUST keep the CPU path as a fallback, and
+  MUST NOT be included in the measured render time (Principle IV).
+
+Rationale: the CPU round-trip is slower but makes every backend presentable through the same
+path, including HIPRT, which has no native Vulkan presentation. Keeping the two sides
+independent is what allows changing backend or device without rebuilding the window.
+
+### IV. Measurable Performance
+
+- Every `Renderer` implementation MUST report the GPU time spent rendering one frame, measured
+  with that API's GPU timestamp queries (Vulkan timestamp query pool; HIP events for HIPRT).
+  CPU wall-clock time is NOT an acceptable substitute for this value.
+- The reported time MUST cover only the ray tracing dispatch for the frame. Acceleration
+  structure builds, buffer uploads, the GPU→CPU readback, and the Viewport upload MUST be
+  excluded from the per-frame render time and MAY be reported separately.
+- The UI MUST display the current backend's per-frame render time, and MUST show the same
+  metric in the same units for every backend.
+- A change that alters the measurement scope or units for one backend MUST be applied to all
+  backends in the same change.
+
+Rationale: a benchmark whose backends measure different things is worthless. This principle
+makes the measurement itself part of the backend contract.
+
+### V. Normalized Scene Model
+
+- The scene is an in-memory list of objects. Each object owns one mesh and one instance
+  matrix (`glm::mat4`). Supported operations are: load from file, remove, and edit the
+  instance matrix (through an on-screen gizmo and through direct numeric input).
+- On load, the mesh's axis-aligned bounding box MUST be computed on the CPU and the initial
+  instance matrix MUST be set so that the object is centered at the origin and its largest
+  extent fits within [-1.0, 1.0] on x, y, and z, preserving aspect ratio. Mesh vertex data
+  MUST NOT be modified to achieve this; only the instance matrix is.
+- Mesh loading MUST go through a `MeshLoader` interface. The first and only required format is
+  Wavefront OBJ. Additional formats are new `MeshLoader` implementations.
+- Scene persistence (save/load of a scene file) is out of scope and MUST NOT be implemented
+  without a constitution amendment.
+- The rendered output is the world-space surface normal of the closest hit, mapped to RGB.
+  There are no materials, no light sources, and no shading model. The camera is an orbit
+  camera driven by the mouse plus WASD translation and has no physical parameters.
+
+Rationale: a fixed, minimal scene model keeps all backends trivially comparable and keeps
+"load an arbitrary OBJ and look at it" working without per-object fiddling.
+
+### VI. Device Policy
+
+- The UI MUST list every physical GPU reported by the active backend's API, in a single device
+  selector.
+- Integrated GPUs MUST appear in the list but MUST NOT be selectable. Discrete GPUs that lack
+  the extensions or features a backend requires MUST also be listed and disabled, with the
+  reason shown.
+- Device enumeration and filtering MUST be pure CPU logic over a plain description struct
+  (name, vendor, type, capability flags) so it can be unit tested without a GPU.
+
+Rationale: the benchmark targets discrete GPUs; showing integrated and incapable devices as
+disabled explains to the user why they cannot be chosen instead of silently hiding them.
+
+### VII. Dependency Discipline
+
+- Third-party source dependencies MUST be git submodules under `third_party/`. No package
+  manager (vcpkg, Conan, FetchContent downloads) is used for them.
+- Approved submodules: glm, Dear ImGui (docking branch), ImGuizmo, GLFW,
+  VulkanMemoryAllocator, HIPRT, rapidobj, nativefiledialog-extended, Catch2. spdlog is
+  approved as optional; `std::print` is the baseline logging facility.
+- System-level dependencies are: a Vulkan SDK or system Vulkan loader with headers and `glslc`
+  (or `glslangValidator`), and ROCm/HIP for the HIPRT backend. CMake MUST detect each of
+  these and fail configuration with a clear, actionable message when a required one is
+  missing.
+- Shaders MUST be compiled from GLSL to SPIR-V at build time through CMake custom commands.
+  Runtime shader compilation is not permitted for Vulkan backends.
+- The HIPRT backend MUST be gated behind a CMake option (default ON) so the project configures
+  and builds on machines without ROCm with that backend absent from the UI's backend list.
+- Adding a new submodule or system dependency requires a constitution amendment listing it.
+
+Rationale: submodules make the exact dependency revision part of the repository, and
+hard-failing configuration beats discovering a missing SDK at link time.
+
+### VIII. CPU-Logic Unit Testing
+
+- All CPU-side logic MUST have Catch2 unit tests, at minimum: bounding-box computation and
+  normalization matrix, OBJ parsing through the `MeshLoader` interface, scene add/remove/edit
+  operations, and device list filtering.
+- Unit tests MUST run without a GPU, without a display, and without ROCm or Vulkan runtime
+  libraries present. Tests MUST be runnable via `ctest` from the build directory.
+- GPU rendering paths are verified manually in this phase. Automated GPU or image-comparison
+  tests are out of scope and MAY be added later without an amendment, provided the unit test
+  rule above still holds.
+
+Rationale: the parts that can be tested cheaply are tested always; the parts that need
+hardware are kept thin and behind interfaces so that the testable surface stays large.
+
+## Technology Stack & Platform Constraints
+
+- Platform: Linux only. Windows and macOS support are out of scope; code MUST NOT include
+  speculative platform branches for them.
+- Window and input: GLFW. UI: Dear ImGui docking branch with `imgui_impl_glfw` and
+  `imgui_impl_vulkan`. The Viewport image is presented as an ImGui texture inside a dockable
+  panel; camera input is processed only while the viewport panel is hovered or focused.
+- Math: glm, compiled with `GLM_FORCE_RADIANS` and `GLM_FORCE_DEPTH_ZERO_TO_ONE`.
+- Vulkan: Vulkan-Hpp headers from the SDK, VulkanMemoryAllocator for all device memory.
+  Required extensions for the ray tracing pipeline backend: `VK_KHR_acceleration_structure`,
+  `VK_KHR_ray_tracing_pipeline`, `VK_KHR_buffer_device_address`,
+  `VK_KHR_deferred_host_operations`. The ray query backend requires `VK_KHR_ray_query` in
+  place of `VK_KHR_ray_tracing_pipeline`.
+- HIPRT: consumed as a submodule, using its bundled Orochi loader; requires ROCm/HIP present
+  on the system at configure time.
+- File dialogs: nativefiledialog-extended.
+- Repository layout: `src/` for project code organized by module (`scene`, `render`,
+  `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `ui`, `app`),
+  `shaders/` for GLSL, `tests/` for Catch2 tests, `third_party/` for submodules.
+
+## Development Workflow & Quality Gates
+
+- Every feature follows the Spec Kit flow: specification → plan → tasks → implementation.
+  Plans MUST include a "Constitution Check" that cites each principle the feature touches.
+- A change is mergeable only when: it configures and builds with warnings as errors, passes
+  clang-format and clang-tidy, and all unit tests pass under `ctest`.
+- Changes that touch a backend MUST state in their description how the same behaviour is
+  preserved (or intentionally changed) across all backends, with reference to Principles II
+  and IV.
+- Any deviation from a principle (for example, a temporary backend-specific hook in shared
+  code) MUST be recorded in the plan's Complexity Tracking table with a justification and a
+  removal plan; undocumented deviations are grounds for rejecting the change.
+
+## Governance
+
+- This constitution supersedes all other project practices, README notes, and ad-hoc
+  conventions. Where a template or tool conflicts with it, the constitution wins.
+- Amendments are made by editing this file through the `/speckit-constitution` command,
+  bumping the version, and updating the Last Amended date. The change MUST include a short
+  rationale and, for MAJOR bumps, a migration note for existing code.
+- Versioning follows semantic versioning: MAJOR for removing or redefining a principle in a
+  backward-incompatible way, MINOR for adding a principle or materially expanding guidance,
+  PATCH for clarifications and wording.
+- Every plan and code review MUST check compliance with the Core Principles. Complexity that
+  violates a principle MUST be justified in writing or removed.
+
+**Version**: 1.0.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-06

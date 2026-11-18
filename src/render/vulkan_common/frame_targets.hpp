@@ -10,10 +10,7 @@
 #include <cstdint>
 #include <expected>
 
-namespace rtx::render::vulkan_rt {
-
-using vulkan_common::Buffer;
-using vulkan_common::Dispatch;
+namespace rtx::render::vulkan_common {
 
 // GPU-side mirror of shaders/rt_normals/rt_common.glsl `RtFrameUniforms` (std140). Shared by
 // the raygen, closest-hit and miss stages; the only descriptor of the pipeline.
@@ -73,4 +70,4 @@ private:
     Extent2D extent_{};
 };
 
-}  // namespace rtx::render::vulkan_rt
+}  // namespace rtx::render::vulkan_common

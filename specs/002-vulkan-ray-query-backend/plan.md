@@ -145,6 +145,12 @@ links both backends and the new `app/backends.cpp` factory.
 
 ## Complexity Tracking
 
+**Implementation note (T031)**: no constitution deviation was needed. The shared Vulkan
+helpers (`VulkanDevice`, `SceneAccel`, `FrameTargets`, `VulkanRendererBase`) live under
+`render/vulkan_common` as allowed by constitution v1.2.1; the refactored RT pipeline backend
+produces a bit-identical frame (validation.md). Two extra debug hooks were added for scripted
+validation (`RTX_VIEWER_SWITCH_TEST`, `RTX_VIEWER_LOG_STATS`), documented in README.md.
+
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | #1 Python 3 used by `tests/compare_frames.py` (not listed as a dependency in VII) | The spec requires a scripted image comparison (FR-016b); Python's standard library reads PPM and does the arithmetic in 40 lines, and it is present on every Linux dev machine. It is a developer-time validation tool: the build and the application do not need it, and the CTest entry is skipped when `python3` is absent. | A C++ comparison tool would need a new CMake target and more code for the same one-off check; listing Python in the constitution is unnecessary because nothing shipped depends on it. |

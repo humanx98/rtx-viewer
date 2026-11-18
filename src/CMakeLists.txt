@@ -26,6 +26,7 @@ rtx_set_warnings(rtx_scene)
 add_library(rtx_render_api STATIC
     render/device_selection.cpp
     render/render_stats.cpp
+    render/backend_registry.cpp
 )
 target_include_directories(rtx_render_api PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_render_api PUBLIC rtx_core rtx_scene glm::glm)
@@ -36,6 +37,10 @@ add_library(rtx_vulkan_common STATIC
     render/vulkan_common/vulkan_instance.cpp
     render/vulkan_common/vk_device_query.cpp
     render/vulkan_common/vma_impl.cpp
+    render/vulkan_common/vulkan_device.cpp
+    render/vulkan_common/scene_accel.cpp
+    render/vulkan_common/frame_targets.cpp
+    render/vulkan_common/vulkan_renderer_base.cpp
 )
 target_include_directories(rtx_vulkan_common PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_vulkan_common
@@ -47,18 +52,31 @@ set_source_files_properties(render/vulkan_common/vma_impl.cpp PROPERTIES COMPILE
 # --- Vulkan ray tracing pipeline backend ------------------------------------------------------
 add_library(rtx_vulkan_rt STATIC
     render/vulkan_rt/vulkan_rt_renderer.cpp
-    render/vulkan_rt/acceleration_structures.cpp
     render/vulkan_rt/rt_pipeline.cpp
-    render/vulkan_rt/frame_targets.cpp
 )
 target_include_directories(rtx_vulkan_rt PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_vulkan_rt PUBLIC rtx_vulkan_common rtx_scene)
-rtx_embed_shaders(TARGET rtx_vulkan_rt SHADERS
-    "${RTX_SHADER_DIR}/rt_normals/raygen.rgen"
-    "${RTX_SHADER_DIR}/rt_normals/miss.rmiss"
-    "${RTX_SHADER_DIR}/rt_normals/closest_hit.rchit"
+rtx_embed_shaders(TARGET rtx_vulkan_rt
+    SHADERS
+        "${RTX_SHADER_DIR}/rt_normals/raygen.rgen"
+        "${RTX_SHADER_DIR}/rt_normals/miss.rmiss"
+        "${RTX_SHADER_DIR}/rt_normals/closest_hit.rchit"
+    INCLUDE_DIRS "${RTX_SHADER_DIR}/common"
 )
 rtx_set_warnings(rtx_vulkan_rt)
+
+# --- Vulkan ray query backend -----------------------------------------------------------------
+add_library(rtx_vulkan_rq STATIC
+    render/vulkan_rq/vulkan_rq_renderer.cpp
+    render/vulkan_rq/rq_pipeline.cpp
+)
+target_include_directories(rtx_vulkan_rq PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_vulkan_rq PUBLIC rtx_vulkan_common rtx_scene)
+rtx_embed_shaders(TARGET rtx_vulkan_rq
+    SHADERS "${RTX_SHADER_DIR}/rq_normals/normals.comp"
+    INCLUDE_DIRS "${RTX_SHADER_DIR}/common"
+)
+rtx_set_warnings(rtx_vulkan_rq)
 
 # --- Vulkan viewport (GLFW window, swapchain, ImGui, frame presenter) -------------------------
 add_library(rtx_viewport_vulkan STATIC
@@ -92,9 +110,10 @@ add_executable(rtx-viewer
     app/main.cpp
     app/application.cpp
     app/model_loading.cpp
+    app/backends.cpp
 )
 target_include_directories(rtx-viewer PRIVATE "${RTX_SRC_DIR}")
 target_link_libraries(rtx-viewer PRIVATE
-    rtx_core rtx_scene rtx_render_api rtx_vulkan_common rtx_vulkan_rt rtx_viewport_vulkan rtx_ui
-    nfd glfw)
+    rtx_core rtx_scene rtx_render_api rtx_vulkan_common rtx_vulkan_rt rtx_vulkan_rq
+    rtx_viewport_vulkan rtx_ui nfd glfw)
 rtx_set_warnings(rtx-viewer)

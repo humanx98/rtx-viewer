@@ -55,7 +55,7 @@ UiActions MainWindow::draw(const UiState& state, MessageLog& messages,
     }
 
     drawViewportPanel(state, actions, drawFrame);
-    drawStatsPanel(state, messages);
+    drawStatsPanel(state, actions, messages);
     return actions;
 }
 
@@ -116,16 +116,18 @@ void MainWindow::drawViewportPanel(const UiState& state, UiActions& actions,
     }
 
     const bool loading = state.loadingFileName.has_value();
-    if (loading) {
+    const bool switching = state.switchingToName.has_value();
+    if (loading || switching) {
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList->AddRectFilled(pos, ImVec2(pos.x + avail.x, pos.y + avail.y),
                                 IM_COL32(0, 0, 0, 110));
-        centeredText(pos, avail, "Loading " + *state.loadingFileName + "…",
-                     IM_COL32(255, 255, 255, 255));
+        const std::string text = loading ? "Loading " + *state.loadingFileName + "…"
+                                         : "Switching to " + *state.switchingToName + "…";
+        centeredText(pos, avail, text, IM_COL32(255, 255, 255, 255));
     }
 
     // Camera input: only while the panel is hovered or focused, and only when idle.
-    const bool inputAllowed = !loading && !state.noDeviceMessage;
+    const bool inputAllowed = !loading && !switching && !state.noDeviceMessage;
     if (inputAllowed) {
         if (actions.viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             dragging_ = true;
@@ -149,10 +151,33 @@ void MainWindow::drawViewportPanel(const UiState& state, UiActions& actions,
     ImGui::End();
 }
 
-void MainWindow::drawStatsPanel(const UiState& state, MessageLog& messages) {
+void MainWindow::drawBackendSelector(const UiState& state, UiActions& actions) {
+    ImGui::SeparatorText("Backend");
+    const bool groupEnabled = state.activeBackend.has_value() &&
+                              !state.loadingFileName.has_value() &&
+                              !state.switchingToName.has_value();
+    for (const render::BackendAvailability& entry : state.backends) {
+        const bool active = state.activeBackend && *state.activeBackend == entry.backend.id;
+        const bool enabled = groupEnabled && entry.supported;
+        ImGui::BeginDisabled(!enabled);
+        const std::string label{entry.backend.name};
+        if (ImGui::RadioButton(label.c_str(), active) && !active && enabled) {
+            actions.requestedBackend = entry.backend.id;
+        }
+        ImGui::EndDisabled();
+        if (!entry.supported) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%s)", entry.reason.c_str());
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%s", entry.reason.c_str());
+            }
+        }
+    }
+}
+
+void MainWindow::drawStatsPanel(const UiState& state, UiActions& actions, MessageLog& messages) {
     if (ImGui::Begin(kStatsTitle, nullptr, ImGuiWindowFlags_NoCollapse)) {
-        ImGui::Text("Backend: %.*s", static_cast<int>(state.backendName.size()),
-                    state.backendName.data());
+        drawBackendSelector(state, actions);
         ImGui::Text("GPU: %.*s", static_cast<int>(state.gpuName.size()), state.gpuName.data());
         if (state.stats.valid) {
             ImGui::Text("GPU trace time (avg 0.5 s): %.2f ms", state.stats.avgGpuMs);

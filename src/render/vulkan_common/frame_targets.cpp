@@ -1,10 +1,6 @@
-#include "render/vulkan_rt/frame_targets.hpp"
+#include "render/vulkan_common/frame_targets.hpp"
 
-namespace rtx::render::vulkan_rt {
-
-using vulkan_common::BufferDesc;
-using vulkan_common::createBuffer;
-using vulkan_common::unwrap;
+namespace rtx::render::vulkan_common {
 
 FrameTargets::~FrameTargets() {
     destroy();
@@ -74,4 +70,4 @@ std::expected<void, core::Error> FrameTargets::ensureExtent(Extent2D extent) {
     return {};
 }
 
-}  // namespace rtx::render::vulkan_rt
+}  // namespace rtx::render::vulkan_common

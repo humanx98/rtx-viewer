@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/backend_registry.hpp"
 #include "render/render_stats.hpp"
 #include "scene/camera.hpp"
 #include "ui/messages.hpp"
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -26,6 +28,12 @@ struct UiState {
     std::optional<std::string> noDeviceMessage;  // set when no capable GPU was found
     bool openEnabled{true};
     render::StatsSnapshot stats;
+    // Backend selector: every known backend with its support state; the active one is
+    // selected. Empty `activeBackend` = no renderer (NoDevice). `switchingToName` is set while
+    // a switch is in progress.
+    std::span<const render::BackendAvailability> backends;
+    std::optional<render::BackendId> activeBackend;
+    std::optional<std::string> switchingToName;
 };
 
 struct UiActions {
@@ -36,6 +44,7 @@ struct UiActions {
     bool viewportHovered{false};
     bool viewportFocused{false};
     scene::CameraInput cameraInput;  // zero unless the panel is hovered/focused and idle
+    std::optional<render::BackendId> requestedBackend;  // a supported, non-active entry clicked
 };
 
 class MainWindow {
@@ -49,7 +58,8 @@ public:
 private:
     void drawMenuBar(const UiState& state, UiActions& actions);
     void drawViewportPanel(const UiState& state, UiActions& actions, const DrawFrameFn& drawFrame);
-    void drawStatsPanel(const UiState& state, MessageLog& messages);
+    void drawBackendSelector(const UiState& state, UiActions& actions);
+    void drawStatsPanel(const UiState& state, UiActions& actions, MessageLog& messages);
     void buildDockLayout(std::uint32_t dockspaceId);
 
     bool layoutBuilt_{false};

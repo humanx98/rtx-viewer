@@ -12,10 +12,7 @@
 #include <span>
 #include <vector>
 
-namespace rtx::render::vulkan_rt {
-
-using vulkan_common::Buffer;
-using vulkan_common::Dispatch;
+namespace rtx::render::vulkan_common {
 
 // Entry of the object table read by the closest-hit shader (indexed by
 // gl_InstanceCustomIndexEXT); mirrors `ObjectGeometry` in rt_common.glsl.
@@ -89,4 +86,4 @@ private:
     vk::DeviceAddress tlasAddress_{0};
 };
 
-}  // namespace rtx::render::vulkan_rt
+}  // namespace rtx::render::vulkan_common

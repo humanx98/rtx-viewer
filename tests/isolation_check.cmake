@@ -18,6 +18,7 @@ file(GLOB _shared_headers
     "${_src}/render/*.hpp"
     "${_src}/render/vulkan_common/vulkan_instance.hpp"
     "${_src}/render/vulkan_rt/vulkan_rt_renderer.hpp"
+    "${_src}/render/vulkan_rq/vulkan_rq_renderer.hpp"
     "${_src}/viewport/viewport.hpp"
     "${_src}/viewport/vulkan/vulkan_viewport.hpp"
     "${_src}/ui/*.hpp"

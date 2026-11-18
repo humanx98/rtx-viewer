@@ -12,10 +12,16 @@
 set(RTX_EMBED_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/EmbedSpirvFile.cmake")
 
 function(rtx_embed_shaders)
-    cmake_parse_arguments(ARG "" "TARGET" "SHADERS" ${ARGN})
+    cmake_parse_arguments(ARG "" "TARGET" "SHADERS;INCLUDE_DIRS" ${ARGN})
     if(NOT ARG_TARGET)
         message(FATAL_ERROR "rtx_embed_shaders: TARGET is required")
     endif()
+
+    # Extra -I directories (shared GLSL includes), in addition to each shader's own directory.
+    set(_include_flags "")
+    foreach(_dir IN LISTS ARG_INCLUDE_DIRS)
+        list(APPEND _include_flags -I "${_dir}")
+    endforeach()
 
     set(_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/${ARG_TARGET}")
     set(_spv_dir "${CMAKE_CURRENT_BINARY_DIR}/spirv/${ARG_TARGET}")
@@ -35,7 +41,7 @@ function(rtx_embed_shaders)
             OUTPUT "${_spv}"
             COMMAND "${Vulkan_GLSLC_EXECUTABLE}"
                     --target-env=vulkan1.3 -O
-                    -I "${_dir}"
+                    -I "${_dir}" ${_include_flags}
                     -MD -MF "${_dep}"
                     "${_abs}" -o "${_spv}"
             DEPFILE "${_dep}"

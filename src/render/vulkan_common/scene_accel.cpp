@@ -1,15 +1,9 @@
-#include "render/vulkan_rt/acceleration_structures.hpp"
+#include "render/vulkan_common/scene_accel.hpp"
 
 #include <algorithm>
 #include <cstring>
 
-namespace rtx::render::vulkan_rt {
-
-using vulkan_common::BufferDesc;
-using vulkan_common::createBuffer;
-using vulkan_common::flushBuffer;
-using vulkan_common::oneTimeSubmit;
-using vulkan_common::unwrap;
+namespace rtx::render::vulkan_common {
 
 namespace {
 
@@ -329,4 +323,4 @@ std::expected<void, core::Error> SceneAccel::addObject(const scene::Mesh& mesh,
     return rebuildTlas();
 }
 
-}  // namespace rtx::render::vulkan_rt
+}  // namespace rtx::render::vulkan_common

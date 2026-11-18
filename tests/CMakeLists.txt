@@ -11,6 +11,7 @@ add_executable(rtx_unit_tests
     unit/camera_tests.cpp
     unit/device_selection_tests.cpp
     unit/render_stats_tests.cpp
+    unit/backend_registry_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core
@@ -23,6 +24,15 @@ target_compile_definitions(rtx_unit_tests PRIVATE
 rtx_set_warnings(rtx_unit_tests)
 
 catch_discover_tests(rtx_unit_tests)
+
+# Frame comparison script self-test (developer tool; needs python3, skipped otherwise).
+find_program(Python3_EXECUTABLE NAMES python3)
+if(Python3_EXECUTABLE)
+    add_test(NAME compare_frames_selftest
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/compare_frames.py" --self-test)
+else()
+    message(STATUS "python3 not found: compare_frames_selftest skipped")
+endif()
 
 # Header isolation check: shared headers must not mention backend/window/UI types.
 add_test(NAME header_isolation

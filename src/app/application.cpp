@@ -1,8 +1,9 @@
 #include "app/application.hpp"
 
+#include "app/backends.hpp"
 #include "core/log.hpp"
+#include "render/backend_registry.hpp"
 #include "render/device_selection.hpp"
-#include "render/vulkan_rt/vulkan_rt_renderer.hpp"
 #include "scene/bounds.hpp"
 #include "viewport/vulkan/vulkan_viewport.hpp"
 
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -27,6 +29,21 @@ void glfwErrorCallback(int code, const char* description) {
 }
 
 constexpr float kDefaultAspect = 16.0F / 9.0F;
+
+// Resident set size in MB (Linux /proc), for the scripted switch test; 0 when unavailable.
+[[nodiscard]] long residentMemoryMb() {
+    std::ifstream status("/proc/self/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        if (line.starts_with("VmRSS:")) {
+            long kb = 0;
+            if (std::sscanf(line.c_str() + 6, "%ld", &kb) == 1) {  // NOLINT(cert-err34-c)
+                return kb / 1024;
+            }
+        }
+    }
+    return 0;
+}
 
 }  // namespace
 
@@ -51,7 +68,21 @@ float Application::aspectRatio() const noexcept {
     return static_cast<float>(viewportSize_.x) / static_cast<float>(viewportSize_.y);
 }
 
-bool Application::initialize() {
+std::expected<void, core::Error> Application::buildRenderer(render::BackendId backend) {
+    auto renderer = createRenderer(backend, *instance_, deviceId_);
+    if (!renderer) {
+        return std::unexpected(renderer.error());
+    }
+    for (const scene::SceneObject& object : scene_.objects()) {
+        if (auto r = (*renderer)->addObject(object.id, object.mesh, object.placement); !r) {
+            return std::unexpected(r.error());
+        }
+    }
+    renderer_ = std::move(*renderer);
+    return {};
+}
+
+bool Application::initialize(const std::optional<std::string>& requestedBackend) {
     glfwSetErrorCallback(&glfwErrorCallback);
     if (glfwInit() != GLFW_TRUE) {
         core::logError("glfwInit failed");
@@ -77,30 +108,55 @@ bool Application::initialize() {
     }
     instance_ = std::move(*instance);
 
-    // Device policy: first selectable discrete GPU (constitution, Principle VI).
+    // Device policy: first backend in list order with a selectable discrete GPU, or the
+    // preferred backend when a device supports it (constitution VI; spec FR-014, FR-016a).
     const auto devices = instance_->devices();
     for (const auto& d : devices) {
         core::logInfo("Device {}: {} (api {}.{})", d.id, d.name,
                       render::apiVersionMajor(d.apiVersion), render::apiVersionMinor(d.apiVersion));
     }
-    const auto candidates = render::evaluateDevices(devices, render::vulkan_rt::requirements());
+    std::optional<render::BackendId> preferred;
+    if (requestedBackend) {
+        preferred = render::parseBackendId(*requestedBackend);
+        if (!preferred) {
+            core::logWarn("Unknown backend '{}'", *requestedBackend);
+            messages_.add(std::format("Unknown backend '{}' (use vulkan-rt or vulkan-rq)",
+                                      *requestedBackend));
+        }
+    }
+
     std::optional<std::uint32_t> renderDeviceId;
-    if (auto picked = render::pickDefaultDevice(candidates); picked) {
-        auto renderer = render::vulkan_rt::createVulkanRtRenderer(*instance_, picked->id);
-        if (renderer) {
-            renderer_ = std::move(*renderer);
-            renderDeviceId = picked->id;
+    if (auto choice = render::chooseStartupBackend(devices, preferred); choice) {
+        deviceId_ = choice->device.id;
+        renderDeviceId = deviceId_;
+        backends_ = render::evaluateBackends(choice->device);
+        if (preferred && *preferred != choice->backend) {
+            const auto& wanted = backends_[static_cast<std::size_t>(*preferred)];
+            messages_.add(std::format("Backend '{}' is not supported by {}: {}; using {}",
+                                      wanted.backend.name, choice->device.name, wanted.reason,
+                                      render::backendDescriptor(choice->backend).name));
+        }
+        if (auto built = buildRenderer(choice->backend); built) {
+            activeBackend_ = choice->backend;
         } else {
-            core::logError("Renderer: {}", renderer.error().message);
+            core::logError("Renderer: {}", built.error().message);
             noDeviceMessage_ =
-                std::format("Ray traced rendering is not available: {}", renderer.error().message);
+                std::format("Ray traced rendering is not available: {}", built.error().message);
             state_ = State::NoDevice;
         }
     } else {
-        core::logWarn("No capable GPU: {}", picked.error().message);
+        core::logWarn("No capable GPU: {}", choice.error().message);
         noDeviceMessage_ =
-            std::format("Ray traced rendering is not available: {}", picked.error().message);
+            std::format("Ray traced rendering is not available: {}", choice.error().message);
         state_ = State::NoDevice;
+        const auto discrete = std::ranges::find_if(devices, [](const render::DeviceInfo& d) {
+            return d.type == render::DeviceType::Discrete;
+        });
+        if (discrete != devices.end()) {
+            backends_ = render::evaluateBackends(*discrete);
+        } else if (!devices.empty()) {
+            backends_ = render::evaluateBackends(devices.front());
+        }
     }
 
     auto viewport = viewport::createVulkanViewport(*instance_, renderDeviceId);
@@ -121,8 +177,9 @@ bool Application::initialize() {
     return true;
 }
 
-int Application::run(std::span<const std::filesystem::path> objPaths) {
-    if (!initialize()) {
+int Application::run(std::span<const std::filesystem::path> objPaths,
+                     const std::optional<std::string>& requestedBackend) {
+    if (!initialize(requestedBackend)) {
         return 1;
     }
     pendingPaths_.assign(objPaths.begin(), objPaths.end());
@@ -132,6 +189,13 @@ int Application::run(std::span<const std::filesystem::path> objPaths) {
             exitAfter != nullptr && std::string_view{exitAfter} == "1") {
             exitAfterDump_ = true;
         }
+    }
+    if (const char* switches = std::getenv("RTX_VIEWER_SWITCH_TEST"); switches != nullptr) {
+        switchTestRemaining_ = std::max(0, std::atoi(switches));
+    }
+    if (const char* logStats = std::getenv("RTX_VIEWER_LOG_STATS");
+        logStats != nullptr && std::string_view{logStats} == "1") {
+        logStats_ = true;
     }
 
     while (viewport_->isOpen()) {
@@ -163,15 +227,31 @@ ui::UiState Application::uiState() const {
     if (state_ == State::NoDevice) {
         state.noDeviceMessage = noDeviceMessage_;
     }
-    state.openEnabled = state_ != State::Loading;
+    if (state_ == State::Switching && pendingSwitch_) {
+        state.switchingToName = std::string{render::backendDescriptor(*pendingSwitch_).name};
+    }
+    state.backends = backends_;
+    state.activeBackend = activeBackend_;
+    state.openEnabled = state_ == State::Idle || state_ == State::NoDevice;
     return state;
 }
 
 void Application::frame(float dtSeconds) {
+    // The "Switching to ..." overlay was presented on the previous frame; the rebuild may now
+    // stall the window (spec clarification).
+    if (state_ == State::Switching && pendingSwitch_) {
+        performSwitch();
+    }
     pollLoad();
 
     ui::UiState state = uiState();
     state.stats = stats_.snapshot();
+    if (logStats_ && state.stats.valid &&
+        (state.stats.avgGpuMs != lastLogged_.avgGpuMs || state.stats.fps != lastLogged_.fps)) {
+        lastLogged_ = state.stats;
+        core::logInfo("stats: {} avg {:.3f} ms fps {:.1f}", state.backendName, state.stats.avgGpuMs,
+                      state.stats.fps);
+    }
     const ui::UiActions actions =
         mainWindow_.draw(state, messages_, [&] { viewport_->drawFrame(); });
     viewportSize_ = actions.viewportContentSize;
@@ -179,10 +259,29 @@ void Application::frame(float dtSeconds) {
     if (actions.quitRequested) {
         viewport_->requestClose();
     }
-    if (actions.openRequested && state_ != State::Loading) {
+    if (actions.openRequested && (state_ == State::Idle || state_ == State::NoDevice)) {
         beginLoad();
     }
-    if (state_ != State::Loading && !pendingPaths_.empty()) {
+    std::optional<render::BackendId> requested = actions.requestedBackend;
+    if (!requested && switchTestRemaining_ > 0 && state_ == State::Idle && activeBackend_ &&
+        pendingPaths_.empty() && load_ == nullptr) {
+        for (const render::BackendAvailability& b : backends_) {
+            if (b.supported && b.backend.id != *activeBackend_) {
+                requested = b.backend.id;
+                break;
+            }
+        }
+        if (requested) {
+            --switchTestRemaining_;
+        } else {
+            switchTestRemaining_ = 0;  // nothing to switch to
+        }
+    }
+    if (requested && state_ == State::Idle && activeBackend_ && *requested != *activeBackend_) {
+        pendingSwitch_ = requested;
+        state_ = State::Switching;
+    }
+    if ((state_ == State::Idle || state_ == State::NoDevice) && !pendingPaths_.empty()) {
         startLoad(std::move(pendingPaths_.front()));
         pendingPaths_.pop_front();
     }
@@ -195,6 +294,51 @@ void Application::startLoad(std::filesystem::path path) {
     load_ = std::make_unique<ModelLoad>(std::move(path), loader_);
     state_ = State::Loading;
     core::logInfo("Loading {}", load_->path().string());
+}
+
+void Application::performSwitch() {
+    if (!pendingSwitch_) {
+        state_ = State::Idle;
+        return;
+    }
+    const render::BackendId target = *pendingSwitch_;
+    const std::optional<render::BackendId> previous = activeBackend_;
+    pendingSwitch_.reset();
+    const std::string_view targetName = render::backendDescriptor(target).name;
+
+    // Fresh statistics: no sample of the previous backend is mixed into the new average.
+    stats_ = render::RollingStats{};
+    renderer_.reset();
+
+    const double start = glfwGetTime();
+    if (auto built = buildRenderer(target); built) {
+        activeBackend_ = target;
+        state_ = State::Idle;
+        core::logInfo("Backend switched to {} ({} objects re-added) in {:.3f} s, RSS {} MB",
+                      targetName, scene_.size(), glfwGetTime() - start, residentMemoryMb());
+        return;
+    } else {  // NOLINT(readability-else-after-return): `built` is scoped to the if
+        messages_.add(std::format("Failed to switch to {}: {}", targetName, built.error().message));
+        core::logError("Failed to switch to {}: {}", targetName, built.error().message);
+    }
+
+    // Restore the previous backend; the scene and camera are untouched either way.
+    if (previous) {
+        const render::BackendId previousId = *previous;
+        const std::string_view previousName = render::backendDescriptor(previousId).name;
+        auto restored = buildRenderer(previousId);
+        if (restored) {
+            activeBackend_ = previousId;
+            state_ = State::Idle;
+            return;
+        }
+        messages_.add(
+            std::format("Failed to restore {}: {}", previousName, restored.error().message));
+        core::logError("Failed to restore {}: {}", previousName, restored.error().message);
+    }
+    activeBackend_.reset();
+    noDeviceMessage_ = "Ray traced rendering is not available: backend switch failed";
+    state_ = State::NoDevice;
 }
 
 void Application::dumpFrame(const std::filesystem::path& path, const render::FrameView& frame) {
@@ -286,7 +430,7 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     stats_.addGpuSample(result->gpuTimeMs);
     stats_.addFrameTick();
 
-    if (dumpPath_ && pendingPaths_.empty()) {
+    if (dumpPath_ && pendingPaths_.empty() && switchTestRemaining_ == 0) {
         dumpFrame(*dumpPath_, result->frame);
         core::logInfo("GPU trace time of the dumped frame: {:.3f} ms", result->gpuTimeMs);
         dumpPath_.reset();

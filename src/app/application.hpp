@@ -23,6 +23,13 @@
 
 namespace rtx::app {
 
+// Startup options from the command line / environment (contracts/cli.md of feature 003).
+struct StartupOptions {
+    std::optional<std::string> backend;      // --backend / RTX_VIEWER_BACKEND (cli id)
+    std::optional<std::string> gpu;          // --gpu / RTX_VIEWER_GPU (name substring)
+    std::optional<std::string> viewportGpu;  // --viewport-gpu / RTX_VIEWER_VIEWPORT_GPU
+};
+
 // Main loop and state machine (Idle / Loading / Switching / NoDevice); wires scene, camera,
 // renderer, viewport and UI together. See specs/002-vulkan-ray-query-backend/data-model.md.
 class Application {
@@ -35,21 +42,34 @@ public:
     ~Application();
 
     // `objPaths`: OBJ files to load at startup, in order (same path as File -> Open).
-    // `requestedBackend`: preferred startup backend (cli id), from --backend or the
-    // RTX_VIEWER_BACKEND environment variable. Returns the process exit code.
-    int run(std::span<const std::filesystem::path> objPaths,
-            const std::optional<std::string>& requestedBackend);
+    // Returns the process exit code.
+    int run(std::span<const std::filesystem::path> objPaths, const StartupOptions& options);
 
 private:
-    enum class State : std::uint8_t { Idle, Loading, Switching, NoDevice };
+    enum class State : std::uint8_t { Idle, Loading, Switching, RebuildingViewport, NoDevice };
 
-    [[nodiscard]] bool initialize(const std::optional<std::string>& requestedBackend);
+    [[nodiscard]] bool initialize(const StartupOptions& options);
+    // Resolves a --gpu / --viewport-gpu value against `candidates` (contracts/cli.md); adds a
+    // message and returns nullopt when it does not name exactly one selectable device.
+    void addStartupMessage(std::string text);  // UI message log + warning in the log
+    [[nodiscard]] std::optional<std::uint32_t>
+    resolveDeviceOption(std::span<const render::DeviceCandidate> candidates,
+                        const std::string& text, std::string_view useVerb);
     void frame(float dtSeconds);
     void beginLoad();
     void startLoad(std::filesystem::path path);
     void pollLoad();
     void performSwitch();
-    [[nodiscard]] std::expected<void, core::Error> buildRenderer(render::BackendId backend);
+    void performViewportRebuild();
+    struct SwitchRequest {
+        render::BackendId backend;
+        std::uint32_t deviceId;
+    };
+    [[nodiscard]] std::expected<void, core::Error> buildRenderer(render::BackendId backend,
+                                                                 std::uint32_t deviceId);
+    void refreshRendererDevices(render::BackendId backend);
+    [[nodiscard]] const render::DeviceInfo* currentRendererDevice() const noexcept;
+    void requestSwitch(SwitchRequest request);
     static void dumpFrame(const std::filesystem::path& path, const render::FrameView& frame);
     void renderScene(const ui::UiActions& actions, float dtSeconds);
     [[nodiscard]] ui::UiState uiState() const;
@@ -75,11 +95,18 @@ private:
     glm::uvec2 viewportSize_{0};
     double lastTime_{0.0};
 
-    // Backends: the device chosen at startup never changes in this feature.
+    // Backends and devices: the active renderer is {activeBackend_, deviceId_}; the device list
+    // of the active backend is recomputed whenever the backend changes.
     std::uint32_t deviceId_{0};
     std::optional<render::BackendId> activeBackend_;
     std::vector<render::BackendAvailability> backends_;
-    std::optional<render::BackendId> pendingSwitch_;
+    std::vector<render::DeviceCandidate> rendererDevices_;
+    std::optional<SwitchRequest> pendingSwitch_;
+    // Viewport device change: requested from the UI, performed between frames (outside
+    // beginFrame/endFrame) by performViewportRebuild(); the renderer is untouched.
+    std::optional<std::uint32_t> pendingViewportDevice_;
+    std::vector<render::DeviceCandidate> viewportDevices_;  // cached: the list never changes
+    State stateBeforeRebuild_{State::Idle};
 
     // Debug aid: RTX_VIEWER_DUMP_FRAME=<file.ppm> writes the first frame rendered after all
     // command-line models are loaded; RTX_VIEWER_EXIT_AFTER_DUMP=1 then closes the window.
@@ -89,6 +116,9 @@ private:
     // frame, through the same path as the selector) after the command-line models are loaded,
     // logging the duration and resident memory of each; the frame dump happens afterwards.
     int switchTestRemaining_{0};
+    // Debug aid: RTX_VIEWER_VIEWPORT_SWITCH_TEST=<n> performs n viewport rebuilds alternating
+    // between the two first presentable devices (one per frame) after the models are loaded.
+    int viewportSwitchTestRemaining_{0};
     // Debug aid: RTX_VIEWER_LOG_STATS=1 logs every refreshed stats snapshot (backend, average
     // GPU trace time, FPS) for scripted stability checks.
     bool logStats_{false};

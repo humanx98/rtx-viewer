@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
+#include <compare>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <type_traits>
 
@@ -48,6 +51,22 @@ constexpr DeviceCapabilities& operator|=(DeviceCapabilities& a, DeviceCapabiliti
     return (set & bits) != DeviceCapabilities::None;
 }
 
+// PCI address of a GPU, the one identity both Vulkan and HIP expose.
+struct PciAddress {
+    std::uint32_t domain{0};
+    std::uint32_t bus{0};
+    std::uint32_t device{0};
+    std::uint32_t function{0};
+
+    [[nodiscard]] constexpr auto operator<=>(const PciAddress&) const noexcept = default;
+};
+
+// Identity of a physical device across backends and APIs (see sameDevice()).
+struct DeviceIdentity {
+    std::optional<PciAddress> pci;        // when the API exposes it
+    std::array<std::uint8_t, 16> uuid{};  // driver device UUID; all zero = unknown
+};
+
 struct DeviceInfo {
     std::uint32_t id{0};  // index in the API's enumeration order
     std::string name;
@@ -55,11 +74,13 @@ struct DeviceInfo {
     DeviceType type{DeviceType::Other};
     std::uint32_t apiVersion{0};  // packed major/minor/patch (VK_MAKE_API_VERSION layout)
     DeviceCapabilities capabilities{DeviceCapabilities::None};
+    DeviceIdentity identity;
 };
 
 struct BackendRequirements {
     std::uint32_t minApiVersion{0};
     DeviceCapabilities required{DeviceCapabilities::None};
+    bool requireDiscrete{true};  // false for presentation: integrated / software devices allowed
 };
 
 struct DeviceCandidate {

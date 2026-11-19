@@ -5,6 +5,17 @@
 
 namespace rtx::app {
 
+std::vector<render::DeviceInfo>
+enumerateRendererDevices(render::BackendId backend,
+                         const render::vulkan_common::VulkanInstance& instance) {
+    switch (backend) {
+    case render::BackendId::VulkanRtPipeline:
+    case render::BackendId::VulkanRayQuery:
+        return instance.devices();
+    }
+    return {};
+}
+
 std::expected<std::unique_ptr<render::Renderer>, core::Error>
 createRenderer(render::BackendId backend, const render::vulkan_common::VulkanInstance& instance,
                std::uint32_t deviceId) {

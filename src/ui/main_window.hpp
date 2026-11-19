@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/backend_registry.hpp"
+#include "render/device_info.hpp"
 #include "render/render_stats.hpp"
 #include "scene/camera.hpp"
 #include "ui/messages.hpp"
@@ -34,6 +35,16 @@ struct UiState {
     std::span<const render::BackendAvailability> backends;
     std::optional<render::BackendId> activeBackend;
     std::optional<std::string> switchingToName;
+    // Renderer device list of the active backend (every device, with selectable/reason) and
+    // the device in use.
+    std::span<const render::DeviceCandidate> rendererDevices;
+    std::optional<std::uint32_t> activeRendererDevice;
+    // Viewport (presentation) section: backend name, presentable devices, device in use, and
+    // the device a rebuild is moving to while it is in progress.
+    std::string_view viewportBackendName;
+    std::span<const render::DeviceCandidate> viewportDevices;
+    std::optional<std::uint32_t> activeViewportDevice;
+    std::optional<std::string> rebuildingViewportName;
 };
 
 struct UiActions {
@@ -44,7 +55,9 @@ struct UiActions {
     bool viewportHovered{false};
     bool viewportFocused{false};
     scene::CameraInput cameraInput;  // zero unless the panel is hovered/focused and idle
-    std::optional<render::BackendId> requestedBackend;  // a supported, non-active entry clicked
+    std::optional<render::BackendId> requestedBackend;     // a supported, non-active entry clicked
+    std::optional<std::uint32_t> requestedRendererDevice;  // a selectable, non-active device
+    std::optional<std::uint32_t> requestedViewportDevice;  // a presentable, non-active device
 };
 
 class MainWindow {
@@ -58,7 +71,11 @@ public:
 private:
     void drawMenuBar(const UiState& state, UiActions& actions);
     void drawViewportPanel(const UiState& state, UiActions& actions, const DrawFrameFn& drawFrame);
-    void drawBackendSelector(const UiState& state, UiActions& actions);
+    void drawRendererSection(const UiState& state, UiActions& actions);
+    void drawViewportSection(const UiState& state, UiActions& actions);
+    static void drawDeviceList(std::span<const render::DeviceCandidate> devices,
+                               std::optional<std::uint32_t> active, bool enabled,
+                               std::optional<std::uint32_t>& requested);
     void drawStatsPanel(const UiState& state, UiActions& actions, MessageLog& messages);
     void buildDockLayout(std::uint32_t dockspaceId);
 

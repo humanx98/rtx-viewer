@@ -1,6 +1,8 @@
 #include "render/device_selection.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <format>
 #include <string>
 
@@ -79,8 +81,10 @@ std::vector<DeviceCandidate> evaluateDevices(std::span<const DeviceInfo> devices
     for (const DeviceInfo& info : devices) {
         DeviceCandidate candidate{.info = info, .selectable = false, .reason = {}};
 
-        if (std::string r = typeReason(info.type); !r.empty()) {
-            appendReason(candidate.reason, r);
+        if (requirements.requireDiscrete) {
+            if (std::string r = typeReason(info.type); !r.empty()) {
+                appendReason(candidate.reason, r);
+            }
         }
 
         if (info.apiVersion < requirements.minApiVersion) {
@@ -125,6 +129,64 @@ pickDefaultDevice(std::span<const DeviceCandidate> candidates) {
         message += std::format("{}: {}", c.info.name, c.reason);
     }
     return core::makeError(core::ErrorCode::NoCapableDevice, std::move(message));
+}
+
+bool sameIdentity(const DeviceIdentity& a, std::string_view nameA, const DeviceIdentity& b,
+                  std::string_view nameB) noexcept {
+    if (a.pci && b.pci) {
+        return *a.pci == *b.pci;
+    }
+    const bool aHasUuid = std::ranges::any_of(a.uuid, [](std::uint8_t v) { return v != 0; });
+    const bool bHasUuid = std::ranges::any_of(b.uuid, [](std::uint8_t v) { return v != 0; });
+    if (aHasUuid && bHasUuid) {
+        return a.uuid == b.uuid;
+    }
+    return nameA == nameB;
+}
+
+bool sameDevice(const DeviceInfo& a, const DeviceInfo& b) noexcept {
+    return sameIdentity(a.identity, a.name, b.identity, b.name);
+}
+
+std::expected<std::uint32_t, MatchError> matchDevice(std::span<const DeviceInfo> devices,
+                                                     std::string_view needle) {
+    const auto lower = [](std::string_view text) {
+        std::string out(text.size(), '\0');
+        std::ranges::transform(text, out.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return out;
+    };
+    const std::string want = lower(needle);
+    std::optional<std::uint32_t> found;
+    for (const DeviceInfo& d : devices) {
+        if (!want.empty() && lower(d.name).find(want) != std::string::npos) {
+            if (found) {
+                return std::unexpected(MatchError::Ambiguous);
+            }
+            found = d.id;
+        }
+    }
+    if (!found) {
+        return std::unexpected(MatchError::None);
+    }
+    return *found;
+}
+
+std::optional<std::uint32_t> defaultDeviceFor(std::span<const DeviceCandidate> candidates,
+                                              const DeviceInfo* current) {
+    if (current != nullptr) {
+        for (const DeviceCandidate& c : candidates) {
+            if (c.selectable && sameDevice(c.info, *current)) {
+                return c.info.id;
+            }
+        }
+    }
+    for (const DeviceCandidate& c : candidates) {
+        if (c.selectable) {
+            return c.info.id;
+        }
+    }
+    return std::nullopt;
 }
 
 }  // namespace rtx::render

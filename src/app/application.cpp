@@ -3,6 +3,7 @@
 #include "app/backends.hpp"
 #include "core/log.hpp"
 #include "render/backend_registry.hpp"
+#include "render/device_info.hpp"
 #include "render/device_selection.hpp"
 #include "scene/bounds.hpp"
 #include "viewport/vulkan/vulkan_viewport.hpp"
@@ -68,8 +69,34 @@ float Application::aspectRatio() const noexcept {
     return static_cast<float>(viewportSize_.x) / static_cast<float>(viewportSize_.y);
 }
 
-std::expected<void, core::Error> Application::buildRenderer(render::BackendId backend) {
-    auto renderer = createRenderer(backend, *instance_, deviceId_);
+void Application::refreshRendererDevices(render::BackendId backend) {
+    rendererDevices_ = render::evaluateDevices(enumerateRendererDevices(backend, *instance_),
+                                               render::backendDescriptor(backend).requirements);
+}
+
+const render::DeviceInfo* Application::currentRendererDevice() const noexcept {
+    for (const render::DeviceCandidate& c : rendererDevices_) {
+        if (c.info.id == deviceId_) {
+            return &c.info;
+        }
+    }
+    return nullptr;
+}
+
+void Application::requestSwitch(SwitchRequest request) {
+    if (state_ != State::Idle || !activeBackend_) {
+        return;
+    }
+    if (request.backend == *activeBackend_ && request.deviceId == deviceId_) {
+        return;  // already active
+    }
+    pendingSwitch_ = request;
+    state_ = State::Switching;
+}
+
+std::expected<void, core::Error> Application::buildRenderer(render::BackendId backend,
+                                                            std::uint32_t deviceId) {
+    auto renderer = createRenderer(backend, *instance_, deviceId);
     if (!renderer) {
         return std::unexpected(renderer.error());
     }
@@ -79,10 +106,56 @@ std::expected<void, core::Error> Application::buildRenderer(render::BackendId ba
         }
     }
     renderer_ = std::move(*renderer);
+    if (backend != activeBackend_) {
+        refreshRendererDevices(backend);
+    }
+    activeBackend_ = backend;
+    deviceId_ = deviceId;
     return {};
 }
 
-bool Application::initialize(const std::optional<std::string>& requestedBackend) {
+void Application::addStartupMessage(std::string text) {
+    core::logWarn("{}", text);
+    messages_.add(std::move(text));
+}
+
+std::optional<std::uint32_t>
+Application::resolveDeviceOption(std::span<const render::DeviceCandidate> candidates,
+                                 const std::string& text, std::string_view useVerb) {
+    std::vector<render::DeviceInfo> infos;
+    infos.reserve(candidates.size());
+    for (const render::DeviceCandidate& c : candidates) {
+        infos.push_back(c.info);
+    }
+    const auto match = render::matchDevice(infos, text);
+    if (!match) {
+        if (match.error() == render::MatchError::Ambiguous) {
+            std::string names;
+            for (const render::DeviceInfo& d : infos) {
+                if (render::matchDevice(std::span{&d, 1}, text)) {
+                    names += (names.empty() ? "" : ", ") + d.name;
+                }
+            }
+            addStartupMessage(std::format("'{}' matches several devices: {}", text, names));
+        } else {
+            addStartupMessage(std::format("No device matches '{}'", text));
+        }
+        return std::nullopt;
+    }
+    for (const render::DeviceCandidate& c : candidates) {
+        if (c.info.id == *match) {
+            if (c.selectable) {
+                return c.info.id;
+            }
+            addStartupMessage(std::format("{} cannot {}: {}", c.info.name, useVerb, c.reason));
+            return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
+bool Application::initialize(const StartupOptions& options) {
+    const std::optional<std::string>& requestedBackend = options.backend;
     glfwSetErrorCallback(&glfwErrorCallback);
     if (glfwInit() != GLFW_TRUE) {
         core::logError("glfwInit failed");
@@ -112,8 +185,14 @@ bool Application::initialize(const std::optional<std::string>& requestedBackend)
     // preferred backend when a device supports it (constitution VI; spec FR-014, FR-016a).
     const auto devices = instance_->devices();
     for (const auto& d : devices) {
-        core::logInfo("Device {}: {} (api {}.{})", d.id, d.name,
-                      render::apiVersionMajor(d.apiVersion), render::apiVersionMinor(d.apiVersion));
+        const std::string pci =
+            d.identity.pci
+                ? std::format("{:04x}:{:02x}:{:02x}.{}", d.identity.pci->domain,
+                              d.identity.pci->bus, d.identity.pci->device, d.identity.pci->function)
+                : std::string{"no pci"};
+        core::logInfo("Device {}: {} (api {}.{}, {})", d.id, d.name,
+                      render::apiVersionMajor(d.apiVersion), render::apiVersionMinor(d.apiVersion),
+                      pci);
     }
     std::optional<render::BackendId> preferred;
     if (requestedBackend) {
@@ -136,8 +215,21 @@ bool Application::initialize(const std::optional<std::string>& requestedBackend)
                                       wanted.backend.name, choice->device.name, wanted.reason,
                                       render::backendDescriptor(choice->backend).name));
         }
-        if (auto built = buildRenderer(choice->backend); built) {
-            activeBackend_ = choice->backend;
+        refreshRendererDevices(choice->backend);
+        std::uint32_t rendererDevice = choice->device.id;
+        std::string_view why = "default";
+        if (options.gpu) {
+            if (const auto id =
+                    resolveDeviceOption(rendererDevices_, *options.gpu, "be used for rendering");
+                id) {
+                rendererDevice = *id;
+                why = "option";
+            }
+        }
+        renderDeviceId = rendererDevice;
+        if (auto built = buildRenderer(choice->backend, rendererDevice); built) {
+            core::logInfo("Renderer device: {} ({})", renderer_->device().name, why);
+            // activeBackend_ and deviceId_ set by buildRenderer
         } else {
             core::logError("Renderer: {}", built.error().message);
             noDeviceMessage_ =
@@ -157,6 +249,10 @@ bool Application::initialize(const std::optional<std::string>& requestedBackend)
         } else if (!devices.empty()) {
             backends_ = render::evaluateBackends(devices.front());
         }
+        refreshRendererDevices(render::BackendId::VulkanRtPipeline);
+        if (options.gpu) {
+            addStartupMessage(std::format("Ignoring --gpu '{}': no renderer", *options.gpu));
+        }
     }
 
     auto viewport = viewport::createVulkanViewport(*instance_, renderDeviceId);
@@ -165,6 +261,31 @@ bool Application::initialize(const std::optional<std::string>& requestedBackend)
         return false;
     }
     viewport_ = std::move(*viewport);
+    viewportDevices_ = viewport_->presentDevices();
+    std::string_view viewportWhy = "default";
+    if (options.viewportGpu) {
+        if (const auto id = resolveDeviceOption(viewportDevices_, *options.viewportGpu,
+                                                "present to the window");
+            id) {
+            if (auto set = viewport_->setDevice(*id); set) {
+                viewportWhy = "option";
+            } else {
+                std::string name = "device " + std::to_string(*id);
+                for (const render::DeviceCandidate& c : viewportDevices_) {
+                    if (c.info.id == *id) {
+                        name = c.info.name;
+                    }
+                }
+                addStartupMessage(std::format("Failed to move the viewport to {}: {}", name,
+                                              set.error().error.message));
+                if (set.error().fatal) {
+                    core::logError("The viewport could not be restored");
+                    return false;
+                }
+            }
+        }
+    }
+    core::logInfo("Viewport device: {} ({})", viewport_->presentDeviceName(), viewportWhy);
 
     if (auto dialogs = initDialogs(); !dialogs) {
         core::logWarn("{}", dialogs.error().message);
@@ -178,8 +299,8 @@ bool Application::initialize(const std::optional<std::string>& requestedBackend)
 }
 
 int Application::run(std::span<const std::filesystem::path> objPaths,
-                     const std::optional<std::string>& requestedBackend) {
-    if (!initialize(requestedBackend)) {
+                     const StartupOptions& options) {
+    if (!initialize(options)) {
         return 1;
     }
     pendingPaths_.assign(objPaths.begin(), objPaths.end());
@@ -193,12 +314,21 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
     if (const char* switches = std::getenv("RTX_VIEWER_SWITCH_TEST"); switches != nullptr) {
         switchTestRemaining_ = std::max(0, std::atoi(switches));
     }
+    if (const char* switches = std::getenv("RTX_VIEWER_VIEWPORT_SWITCH_TEST");
+        switches != nullptr) {
+        viewportSwitchTestRemaining_ = std::max(0, std::atoi(switches));
+    }
     if (const char* logStats = std::getenv("RTX_VIEWER_LOG_STATS");
         logStats != nullptr && std::string_view{logStats} == "1") {
         logStats_ = true;
     }
 
     while (viewport_->isOpen()) {
+        // The "Rebuilding viewport ..." overlay was presented on the previous frame; the rebuild
+        // must happen outside a frame (Viewport::setDevice contract).
+        if (state_ == State::RebuildingViewport) {
+            performViewportRebuild();
+        }
         if (!viewport_->beginFrame()) {
             continue;
         }
@@ -228,10 +358,32 @@ ui::UiState Application::uiState() const {
         state.noDeviceMessage = noDeviceMessage_;
     }
     if (state_ == State::Switching && pendingSwitch_) {
-        state.switchingToName = std::string{render::backendDescriptor(*pendingSwitch_).name};
+        std::string name{render::backendDescriptor(pendingSwitch_->backend).name};
+        if (pendingSwitch_->backend == activeBackend_) {
+            for (const render::DeviceCandidate& c : rendererDevices_) {
+                if (c.info.id == pendingSwitch_->deviceId) {
+                    name += " on " + c.info.name;
+                }
+            }
+        }
+        state.switchingToName = name;
     }
     state.backends = backends_;
     state.activeBackend = activeBackend_;
+    state.rendererDevices = rendererDevices_;
+    if (activeBackend_) {
+        state.activeRendererDevice = deviceId_;
+    }
+    state.viewportBackendName = "Vulkan";
+    state.viewportDevices = viewportDevices_;
+    state.activeViewportDevice = viewport_->presentDeviceId();
+    if (state_ == State::RebuildingViewport && pendingViewportDevice_) {
+        for (const render::DeviceCandidate& c : state.viewportDevices) {
+            if (c.info.id == *pendingViewportDevice_) {
+                state.rebuildingViewportName = c.info.name;
+            }
+        }
+    }
     state.openEnabled = state_ == State::Idle || state_ == State::NoDevice;
     return state;
 }
@@ -262,24 +414,55 @@ void Application::frame(float dtSeconds) {
     if (actions.openRequested && (state_ == State::Idle || state_ == State::NoDevice)) {
         beginLoad();
     }
-    std::optional<render::BackendId> requested = actions.requestedBackend;
-    if (!requested && switchTestRemaining_ > 0 && state_ == State::Idle && activeBackend_ &&
+    std::optional<render::BackendId> requestedBackend = actions.requestedBackend;
+    if (!requestedBackend && switchTestRemaining_ > 0 && state_ == State::Idle && activeBackend_ &&
         pendingPaths_.empty() && load_ == nullptr) {
         for (const render::BackendAvailability& b : backends_) {
             if (b.supported && b.backend.id != *activeBackend_) {
-                requested = b.backend.id;
+                requestedBackend = b.backend.id;
                 break;
             }
         }
-        if (requested) {
+        if (requestedBackend) {
             --switchTestRemaining_;
         } else {
             switchTestRemaining_ = 0;  // nothing to switch to
         }
     }
-    if (requested && state_ == State::Idle && activeBackend_ && *requested != *activeBackend_) {
-        pendingSwitch_ = requested;
-        state_ = State::Switching;
+    if (requestedBackend && activeBackend_ && *requestedBackend != *activeBackend_) {
+        // Keep the physical GPU when the new backend can use it, else its first selectable.
+        const auto candidates =
+            render::evaluateDevices(enumerateRendererDevices(*requestedBackend, *instance_),
+                                    render::backendDescriptor(*requestedBackend).requirements);
+        if (const auto device = render::defaultDeviceFor(candidates, currentRendererDevice());
+            device) {
+            requestSwitch(SwitchRequest{.backend = *requestedBackend, .deviceId = *device});
+        }
+    } else if (actions.requestedRendererDevice && activeBackend_) {
+        requestSwitch(SwitchRequest{.backend = *activeBackend_,
+                                    .deviceId = *actions.requestedRendererDevice});
+    }
+    std::optional<std::uint32_t> requestedViewportDevice = actions.requestedViewportDevice;
+    if (!requestedViewportDevice && viewportSwitchTestRemaining_ > 0 &&
+        (state_ == State::Idle || state_ == State::NoDevice) && pendingPaths_.empty() &&
+        load_ == nullptr && switchTestRemaining_ == 0) {
+        for (const render::DeviceCandidate& c : viewportDevices_) {
+            if (c.selectable && c.info.id != viewport_->presentDeviceId()) {
+                requestedViewportDevice = c.info.id;
+                break;
+            }
+        }
+        if (requestedViewportDevice) {
+            --viewportSwitchTestRemaining_;
+        } else {
+            viewportSwitchTestRemaining_ = 0;  // nothing to switch to
+        }
+    }
+    if (requestedViewportDevice && (state_ == State::Idle || state_ == State::NoDevice) &&
+        *requestedViewportDevice != viewport_->presentDeviceId()) {
+        pendingViewportDevice_ = requestedViewportDevice;
+        stateBeforeRebuild_ = state_;
+        state_ = State::RebuildingViewport;
     }
     if ((state_ == State::Idle || state_ == State::NoDevice) && !pendingPaths_.empty()) {
         startLoad(std::move(pendingPaths_.front()));
@@ -301,18 +484,29 @@ void Application::performSwitch() {
         state_ = State::Idle;
         return;
     }
-    const render::BackendId target = *pendingSwitch_;
-    const std::optional<render::BackendId> previous = activeBackend_;
+    const SwitchRequest target = *pendingSwitch_;
+    const std::optional<SwitchRequest> previous =
+        activeBackend_
+            ? std::optional{SwitchRequest{.backend = *activeBackend_, .deviceId = deviceId_}}
+            : std::nullopt;
     pendingSwitch_.reset();
-    const std::string_view targetName = render::backendDescriptor(target).name;
+    const auto describe = [&](const SwitchRequest& r) {
+        std::string text{render::backendDescriptor(r.backend).name};
+        for (const render::DeviceInfo& d : enumerateRendererDevices(r.backend, *instance_)) {
+            if (d.id == r.deviceId) {
+                text += " on " + d.name;
+            }
+        }
+        return text;
+    };
+    const std::string targetName = describe(target);
 
     // Fresh statistics: no sample of the previous backend is mixed into the new average.
     stats_ = render::RollingStats{};
     renderer_.reset();
 
     const double start = glfwGetTime();
-    if (auto built = buildRenderer(target); built) {
-        activeBackend_ = target;
+    if (auto built = buildRenderer(target.backend, target.deviceId); built) {
         state_ = State::Idle;
         core::logInfo("Backend switched to {} ({} objects re-added) in {:.3f} s, RSS {} MB",
                       targetName, scene_.size(), glfwGetTime() - start, residentMemoryMb());
@@ -322,13 +516,11 @@ void Application::performSwitch() {
         core::logError("Failed to switch to {}: {}", targetName, built.error().message);
     }
 
-    // Restore the previous backend; the scene and camera are untouched either way.
+    // Restore the previous backend and device; the scene and camera are untouched either way.
     if (previous) {
-        const render::BackendId previousId = *previous;
-        const std::string_view previousName = render::backendDescriptor(previousId).name;
-        auto restored = buildRenderer(previousId);
+        const std::string previousName = describe(*previous);
+        auto restored = buildRenderer(previous->backend, previous->deviceId);
         if (restored) {
-            activeBackend_ = previousId;
             state_ = State::Idle;
             return;
         }
@@ -339,6 +531,38 @@ void Application::performSwitch() {
     activeBackend_.reset();
     noDeviceMessage_ = "Ray traced rendering is not available: backend switch failed";
     state_ = State::NoDevice;
+}
+
+void Application::performViewportRebuild() {
+    state_ = stateBeforeRebuild_;
+    if (!pendingViewportDevice_) {
+        return;
+    }
+    const std::uint32_t target = *pendingViewportDevice_;
+    pendingViewportDevice_.reset();
+    std::string targetName = "device " + std::to_string(target);
+    for (const render::DeviceCandidate& c : viewportDevices_) {
+        if (c.info.id == target) {
+            targetName = c.info.name;
+        }
+    }
+
+    const double start = glfwGetTime();
+    auto result = viewport_->setDevice(target);
+    if (result) {
+        core::logInfo("Viewport moved to {} in {:.3f} s, RSS {} MB", targetName,
+                      glfwGetTime() - start, residentMemoryMb());
+        return;
+    }
+    const std::string text = std::format("Failed to move the viewport to {}: {}", targetName,
+                                         result.error().error.message);
+    core::logError("{}", text);
+    if (result.error().fatal) {
+        core::logError("The viewport could not be restored; closing");
+        viewport_->requestClose();
+        return;
+    }
+    messages_.add(text);
 }
 
 void Application::dumpFrame(const std::filesystem::path& path, const render::FrameView& frame) {
@@ -430,7 +654,8 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     stats_.addGpuSample(result->gpuTimeMs);
     stats_.addFrameTick();
 
-    if (dumpPath_ && pendingPaths_.empty() && switchTestRemaining_ == 0) {
+    if (dumpPath_ && pendingPaths_.empty() && switchTestRemaining_ == 0 &&
+        viewportSwitchTestRemaining_ == 0) {
         dumpFrame(*dumpPath_, result->frame);
         core::logInfo("GPU trace time of the dumped frame: {:.3f} ms", result->gpuTimeMs);
         dumpPath_.reset();

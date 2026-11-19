@@ -35,6 +35,34 @@ DeviceInfo queryDevice(vk::PhysicalDevice physicalDevice, std::uint32_t id) {
     info.type = mapType(props.deviceType);
     info.apiVersion = props.apiVersion;
 
+    // Identity: driver UUID (core 1.1) and, when exposed, the PCI address.
+    {
+        vk::PhysicalDeviceIDProperties idProps;
+        vk::PhysicalDevicePCIBusInfoPropertiesEXT pciProps;
+        vk::PhysicalDeviceProperties2 props2;
+        props2.pNext = &idProps;
+        auto extResultForPci = physicalDevice.enumerateDeviceExtensionProperties();
+        const bool hasPciInfo =
+            extResultForPci.result == vk::Result::eSuccess &&
+            std::ranges::any_of(extResultForPci.value, [](const vk::ExtensionProperties& e) {
+                return std::string_view{e.extensionName.data()} ==
+                       VK_EXT_PCI_BUS_INFO_EXTENSION_NAME;
+            });
+        if (hasPciInfo) {
+            idProps.pNext = &pciProps;
+        }
+        if (props.apiVersion >= VK_API_VERSION_1_1) {
+            physicalDevice.getProperties2(&props2);
+            std::ranges::copy(idProps.deviceUUID, info.identity.uuid.begin());
+            if (hasPciInfo) {
+                info.identity.pci = PciAddress{.domain = pciProps.pciDomain,
+                                               .bus = pciProps.pciBus,
+                                               .device = pciProps.pciDevice,
+                                               .function = pciProps.pciFunction};
+            }
+        }
+    }
+
     // Extensions.
     auto extResult = physicalDevice.enumerateDeviceExtensionProperties();
     std::vector<vk::ExtensionProperties> extensions;

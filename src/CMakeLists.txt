@@ -83,6 +83,7 @@ add_library(rtx_viewport_vulkan STATIC
     viewport/vulkan/vulkan_viewport.cpp
     viewport/vulkan/swapchain.cpp
     viewport/vulkan/frame_presenter.cpp
+    viewport/vulkan/present_device.cpp
 )
 target_include_directories(rtx_viewport_vulkan PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_viewport_vulkan

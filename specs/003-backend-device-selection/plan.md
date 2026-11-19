@@ -129,3 +129,8 @@ everything else is edits to existing files. The HIPRT feature (004) will add its
 ## Complexity Tracking
 
 No constitution violations; nothing to justify.
+
+**Implementation note (2026-11-19)**: implemented as planned, no deviations. One detail not in
+research R4: `ImGui_ImplVulkan_Shutdown()` destroys the platform windows and clears the main
+viewport's platform handle, which the still-alive GLFW backend reads every frame; the viewport
+restores the handle after each rebuild (`vulkan_viewport.cpp`, `setDevice`).

@@ -37,7 +37,8 @@ DeviceInfo device(std::uint32_t id, const char* name, DeviceType type, DeviceCap
                       .vendorId = 0x1002,
                       .type = type,
                       .apiVersion = makeApiVersion(1, 4),
-                      .capabilities = caps};
+                      .capabilities = caps,
+                      .identity = {}};
 }
 
 }  // namespace

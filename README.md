@@ -63,22 +63,35 @@ under `third_party/` (git submodules) is exempt.
 | Action | Effect |
 |--------|--------|
 | `File → Open OBJ…` (`Ctrl+O`) | Add an OBJ model to the scene |
-| Stats → Backend | Switch between the Vulkan RT pipeline and Vulkan ray query backends |
+| Stats → Renderer | Pick the renderer backend (Vulkan RT pipeline / Vulkan ray query) and the GPU it runs on |
+| Stats → Viewport | Pick the GPU the window is presented from (the viewport backend is Vulkan only, for now) |
 | Left-drag in the Viewport | Orbit the camera |
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
 | `Ctrl+Q` | Quit |
 
-`rtx-viewer [--backend vulkan-rt|vulkan-rq] [model.obj ...]` loads the given files at startup;
-`--backend` (or `RTX_VIEWER_BACKEND`) picks the backend active at startup. The **Backend** radio
-group in the Stats panel switches backends at runtime; backends the GPU cannot run are disabled
-with the reason.
+`rtx-viewer [--backend vulkan-rt|vulkan-rq] [--gpu <text>] [--viewport-gpu <text>] [model.obj ...]`
+loads the given files at startup; `--backend` (or `RTX_VIEWER_BACKEND`) picks the backend active
+at startup, `--gpu` (or `RTX_VIEWER_GPU`) the renderer GPU and `--viewport-gpu` (or
+`RTX_VIEWER_VIEWPORT_GPU`) the GPU that presents to the window. The GPU options are
+case-insensitive substrings of the device name and must match exactly one device; otherwise a
+message explains why and the default is used.
+
+The **Renderer** section of the Stats panel has a backend radio group and, under it, the device
+list of the selected backend: discrete GPUs that meet the backend's requirements are selectable,
+integrated and incapable devices are listed disabled with the reason. Choosing a backend or a
+device re-creates the renderer with the scene re-added and the camera kept. The **Viewport**
+section has its own backend selector (Vulkan) and the list of devices that can present to the
+window; choosing one rebuilds the presentation side (device, swapchain, UI backend) while the
+scene, camera and renderer stay. The renderer and the viewport may run on different GPUs since
+every frame travels through the CPU.
 
 Environment variables: `RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation layer on or off
 (default: on in debug builds); `RTX_VIEWER_PREFER_SRGB=1` (debug builds) prefers an sRGB
 swapchain format to check the sRGB compensation; `RTX_VIEWER_DUMP_FRAME=<file.ppm>` writes the
 first rendered frame (after the command-line models are loaded) to a PPM file, and
 `RTX_VIEWER_EXIT_AFTER_DUMP=1` closes the window afterwards.
-`RTX_VIEWER_SWITCH_TEST=<n>` performs n backend switches before the dump and
+`RTX_VIEWER_SWITCH_TEST=<n>` performs n backend switches and
+`RTX_VIEWER_VIEWPORT_SWITCH_TEST=<n>` n viewport device changes before the dump;
 `RTX_VIEWER_LOG_STATS=1` logs every stats refresh (scripted checks).
 
 ## Comparing backends

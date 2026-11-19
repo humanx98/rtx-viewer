@@ -227,8 +227,11 @@ bool Application::initialize(const StartupOptions& options) {
         preferred = render::parseBackendId(*requestedBackend);
         if (!preferred) {
             core::logWarn("Unknown backend '{}'", *requestedBackend);
-            messages_.add(std::format("Unknown backend '{}' (use vulkan-rt or vulkan-rq)",
-                                      *requestedBackend));
+            std::string ids;
+            for (const render::BackendDescriptor& b : render::knownBackends()) {
+                ids += (ids.empty() ? "" : ", ") + std::string{b.cliId};
+            }
+            messages_.add(std::format("Unknown backend '{}' (use {})", *requestedBackend, ids));
         }
     }
 
@@ -253,15 +256,16 @@ bool Application::initialize(const StartupOptions& options) {
             }
         }
         renderDeviceId = rendererDevice;
-        if (auto built = buildRenderer(choice->backend, rendererDevice); built) {
-            core::logInfo("Renderer device: {} ({})", renderer_->device().name, why);
-            // activeBackend_ and deviceId_ set by buildRenderer
-        } else {
-            core::logError("Renderer: {}", built.error().message);
-            noDeviceMessage_ =
-                std::format("Ray traced rendering is not available: {}", built.error().message);
-            state_ = State::NoDevice;
+        for (const render::DeviceCandidate& c : rendererDevices_) {
+            if (c.info.id == rendererDevice) {
+                core::logInfo("Renderer device: {} ({})", c.info.name, why);
+            }
         }
+        // The renderer is built by performSwitch() on the second frame, after one frame with
+        // the "Switching to…" / "Compiling HIPRT kernels…" overlay (FR-008); a startup failure
+        // falls back to the next backend in list order (FR-009).
+        pendingSwitch_ = SwitchRequest{.backend = choice->backend, .deviceId = rendererDevice};
+        state_ = State::Switching;
     } else {
         core::logWarn("No capable GPU: {}", choice.error().message);
         noDeviceMessage_ =
@@ -376,13 +380,18 @@ ui::UiState Application::uiState() const {
         state.noDeviceMessage = noDeviceMessage_;
     }
     if (state_ == State::Switching && pendingSwitch_) {
-        std::string name{render::backendDescriptor(pendingSwitch_->backend).name};
+        const render::BackendDescriptor& target =
+            render::backendDescriptor(pendingSwitch_->backend);
+        std::string name{target.name};
         if (pendingSwitch_->backend == activeBackend_) {
             for (const render::DeviceCandidate& c : rendererDevices_) {
                 if (c.info.id == pendingSwitch_->deviceId) {
                     name += " on " + c.info.name;
                 }
             }
+        }
+        if (!target.preparationText.empty() && backendNeedsPreparation(target.id)) {
+            state.preparingText = std::string{target.preparationText};
         }
         state.switchingToName = name;
     }
@@ -435,10 +444,13 @@ void Application::frame(float dtSeconds) {
     std::optional<render::BackendId> requestedBackend = actions.requestedBackend;
     if (!requestedBackend && switchTestRemaining_ > 0 && state_ == State::Idle && activeBackend_ &&
         pendingPaths_.empty() && load_ == nullptr) {
-        for (const render::BackendAvailability& b : backends_) {
+        // Next supported backend after the active one in list order, wrapping around.
+        const std::size_t count = backends_.size();
+        const auto active = static_cast<std::size_t>(*activeBackend_);
+        for (std::size_t step = 1; step < count + 1 && !requestedBackend; ++step) {
+            const render::BackendAvailability& b = backends_[(active + step) % count];
             if (b.supported && b.backend.id != *activeBackend_) {
                 requestedBackend = b.backend.id;
-                break;
             }
         }
         if (requestedBackend) {
@@ -526,8 +538,12 @@ void Application::performSwitch() {
     const double start = glfwGetTime();
     if (auto built = buildRenderer(target.backend, target.deviceId); built) {
         state_ = State::Idle;
-        core::logInfo("Backend switched to {} ({} objects re-added) in {:.3f} s, RSS {} MB",
-                      targetName, scene_.size(), glfwGetTime() - start, residentMemoryMb());
+        if (previous) {
+            core::logInfo("Backend switched to {} ({} objects re-added) in {:.3f} s, RSS {} MB",
+                          targetName, scene_.size(), glfwGetTime() - start, residentMemoryMb());
+        } else {
+            core::logInfo("Renderer started: {} in {:.3f} s", targetName, glfwGetTime() - start);
+        }
         return;
     } else {  // NOLINT(readability-else-after-return): `built` is scoped to the if
         messages_.add(std::format("Failed to switch to {}: {}", targetName, built.error().message));
@@ -545,6 +561,26 @@ void Application::performSwitch() {
         messages_.add(
             std::format("Failed to restore {}: {}", previousName, restored.error().message));
         core::logError("Failed to restore {}: {}", previousName, restored.error().message);
+    } else {
+        // Startup: the next backend in list order with a selectable device (FR-009).
+        for (const render::BackendAvailability& b : backends_) {
+            if (!b.supported || b.backend.id == target.backend) {
+                continue;
+            }
+            const auto candidates =
+                render::evaluateDevices(devicesFor(b.backend.id), b.backend.requirements);
+            const auto device = render::defaultDeviceFor(candidates, nullptr);
+            if (!device) {
+                continue;
+            }
+            const SwitchRequest fallback{.backend = b.backend.id, .deviceId = *device};
+            if (auto built = buildRenderer(fallback.backend, fallback.deviceId); built) {
+                messages_.add(std::format("Using {} instead", describe(fallback)));
+                core::logWarn("Using {} instead", describe(fallback));
+                state_ = State::Idle;
+                return;
+            }
+        }
     }
     activeBackend_.reset();
     noDeviceMessage_ = "Ray traced rendering is not available: backend switch failed";

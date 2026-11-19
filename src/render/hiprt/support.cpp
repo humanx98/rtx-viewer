@@ -25,9 +25,9 @@ DeviceInfo describeHipDevice(std::uint32_t ordinal, const HipDeviceDescription& 
 
 std::array<float, 12> frameMatrix(const glm::mat4& placement) noexcept {
     std::array<float, 12> m{};
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 4; ++c) {
-            m[static_cast<std::size_t>(r * 4 + c)] = placement[c][r];
+    for (std::size_t r = 0; r < 3; ++r) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            m[(r * 4) + c] = placement[static_cast<int>(c)][static_cast<int>(r)];
         }
     }
     return m;

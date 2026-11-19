@@ -1,12 +1,508 @@
 #include "render/hiprt/hiprt_renderer.hpp"
 
+#include "core/log.hpp"
 #include "render/backend_registry.hpp"
+#include "render/device_selection.hpp"
 #include "render/hiprt/hip_runtime.hpp"
+#include "render/hiprt/hiprt_internal.hpp"
+#include "render/hiprt/support.hpp"
 
+#include <glm/glm.hpp>
+
+#include <array>
+#include <chrono>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <string>
 #include <system_error>
+#include <vector>
 
 namespace rtx::render::hiprt {
+
+extern const std::string_view kNormalsKernelSource;  // generated from kernels/hiprt/normals.h
+
+namespace {
+
+// Host mirrors of the kernel structs (kernels/hiprt/normals.h).
+struct ObjectGeometry {
+    const float* positions;
+    const std::uint32_t* indices;
+};
+
+struct FrameParams {
+    glm::mat4 viewInverse;
+    glm::mat4 projInverse;
+    hiprtScene scene;
+    void* output;
+    const ObjectGeometry* objects;
+    std::uint32_t width;
+    std::uint32_t height;
+    alignas(16) glm::vec4 background;
+    hiprtGlobalStackBuffer stack;
+};
+static_assert(sizeof(FrameParams) == 192);
+static_assert(offsetof(FrameParams, background) == 160);
+static_assert(offsetof(FrameParams, stack) == 176);
+
+constexpr std::uint32_t kStackSize = 64;  // entries per thread (global part)
+
+constexpr std::uint32_t kBlockSize = 8;
+constexpr glm::vec4 kBackground{0.1F, 0.1F, 0.1F, 1.0F};
+constexpr const char* kModuleName = "rtx_normals";
+constexpr const char* kKernelName = "normalsKernel";
+
+// Creates `dir` when missing and checks that a file can be created in it.
+[[nodiscard]] bool ensureWritableDirectory(const std::filesystem::path& dir) {
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (ec && !std::filesystem::is_directory(dir, ec)) {
+        return false;
+    }
+    const std::filesystem::path probe = dir / ".rtx-write-probe";
+    {
+        std::ofstream file(probe, std::ios::out | std::ios::trunc);
+        if (!file) {
+            return false;
+        }
+    }
+    std::filesystem::remove(probe, ec);
+    return true;
+}
+
+[[nodiscard]] hiprtBuildOptions highQualityBuild() noexcept {
+    hiprtBuildOptions options{};
+    options.buildFlags = hiprtBuildFlagBitPreferHighQualityBuild;  // "prefer fast trace"
+    options.batchBuildMaxPrimCount = 0;
+    return options;
+}
+
+// Device memory owned by value; freed on destruction.
+class DeviceBuffer {
+public:
+    DeviceBuffer() = default;
+    DeviceBuffer(const DeviceBuffer&) = delete;
+    DeviceBuffer& operator=(const DeviceBuffer&) = delete;
+    DeviceBuffer(DeviceBuffer&& other) noexcept : ptr_(other.ptr_), size_(other.size_) {
+        other.ptr_ = nullptr;
+        other.size_ = 0;
+    }
+    DeviceBuffer& operator=(DeviceBuffer&& other) noexcept {
+        if (this != &other) {
+            free();
+            ptr_ = other.ptr_;
+            size_ = other.size_;
+            other.ptr_ = nullptr;
+            other.size_ = 0;
+        }
+        return *this;
+    }
+    ~DeviceBuffer() { free(); }
+
+    [[nodiscard]] std::expected<void, core::Error> allocate(std::size_t bytes,
+                                                            std::string_view what) {
+        free();
+        if (bytes == 0) {
+            return {};
+        }
+        RTX_HIP_TRY(oroMalloc(&ptr_, bytes), what);
+        size_ = bytes;
+        return {};
+    }
+    [[nodiscard]] std::expected<void, core::Error> upload(const void* data, std::size_t bytes,
+                                                          std::string_view what) {
+        // The HIP API takes a non-const source pointer; the data is only read.
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+        RTX_HIP_TRY(oroMemcpyHtoD(ptr_, const_cast<void*>(data), bytes), what);
+        return {};
+    }
+    void free() noexcept {
+        if (ptr_ != nullptr) {
+            (void)oroFree(ptr_);
+            ptr_ = nullptr;
+            size_ = 0;
+        }
+    }
+    [[nodiscard]] void* get() const noexcept { return ptr_; }
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+
+private:
+    void* ptr_{nullptr};
+    std::size_t size_{0};
+};
+
+struct HiprtObject {
+    scene::ObjectId id;
+    DeviceBuffer positions;
+    DeviceBuffer indices;
+    std::uint32_t vertexCount{0};
+    std::uint32_t triangleCount{0};
+    hiprtGeometry geometry{nullptr};
+    glm::mat4 placement{1.0F};
+};
+
+class HiprtRenderer final : public Renderer {
+public:
+    HiprtRenderer() = default;
+    HiprtRenderer(const HiprtRenderer&) = delete;
+    HiprtRenderer& operator=(const HiprtRenderer&) = delete;
+    HiprtRenderer(HiprtRenderer&&) = delete;
+    HiprtRenderer& operator=(HiprtRenderer&&) = delete;
+    ~HiprtRenderer() override { shutdown(); }
+
+    [[nodiscard]] std::expected<void, core::Error> init(std::uint32_t deviceId);
+
+    [[nodiscard]] std::string_view name() const override { return "HIPRT"; }
+    [[nodiscard]] const DeviceInfo& device() const override { return info_; }
+    [[nodiscard]] std::expected<void, core::Error>
+    addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
+              const glm::mat4& placement) override;
+    [[nodiscard]] std::expected<RenderResult, core::Error> render(const CameraData& camera,
+                                                                  Extent2D extent) override;
+
+private:
+    [[nodiscard]] std::expected<void, core::Error> buildKernel();
+    [[nodiscard]] std::expected<void, core::Error> rebuildScene();
+    [[nodiscard]] std::expected<void, core::Error> ensureExtent(Extent2D extent);
+    void destroyScene() noexcept;
+    void destroyObject(HiprtObject& object) noexcept;
+    void shutdown() noexcept;
+
+    DeviceInfo info_;
+    oroCtx ctx_{nullptr};  // primary context of the device, owned by HipRuntime
+    oroStream stream_{nullptr};
+    hiprtContext context_{nullptr};
+    oroModule module_{nullptr};
+    oroFunction function_{nullptr};
+    oroEvent start_{nullptr};
+    oroEvent stop_{nullptr};
+    hiprtGlobalStackBuffer stack_{};
+    bool stackCreated_{false};
+
+    std::vector<HiprtObject> objects_;
+    hiprtScene scene_{nullptr};
+    DeviceBuffer instances_;
+    DeviceBuffer frames_;
+    DeviceBuffer objectTable_;
+
+    DeviceBuffer params_;
+    DeviceBuffer output_;
+    std::vector<glm::vec4> host_;  // CPU-visible copy of the frame (frame contract)
+    Extent2D extent_{};
+};
+
+std::expected<void, core::Error> HiprtRenderer::init(std::uint32_t deviceId) {
+    HipRuntime& runtime = HipRuntime::instance();
+    auto devices = runtime.devices();
+    if (!devices) {
+        return std::unexpected(devices.error());
+    }
+    const auto candidates = evaluateDevices(*devices, requirements());
+    const DeviceCandidate* chosen = nullptr;
+    for (const DeviceCandidate& c : candidates) {
+        if (c.info.id == deviceId) {
+            chosen = &c;
+        }
+    }
+    if (chosen == nullptr) {
+        return core::makeError(core::ErrorCode::NoCapableDevice,
+                               "HIP device " + std::to_string(deviceId) + " does not exist");
+    }
+    if (!chosen->selectable) {
+        return core::makeError(core::ErrorCode::NoCapableDevice,
+                               chosen->info.name + " cannot be used by HIPRT: " + chosen->reason);
+    }
+    info_ = chosen->info;
+
+    const oroDevice rawDevice = runtime.rawDevice(deviceId);
+    RTX_EXPECT_TRY(runtime.primaryContext(deviceId).transform([&](oroCtx ctx) { ctx_ = ctx; }));
+    RTX_HIP_TRY(oroCtxSetCurrent(ctx_), "hipCtxSetCurrent");
+    RTX_HIP_TRY(oroStreamCreate(&stream_), "hipStreamCreate");
+
+    hiprtContextCreationInput input{};
+    input.ctxt = oroGetRawCtx(ctx_);
+    input.device = oroGetRawDevice(rawDevice);  // HIPRT packs the ordinal itself
+    input.deviceType = hiprtDeviceAMD;
+    RTX_HIPRT_TRY(hiprtCreateContext(HIPRT_API_VERSION, input, context_), "hiprtCreateContext");
+    (void)hiprtSetLogLevel(context_, hiprtLogLevelError);
+
+    // Kernel cache next to the executable (FR-007). HIPRT fails a build when it cannot write
+    // its cache file, so an unwritable directory is replaced by one under the temp directory
+    // with a warning (FR-010: the run still works, the build-tree cache is not reused).
+    std::filesystem::path cacheDir = kernelCacheDirectory();
+    if (!ensureWritableDirectory(cacheDir)) {
+        const std::filesystem::path fallback =
+            std::filesystem::temp_directory_path() / "rtx-viewer-hiprt-cache";
+        core::logWarn("HIPRT: kernel cache directory {} is not writable; using {}",
+                      cacheDir.string(), fallback.string());
+        cacheDir = fallback;
+        (void)ensureWritableDirectory(cacheDir);
+    }
+    const std::string cacheDirText = cacheDir.string();
+    RTX_HIPRT_TRY(hiprtSetCacheDirPath(context_, cacheDirText.c_str()), "hiprtSetCacheDirPath");
+
+    RTX_HIP_TRY(oroEventCreate(&start_), "hipEventCreate");
+    RTX_HIP_TRY(oroEventCreate(&stop_), "hipEventCreate");
+
+    // Traversal stack: the private 64-entry stack overflows on deep BVHs (1M-triangle meshes);
+    // a dynamic global stack is sized by HIPRT for the active threads of the device.
+    hiprtGlobalStackBufferInput stackInput{};
+    stackInput.type = hiprtStackTypeDynamic;
+    stackInput.entryType = hiprtStackEntryTypeInteger;
+    stackInput.stackSize = kStackSize;
+    stackInput.threadCount = 0;
+    RTX_HIPRT_TRY(hiprtCreateGlobalStackBuffer(context_, stackInput, stack_),
+                  "hiprtCreateGlobalStackBuffer");
+    stackCreated_ = true;
+    RTX_EXPECT_TRY(params_.allocate(sizeof(FrameParams), "hipMalloc(params)"));
+
+    RTX_EXPECT_TRY(buildKernel());
+    return rebuildScene();
+}
+
+std::expected<void, core::Error> HiprtRenderer::buildKernel() {
+    const bool warm = kernelCacheWarm();
+    core::logInfo("HIPRT: {}",
+                  warm ? "loading kernels from the cache…" : "compiling kernels (cache cold)…");
+    const auto started = std::chrono::steady_clock::now();
+
+    std::array<const char*, 1> functionNames = {kKernelName};
+    hiprtApiFunction function = nullptr;
+    hiprtApiModule module = nullptr;
+    // No compiler options (no fast-math: image parity with the Vulkan shaders), no custom
+    // geometry / ray types.
+    const std::string source{kNormalsKernelSource};
+    RTX_HIPRT_TRY(hiprtBuildTraceKernels(context_, 1, functionNames.data(), source.c_str(),
+                                         kModuleName, 0, nullptr, nullptr, 0, nullptr, 0, 0,
+                                         nullptr, &function, &module, true),
+                  "hiprtBuildTraceKernels");
+    function_ = static_cast<oroFunction>(function);
+    module_ = static_cast<oroModule>(module);
+
+    const double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    core::logInfo("HIPRT: kernels {} in {:.2f} s", warm ? "loaded from cache" : "compiled",
+                  seconds);
+    return {};
+}
+
+std::expected<void, core::Error> HiprtRenderer::addObject(scene::ObjectId id,
+                                                          std::shared_ptr<const scene::Mesh> mesh,
+                                                          const glm::mat4& placement) {
+    HiprtObject object;
+    object.id = id;
+    object.placement = placement;
+    object.vertexCount = static_cast<std::uint32_t>(mesh->positions.size());
+    object.triangleCount = static_cast<std::uint32_t>(mesh->triangleCount());
+    RTX_EXPECT_TRY(object.positions.allocate(mesh->positions.size() * sizeof(glm::vec3),
+                                             "hipMalloc(positions)"));
+    RTX_EXPECT_TRY(object.positions.upload(mesh->positions.data(), object.positions.size(),
+                                           "hipMemcpyHtoD(positions)"));
+    RTX_EXPECT_TRY(object.indices.allocate(mesh->indices.size() * sizeof(std::uint32_t),
+                                           "hipMalloc(indices)"));
+    RTX_EXPECT_TRY(object.indices.upload(mesh->indices.data(), object.indices.size(),
+                                         "hipMemcpyHtoD(indices)"));
+
+    hiprtTriangleMeshPrimitive triangles{};
+    triangles.vertices = object.positions.get();
+    triangles.vertexCount = object.vertexCount;
+    triangles.vertexStride = sizeof(glm::vec3);
+    triangles.triangleIndices = object.indices.get();
+    triangles.triangleCount = object.triangleCount;
+    triangles.triangleStride = 3 * sizeof(std::uint32_t);
+    hiprtGeometryBuildInput input{};
+    input.type = hiprtPrimitiveTypeTriangleMesh;
+    input.primitive.triangleMesh = triangles;
+
+    const hiprtBuildOptions options = highQualityBuild();
+    std::size_t tempSize = 0;
+    RTX_HIPRT_TRY(hiprtGetGeometryBuildTemporaryBufferSize(context_, input, options, tempSize),
+                  "hiprtGetGeometryBuildTemporaryBufferSize");
+    DeviceBuffer temp;
+    RTX_EXPECT_TRY(temp.allocate(tempSize, "hipMalloc(geometry temp)"));
+    RTX_HIPRT_TRY(hiprtCreateGeometry(context_, input, options, object.geometry),
+                  "hiprtCreateGeometry");
+    if (const ::hiprtError e = hiprtBuildGeometry(context_, hiprtBuildOperationBuild, input,
+                                                  options, temp.get(), stream_, object.geometry);
+        e != hiprtSuccess) {
+        destroyObject(object);
+        return hiprtError("hiprtBuildGeometry", e);
+    }
+    RTX_HIP_TRY(oroStreamSynchronize(stream_), "hipStreamSynchronize");
+
+    objects_.push_back(std::move(object));
+    if (auto rebuilt = rebuildScene(); !rebuilt) {
+        destroyObject(objects_.back());
+        objects_.pop_back();
+        if (auto restored = rebuildScene(); !restored) {  // previous scene stays valid
+            core::logError("HIPRT: scene restore failed: {}", restored.error().message);
+        }
+        return rebuilt;
+    }
+    return {};
+}
+
+std::expected<void, core::Error> HiprtRenderer::rebuildScene() {
+    destroyScene();
+
+    const auto count = static_cast<std::uint32_t>(objects_.size());
+    std::vector<hiprtInstance> instances(count);
+    std::vector<hiprtFrameMatrix> frames(count);
+    std::vector<ObjectGeometry> table(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        instances[i].type = hiprtInstanceTypeGeometry;
+        instances[i].geometry = objects_[i].geometry;
+        const auto m = frameMatrix(objects_[i].placement);
+        std::memcpy(&frames[i].matrix[0][0], m.data(), sizeof(float) * m.size());
+        frames[i].time = 0.0F;
+        table[i] =
+            ObjectGeometry{.positions = static_cast<const float*>(objects_[i].positions.get()),
+                           .indices = static_cast<const std::uint32_t*>(objects_[i].indices.get())};
+    }
+
+    hiprtSceneBuildInput input{};
+    input.instanceCount = count;
+    input.frameCount = count;
+    input.frameType = hiprtFrameTypeMatrix;
+    if (count > 0) {
+        RTX_EXPECT_TRY(instances_.allocate(count * sizeof(hiprtInstance), "hipMalloc(instances)"));
+        RTX_EXPECT_TRY(
+            instances_.upload(instances.data(), instances_.size(), "hipMemcpyHtoD(instances)"));
+        RTX_EXPECT_TRY(frames_.allocate(count * sizeof(hiprtFrameMatrix), "hipMalloc(frames)"));
+        RTX_EXPECT_TRY(frames_.upload(frames.data(), frames_.size(), "hipMemcpyHtoD(frames)"));
+        RTX_EXPECT_TRY(objectTable_.allocate(count * sizeof(ObjectGeometry), "hipMalloc(objects)"));
+        RTX_EXPECT_TRY(
+            objectTable_.upload(table.data(), objectTable_.size(), "hipMemcpyHtoD(objects)"));
+        input.instances = instances_.get();
+        input.instanceFrames = frames_.get();
+    }
+    if (count == 0) {
+        return {};  // an empty scene: the kernel sees scene == nullptr and misses everything
+    }
+
+    const hiprtBuildOptions options = highQualityBuild();
+    std::size_t tempSize = 0;
+    RTX_HIPRT_TRY(hiprtGetSceneBuildTemporaryBufferSize(context_, input, options, tempSize),
+                  "hiprtGetSceneBuildTemporaryBufferSize");
+    DeviceBuffer temp;
+    RTX_EXPECT_TRY(temp.allocate(tempSize, "hipMalloc(scene temp)"));
+    RTX_HIPRT_TRY(hiprtCreateScene(context_, input, options, scene_), "hiprtCreateScene");
+    RTX_HIPRT_TRY(hiprtBuildScene(context_, hiprtBuildOperationBuild, input, options, temp.get(),
+                                  stream_, scene_),
+                  "hiprtBuildScene");
+    RTX_HIP_TRY(oroStreamSynchronize(stream_), "hipStreamSynchronize");
+    return {};
+}
+
+std::expected<void, core::Error> HiprtRenderer::ensureExtent(Extent2D extent) {
+    if (extent == extent_ && output_.get() != nullptr) {
+        return {};
+    }
+    RTX_EXPECT_TRY(output_.allocate(extent.pixelCount() * sizeof(glm::vec4), "hipMalloc(output)"));
+    host_.resize(extent.pixelCount());
+    extent_ = extent;
+    return {};
+}
+
+std::expected<RenderResult, core::Error> HiprtRenderer::render(const CameraData& camera,
+                                                               Extent2D extent) {
+    if (extent.width == 0 || extent.height == 0) {
+        return core::makeError(core::ErrorCode::Hip, "render: empty extent");
+    }
+    RTX_EXPECT_TRY(ensureExtent(extent));
+
+    const FrameParams params{
+        .viewInverse = camera.viewInverse,
+        .projInverse = camera.projInverse,
+        .scene = scene_,
+        .output = output_.get(),
+        .objects = static_cast<const ObjectGeometry*>(objectTable_.get()),
+        .width = extent.width,
+        .height = extent.height,
+        .background = kBackground,
+        .stack = stack_,
+    };
+    RTX_EXPECT_TRY(params_.upload(&params, sizeof(params), "hipMemcpyHtoD(params)"));
+
+    // Measured scope: the kernel launch only (constitution, Principle IV).
+    void* paramsPtr = params_.get();
+    const std::array<const void*, 1> args = {static_cast<const void*>(&paramsPtr)};
+    const std::uint32_t gridX = (extent.width + kBlockSize - 1) / kBlockSize;
+    const std::uint32_t gridY = (extent.height + kBlockSize - 1) / kBlockSize;
+    RTX_HIP_TRY(oroEventRecord(start_, stream_), "hipEventRecord");
+    RTX_HIP_TRY(oroModuleLaunchKernel(function_, gridX, gridY, 1, kBlockSize, kBlockSize, 1, 0,
+                                      stream_, args.data(), nullptr),
+                "hipModuleLaunchKernel");
+    RTX_HIP_TRY(oroEventRecord(stop_, stream_), "hipEventRecord");
+    RTX_HIP_TRY(oroEventSynchronize(stop_), "hipEventSynchronize");
+    float ms = 0.0F;
+    RTX_HIP_TRY(oroEventElapsedTime(&ms, start_, stop_), "hipEventElapsedTime");
+
+    RTX_HIP_TRY(oroMemcpyDtoH(host_.data(), output_.get(), host_.size() * sizeof(glm::vec4)),
+                "hipMemcpyDtoH");
+    return RenderResult{.frame = FrameView{.extent = extent_, .pixels = host_},
+                        .gpuTimeMs = static_cast<double>(ms)};
+}
+
+void HiprtRenderer::destroyScene() noexcept {
+    if (scene_ != nullptr) {
+        (void)hiprtDestroyScene(context_, scene_);
+        scene_ = nullptr;
+    }
+    instances_.free();
+    frames_.free();
+    objectTable_.free();
+}
+
+void HiprtRenderer::destroyObject(HiprtObject& object) noexcept {
+    if (object.geometry != nullptr) {
+        (void)hiprtDestroyGeometry(context_, object.geometry);
+        object.geometry = nullptr;
+    }
+    object.positions.free();
+    object.indices.free();
+}
+
+void HiprtRenderer::shutdown() noexcept {
+    if (stream_ != nullptr) {
+        (void)oroStreamSynchronize(stream_);
+    }
+    if (context_ != nullptr) {
+        destroyScene();
+        for (HiprtObject& object : objects_) {
+            destroyObject(object);
+        }
+        objects_.clear();
+    }
+    output_.free();
+    params_.free();
+    if (stackCreated_) {
+        (void)hiprtDestroyGlobalStackBuffer(context_, stack_);
+        stackCreated_ = false;
+    }
+    if (stop_ != nullptr) {
+        (void)oroEventDestroy(stop_);
+        stop_ = nullptr;
+    }
+    if (start_ != nullptr) {
+        (void)oroEventDestroy(start_);
+        start_ = nullptr;
+    }
+    // The trace module belongs to HIPRT's module cache and is unloaded with the context.
+    module_ = nullptr;
+    function_ = nullptr;
+    if (context_ != nullptr) {
+        (void)hiprtDestroyContext(context_);
+        context_ = nullptr;
+    }
+    if (stream_ != nullptr) {
+        (void)oroStreamDestroy(stream_);
+        stream_ = nullptr;
+    }
+    ctx_ = nullptr;  // the primary context belongs to HipRuntime
+}
+
+}  // namespace
 
 BackendRequirements requirements() {
     return backendDescriptor(BackendId::Hiprt).requirements;
@@ -43,8 +539,12 @@ bool kernelCacheWarm() {
     return false;
 }
 
-std::expected<std::unique_ptr<Renderer>, core::Error> createHiprtRenderer(std::uint32_t) {
-    return core::makeError(core::ErrorCode::Hip, "not implemented");
+std::expected<std::unique_ptr<Renderer>, core::Error> createHiprtRenderer(std::uint32_t deviceId) {
+    auto renderer = std::make_unique<HiprtRenderer>();
+    if (auto initialized = renderer->init(deviceId); !initialized) {
+        return std::unexpected(initialized.error());
+    }
+    return renderer;
 }
 
 }  // namespace rtx::render::hiprt

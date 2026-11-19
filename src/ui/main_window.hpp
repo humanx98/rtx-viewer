@@ -35,6 +35,7 @@ struct UiState {
     std::span<const render::BackendAvailability> backends;
     std::optional<render::BackendId> activeBackend;
     std::optional<std::string> switchingToName;
+    std::optional<std::string> preparingText;  // overlay text replacing "Switching to…"
     // Renderer device list of the active backend (every device, with selectable/reason) and
     // the device in use.
     std::span<const render::DeviceCandidate> rendererDevices;

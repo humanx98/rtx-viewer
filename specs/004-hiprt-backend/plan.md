@@ -140,3 +140,10 @@ compiled at run time.
 ## Complexity Tracking
 
 No constitution violations; nothing to justify.
+
+**Implementation note (2026-11-19)**: implemented as planned with the deviations recorded in
+research.md "Implementation findings" (raw device ordinal, module ownership, dynamic traversal
+stack, primary HIP context, temp-directory fallback for an unwritable cache, startup through
+the switch path). Open point: FR-002 / SC-001 "no pixel beyond 8/255" fails on `lucy.obj` for
+10 edge pixels (max 27/255) — intersector disagreement on shared edges, not an implementation
+error; the threshold needs a decision.

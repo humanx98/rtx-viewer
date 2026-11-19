@@ -47,3 +47,11 @@ namespace rtx::render::hiprt {
             return ::rtx::render::hiprt::hiprtError((what), rtxHiprtResult);                       \
         }                                                                                          \
     } while (false)
+
+// Propagate the error of a std::expected<void, core::Error> expression.
+#define RTX_EXPECT_TRY(expr)                                                                       \
+    do {                                                                                           \
+        if (auto rtxExpected = (expr); !rtxExpected) {                                             \
+            return std::unexpected(std::move(rtxExpected.error()));                                \
+        }                                                                                          \
+    } while (false)

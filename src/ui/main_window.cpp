@@ -126,7 +126,8 @@ void MainWindow::drawViewportPanel(const UiState& state, UiActions& actions,
         if (loading) {
             text = "Loading " + *state.loadingFileName + "…";
         } else if (switching) {
-            text = "Switching to " + *state.switchingToName + "…";
+            text = state.preparingText ? *state.preparingText
+                                       : "Switching to " + *state.switchingToName + "…";
         } else {
             text = "Rebuilding viewport on " + *state.rebuildingViewportName + "…";
         }

@@ -63,13 +63,13 @@ under `third_party/` (git submodules) is exempt.
 | Action | Effect |
 |--------|--------|
 | `File → Open OBJ…` (`Ctrl+O`) | Add an OBJ model to the scene |
-| Stats → Renderer | Pick the renderer backend (Vulkan RT pipeline / Vulkan ray query) and the GPU it runs on |
+| Stats → Renderer | Pick the renderer backend (Vulkan RT pipeline / Vulkan ray query / HIPRT) and the GPU it runs on |
 | Stats → Viewport | Pick the GPU the window is presented from (the viewport backend is Vulkan only, for now) |
 | Left-drag in the Viewport | Orbit the camera |
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
 | `Ctrl+Q` | Quit |
 
-`rtx-viewer [--backend vulkan-rt|vulkan-rq] [--gpu <text>] [--viewport-gpu <text>] [model.obj ...]`
+`rtx-viewer [--backend vulkan-rt|vulkan-rq|hiprt] [--gpu <text>] [--viewport-gpu <text>] [model.obj ...]`
 loads the given files at startup; `--backend` (or `RTX_VIEWER_BACKEND`) picks the backend active
 at startup, `--gpu` (or `RTX_VIEWER_GPU`) the renderer GPU and `--viewport-gpu` (or
 `RTX_VIEWER_VIEWPORT_GPU`) the GPU that presents to the window. The GPU options are
@@ -90,9 +90,34 @@ Environment variables: `RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation
 swapchain format to check the sRGB compensation; `RTX_VIEWER_DUMP_FRAME=<file.ppm>` writes the
 first rendered frame (after the command-line models are loaded) to a PPM file, and
 `RTX_VIEWER_EXIT_AFTER_DUMP=1` closes the window afterwards.
-`RTX_VIEWER_SWITCH_TEST=<n>` performs n backend switches and
+`RTX_VIEWER_SWITCH_TEST=<n>` performs n backend switches (cycling through every supported
+backend in list order) and
 `RTX_VIEWER_VIEWPORT_SWITCH_TEST=<n>` n viewport device changes before the dump;
 `RTX_VIEWER_LOG_STATS=1` logs every stats refresh (scripted checks).
+
+## HIPRT backend
+
+The third backend renders through [HIPRT](https://github.com/GPUOpen-LibrariesAndSDKs/HIPRT)
+3.2.0 (submodule `third_party/HIPRT`, built from source with its bundled Orochi loader) on AMD
+GPUs via ROCm/HIP. It is behind the CMake option `RTX_ENABLE_HIPRT` (default ON) and needs the
+HIP runtime libraries at configure time: pass the ROCm root once, it is cached afterwards.
+
+```bash
+cmake --preset debug -DHIP_PATH=/opt/rocm
+```
+
+The configure output states `HIPRT backend: enabled (HIP runtime <version> at <root>)` or
+`disabled (<reason>)`; without HIP the project still builds and runs with the two Vulkan
+backends, and `--backend hiprt` is then an unknown backend. The paths to the HIP libraries and
+to the HIPRT sources are fixed at build time, so the binary works from the build tree without
+environment variables but is not relocatable.
+
+HIPRT compiles its ray tracing kernels at first use and caches them in
+`build/<preset>/src/hiprt_cache` (next to the executable; delete the directory to force a
+recompilation). The first run on a machine takes about half a minute while the viewport shows
+`Compiling HIPRT kernels…`; later starts load the cache in about a second. HIPRT lists the HIP
+devices in the Renderer section; its default device is the one with the same PCI address as the
+current Vulkan GPU.
 
 ## Comparing backends
 
@@ -105,6 +130,10 @@ RTX_VIEWER_DUMP_FRAME=/tmp/rt.ppm RTX_VIEWER_EXIT_AFTER_DUMP=1 ./build/debug/src
 
 ```bash
 RTX_VIEWER_DUMP_FRAME=/tmp/rq.ppm RTX_VIEWER_EXIT_AFTER_DUMP=1 ./build/debug/src/rtx-viewer --backend vulkan-rq tests/data/cube.obj
+```
+
+```bash
+RTX_VIEWER_DUMP_FRAME=/tmp/hiprt.ppm RTX_VIEWER_EXIT_AFTER_DUMP=1 ./build/debug/src/rtx-viewer --backend hiprt tests/data/cube.obj
 ```
 
 ```bash

@@ -186,3 +186,45 @@ they pass in both configurations without ROCm.
 - The host vector is the CPU-visible copy of the frame contract; `FrameView` spans it; the
   viewport upload is unchanged (Principle III).
 - Extent change: free and reallocate the device output buffer and resize the host vector.
+
+## Implementation findings (2026-11-19)
+
+- **R3 verified**: `oroInitialize` with the configure-time library paths loads the HIP runtime
+  without any environment variable; HIPRT's own `oroInitialize` inside `hiprtCreateContext` is a
+  no-op afterwards (hipew initialises once). `BUILD_RPATH` stays as the fallback.
+- **HIPRT expects the raw HIP ordinal**: `hiprtContextCreationInput::device` must be
+  `oroGetRawDevice(device)`, not the packed `oroDevice` that `oroDeviceGet` returns (HIPRT packs
+  it itself); the packed value yields `invalid device ordinal`.
+- **Custom function table**: `hiprtBuildTraceKernels` with `numGeomTypes = numRayTypes = 0` and
+  `funcNameSets = nullptr`; non-zero counts with a null table index an empty vector.
+- **Module ownership**: the module returned by `hiprtBuildTraceKernels` is in HIPRT's module
+  cache and is unloaded by `hiprtDestroyContext`; unloading it again fails at context
+  destruction (`named symbol not found`).
+- **Empty scene**: an empty `hiprtScene` does not exist (nullptr); the kernel skips traversal and
+  writes the background, like the Vulkan backends with an empty TLAS. (A null scene handed to
+  the traversal faults at address 0.)
+- **Traversal stack**: the kernel uses HIPRT's dynamic global stack (`hiprtDynamicStack`, 64
+  entries, 16 of them in shared memory per thread, 8×8 blocks) created once per renderer with
+  `hiprtStackTypeDynamic`; the private 64-entry stack would be the simpler choice but HIPRT's
+  own tests use the global/dynamic stack for large scenes. `hiprtGlobalStack` (static
+  assignment) must not be paired with a dynamic buffer.
+- **Primary context**: renderers share the device's primary HIP context
+  (`hipDevicePrimaryCtxRetain`, kept by `HipRuntime`) instead of creating a context each
+  (`hipCtxCreate` is deprecated). Resident memory still grows by about 1 MB per HIPRT renderer
+  creation (HIPRT-internal: compiler test program / module cache), 320 → 374 MB over 30
+  create/destroy cycles on the cube; within SC-003 for 10 switches.
+- **Caches**: besides `hiprt_cache`, the HIP compiler keeps its own code cache (comgr), so
+  deleting `hiprt_cache` alone gives a ~2 s "cold" start; `AMD_COMGR_CACHE=0` reproduces the
+  true first-run cost (36 s on the dev machine, of which 0.9 s is the trace kernel and the rest
+  HIPRT's BVH kernels compiled at context creation).
+- **Unwritable cache directory**: HIPRT fails the kernel build when it cannot write the cache
+  file (it does not fall back to in-memory), so the backend probes the directory and switches to
+  `<tmp>/rtx-viewer-hiprt-cache` with a warning (FR-010).
+- **Startup overlay**: the startup renderer is built through the switch path on the second frame
+  (`pendingSwitch_` set in `initialize()`), so one frame with the overlay is presented before a
+  blocking creation; a startup failure falls back to the next supported backend in list order.
+- **Image parity**: cube, two-object scene and the 1M sphere are bit-identical (max channel
+  diff 0–1); `lucy.obj` (449k triangles) differs in 10 of 1.03M pixels by up to 27/255 — pixels
+  on shared triangle edges where the two intersectors pick the neighbouring triangle. This
+  exceeds the spec's "no pixel beyond 8/255" (FR-002 / SC-001) while meeting the 99.9 % within
+  2/255 part; see validation.md.

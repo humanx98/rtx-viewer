@@ -1,6 +1,6 @@
 # Feature Specification: HIPRT Backend
 
-**Feature Branch**: `004-hiprt-backend` (spec directory; no git branch created; implemented after
+**Feature Branch**: `004-hiprt-backend` (implemented after
 feature 003, backend and device selection)
 
 **Created**: 2026-11-19

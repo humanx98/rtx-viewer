@@ -145,5 +145,5 @@ No constitution violations; nothing to justify.
 research.md "Implementation findings" (raw device ordinal, module ownership, dynamic traversal
 stack, primary HIP context, temp-directory fallback for an unwritable cache, startup through
 the switch path). Open point: FR-002 / SC-001 "no pixel beyond 8/255" fails on `lucy.obj` for
-10 edge pixels (max 27/255) — intersector disagreement on shared edges, not an implementation
-error; the threshold needs a decision.
+10 edge pixels (max 27/255) — intersector rounding on shared edges (CPU-verified), not an
+implementation error; the rule stays strict and lucy is a recorded, explained deviation.

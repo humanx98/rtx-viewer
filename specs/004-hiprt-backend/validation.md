@@ -34,13 +34,18 @@ Dumps taken back to back (same window size), compared with `tests/compare_frames
 | sphere, 998 000 triangles | 1198x862 | within 1.00000, max 1 | within 1.00000, max 1 | PASS |
 | `tests/data/lucy.obj`, 448 880 triangles | 1198x862 | within 0.99999, max 27, 10 outliers | same | **FAIL on the max criterion** |
 
-The 10 lucy outliers (of 1 032 676 pixels) lie on shared triangle edges: HIPRT's hit colour
-equals that of a neighbouring triangle of the Vulkan image (e.g. pixel (614, 444): HIPRT
-(205, 188, 47) vs Vulkan (220, 197, 74), neighbours (250, 138, 161) …). The two intersectors
-resolve edge ties differently; this is not reproducible by an implementation change. The
-99.9 %-within-2/255 part of FR-002 holds (99.999 %); the "no pixel beyond 8/255" part does not
-for finely tessellated meshes. Decision needed (spec amendment, e.g. allow ≤ 0.01 % of pixels
-beyond 8/255).
+The lucy outliers (10 of 1 032 676 pixels at 1198x862; 8 at 1597x1149) lie on shared triangle
+edges. CPU verification (every outlier ray cast in double precision against all 448 880
+world-space triangles, same camera and placement): all 8 rays pass within 0.0002 of a triangle
+edge in barycentric coordinates; in 6 of 8 pixels HIPRT's colour is that of the exact closest
+triangle and Vulkan (RADV, hardware intersection) picked the neighbouring triangle, in 2 of 8
+the reverse. Example, pixel (638, 314): exact closest hit t = 3.9462725, barycentrics (0.0817,
+0.9183), colour (106, 201, 229) = HIPRT; Vulkan (116, 211, 223) is the adjacent triangle. HIPRT
+build flags (fast / high quality, with or without triangle pairing and spatial splits) do not
+change the outlier set. The difference is intersector rounding at edges, not an implementation
+error, and cannot be removed by this backend. The 99.9 %-within-2/255 part of FR-002 holds
+(99.999 %); the "no pixel beyond 8/255" part does not for finely tessellated meshes. The rule
+is kept strict by decision of 2026-11-19; lucy is recorded as a known, explained deviation.
 
 ## Kernel compilation and cache (US2, SC-002; Auto)
 

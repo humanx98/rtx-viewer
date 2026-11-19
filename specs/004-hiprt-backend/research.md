@@ -225,6 +225,8 @@ they pass in both configurations without ROCm.
   blocking creation; a startup failure falls back to the next supported backend in list order.
 - **Image parity**: cube, two-object scene and the 1M sphere are bit-identical (max channel
   diff 0–1); `lucy.obj` (449k triangles) differs in 10 of 1.03M pixels by up to 27/255 — pixels
-  on shared triangle edges where the two intersectors pick the neighbouring triangle. This
-  exceeds the spec's "no pixel beyond 8/255" (FR-002 / SC-001) while meeting the 99.9 % within
-  2/255 part; see validation.md.
+  on shared triangle edges where the two intersectors pick the neighbouring triangle (CPU
+  double-precision casts show HIPRT matches the exact closest hit in 6 of 8 cases; build flags
+  do not change the set). This exceeds the spec's "no pixel beyond 8/255" (FR-002 / SC-001)
+  while meeting the 99.9 % within 2/255 part; kept strict and recorded as a known deviation in
+  validation.md.

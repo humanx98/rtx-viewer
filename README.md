@@ -85,7 +85,9 @@ window; choosing one rebuilds the presentation side (device, swapchain, UI backe
 scene, camera and renderer stay. The renderer and the viewport may run on different GPUs since
 every frame travels through the CPU.
 
-Environment variables: `RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation layer on or off
+Environment variables: `RTX_VIEWER_VSYNC=1` presents with vertical synchronisation (FIFO; the
+default is the first available of IMMEDIATE / MAILBOX, i.e. an unlimited frame rate);
+`RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation layer on or off
 (default: on in debug builds); `RTX_VIEWER_PREFER_SRGB=1` (debug builds) prefers an sRGB
 swapchain format to check the sRGB compensation; `RTX_VIEWER_DUMP_FRAME=<file.ppm>` writes the
 first rendered frame (after the command-line models are loaded) to a PPM file, and

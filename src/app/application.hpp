@@ -126,6 +126,15 @@ private:
     // GPU trace time, FPS) for scripted stability checks.
     bool logStats_{false};
     render::StatsSnapshot lastLogged_;
+    // CPU time per frame phase (ms, summed since the last stats log line): render() incl. the
+    // GPU wait and readback, uploadFrame(), and the rest of the frame (UI + present).
+    struct PhaseTimes {
+        double render{0.0};
+        double upload{0.0};
+        double other{0.0};
+        int frames{0};
+    } phases_;
+    double frameStart_{0.0};
 };
 
 }  // namespace rtx::app

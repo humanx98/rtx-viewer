@@ -20,7 +20,8 @@ chooseSurfaceFormat(std::span<const vk::SurfaceFormatKHR> available, bool prefer
 
 [[nodiscard]] bool isSrgb(vk::Format format) noexcept;
 
-// Move-only owner of a VkSwapchainKHR and its image views (present mode FIFO).
+// Move-only owner of a VkSwapchainKHR and its image views. Present mode: FIFO (vsync) when
+// `vsync` is set, otherwise the first available of IMMEDIATE, MAILBOX, FIFO (unlimited rate).
 class Swapchain {
 public:
     struct Params {
@@ -29,6 +30,7 @@ public:
         const Dispatch* dispatch{nullptr};
         vk::SurfaceKHR surface;
         bool preferSrgb{false};
+        bool vsync{false};
     };
 
     enum class AcquireStatus { Ok, OutOfDate };
@@ -56,6 +58,7 @@ public:
 
     [[nodiscard]] vk::SwapchainKHR handle() const noexcept { return swapchain_; }
     [[nodiscard]] vk::Format format() const noexcept { return format_; }
+    [[nodiscard]] vk::PresentModeKHR presentMode() const noexcept { return presentMode_; }
     [[nodiscard]] vk::Extent2D extent() const noexcept { return extent_; }
     [[nodiscard]] std::uint32_t imageCount() const noexcept {
         return static_cast<std::uint32_t>(images_.size());
@@ -71,6 +74,7 @@ private:
     Params params_;
     vk::SwapchainKHR swapchain_;
     vk::Format format_{vk::Format::eUndefined};
+    vk::PresentModeKHR presentMode_{vk::PresentModeKHR::eFifo};
     vk::Extent2D extent_;
     std::uint32_t minImageCount_{0};
     std::vector<vk::Image> images_;

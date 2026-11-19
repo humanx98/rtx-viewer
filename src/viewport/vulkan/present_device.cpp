@@ -104,7 +104,8 @@ std::expected<void, core::Error> PresentDevice::recreateSwapchain(vk::Extent2D s
                                                    .device = device_,
                                                    .dispatch = &dl_,
                                                    .surface = params_.surface,
-                                                   .preferSrgb = params_.preferSrgb},
+                                                   .preferSrgb = params_.preferSrgb,
+                                                   .vsync = params_.vsync},
                                  size));
 
     // One render-finished semaphore per swapchain image.
@@ -179,9 +180,10 @@ std::expected<void, core::Error> PresentDevice::create(const CreateParams& param
         destroy();
         return result;
     }
-    core::logInfo("Viewport: presenting on {} (swapchain format {}{})", deviceName_,
-                  vk::to_string(swapchain_.format()),
-                  isSrgb(swapchain_.format()) ? ", sRGB compensated" : "");
+    core::logInfo("Viewport: presenting on {} (swapchain format {}{}, present mode {})",
+                  deviceName_, vk::to_string(swapchain_.format()),
+                  isSrgb(swapchain_.format()) ? ", sRGB compensated" : "",
+                  vk::to_string(swapchain_.presentMode()));
     return {};
 }
 

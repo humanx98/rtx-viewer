@@ -157,7 +157,8 @@ struct BufferDesc {
     vk::BufferUsageFlags usage;
     VmaMemoryUsage memoryUsage{VMA_MEMORY_USAGE_AUTO};
     VmaAllocationCreateFlags allocationFlags{0};
-    vk::DeviceSize alignment{0};  // 0: VMA default
+    vk::DeviceSize alignment{0};              // 0: VMA default
+    VkMemoryPropertyFlags preferredFlags{0};  // e.g. HOST_CACHED for buffers the CPU reads
 };
 
 [[nodiscard]] inline std::expected<Buffer, core::Error>
@@ -167,6 +168,7 @@ createBuffer(VmaAllocator allocator, vk::Device device, const Dispatch& d, const
     VmaAllocationCreateInfo allocInfo{};
     allocInfo.usage = desc.memoryUsage;
     allocInfo.flags = desc.allocationFlags;
+    allocInfo.preferredFlags = desc.preferredFlags;
 
     Buffer buffer;
     VkBuffer raw = VK_NULL_HANDLE;

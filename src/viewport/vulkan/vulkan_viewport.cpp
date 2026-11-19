@@ -39,6 +39,14 @@ constexpr int kDefaultWidth = 1600;
 constexpr int kDefaultHeight = 900;
 constexpr const char* kCannotPresent = "Cannot present to the window";
 
+// RTX_VIEWER_VSYNC=1 keeps the FIFO present mode (frame rate capped by the display).
+[[nodiscard]] bool vsyncRequested() {
+    if (const char* env = std::getenv("RTX_VIEWER_VSYNC"); env != nullptr) {
+        return std::string_view{env} == "1";
+    }
+    return false;
+}
+
 [[nodiscard]] bool preferSrgbRequested() {
 #ifdef RTX_DEBUG_BUILD
     if (const char* env = std::getenv("RTX_VIEWER_PREFER_SRGB"); env != nullptr) {
@@ -103,6 +111,7 @@ private:
     GLFWwindow* window_{nullptr};
     vk::SurfaceKHR surface_;
     bool preferSrgb_{false};
+    bool vsync_{false};
     bool imguiContext_{false};
     bool frameBegun_{false};
 
@@ -130,6 +139,7 @@ vulkan::PresentDevice::CreateParams VulkanViewport::paramsFor(std::uint32_t devi
         .surface = surface_,
         .framebufferSize = framebufferSize(),
         .preferSrgb = preferSrgb_,
+        .vsync = vsync_,
     };
 }
 
@@ -178,6 +188,7 @@ VulkanViewport::init(const VulkanInstance& instance,
                      std::optional<std::uint32_t> preferredDeviceId) {
     instance_ = &instance;
     preferSrgb_ = preferSrgbRequested();
+    vsync_ = vsyncRequested();
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);

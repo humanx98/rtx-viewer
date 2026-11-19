@@ -358,12 +358,15 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         const float dt = static_cast<float>(std::clamp(now - lastTime_, 0.0, 0.25));
         lastTime_ = now;
 
+        frameStart_ = now;
         frame(dt);
 
         if (auto r = viewport_->endFrame(); !r) {
             core::logError("Present failed: {}", r.error().message);
             return 1;
         }
+        phases_.other += (glfwGetTime() - frameStart_) * 1000.0;
+        ++phases_.frames;
     }
     return 0;
 }
@@ -428,8 +431,12 @@ void Application::frame(float dtSeconds) {
     if (logStats_ && state.stats.valid &&
         (state.stats.avgGpuMs != lastLogged_.avgGpuMs || state.stats.fps != lastLogged_.fps)) {
         lastLogged_ = state.stats;
-        core::logInfo("stats: {} avg {:.3f} ms fps {:.1f}", state.backendName, state.stats.avgGpuMs,
-                      state.stats.fps);
+        const double n = phases_.frames > 0 ? static_cast<double>(phases_.frames) : 1.0;
+        core::logInfo("stats: {} avg {:.3f} ms fps {:.1f} | cpu per frame: render {:.2f} ms, "
+                      "upload {:.2f} ms, ui+present {:.2f} ms",
+                      state.backendName, state.stats.avgGpuMs, state.stats.fps, phases_.render / n,
+                      phases_.upload / n, phases_.other / n);
+        phases_ = PhaseTimes{};
     }
     const ui::UiActions actions =
         mainWindow_.draw(state, messages_, [&] { viewport_->drawFrame(); });
@@ -696,15 +703,21 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
         return;  // collapsed / hidden panel: rendering pauses
     }
 
+    const double renderStart = glfwGetTime();
     auto result = renderer_->render(render::makeCameraData(camera_, aspectRatio()), extent);
     if (!result) {
         messages_.add(std::format("Render failed: {}", result.error().message));
         return;
     }
+    const double uploadStart = glfwGetTime();
     if (auto upload = viewport_->uploadFrame(result->frame); !upload) {
         messages_.add(std::format("Frame upload failed: {}", upload.error().message));
         return;
     }
+    const double uploadEnd = glfwGetTime();
+    phases_.render += (uploadStart - renderStart) * 1000.0;
+    phases_.upload += (uploadEnd - uploadStart) * 1000.0;
+    phases_.other -= (uploadEnd - renderStart) * 1000.0;  // the frame total is added in run()
     stats_.addGpuSample(result->gpuTimeMs);
     stats_.addFrameTick();
 

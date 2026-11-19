@@ -32,6 +32,7 @@ public:
         vk::SurfaceKHR surface;
         vk::Extent2D framebufferSize;
         bool preferSrgb{false};
+        bool vsync{false};  // FIFO present mode; default: unlimited frame rate
     };
 
     PresentDevice() = default;

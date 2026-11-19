@@ -64,7 +64,11 @@ std::expected<void, core::Error> FrameTargets::ensureExtent(Extent2D extent) {
                                 .usage = vk::BufferUsageFlagBits::eTransferDst,
                                 .memoryUsage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
                                 .allocationFlags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                                                   VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT},
+                                                   VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT,
+                                // The CPU reads the whole frame: cached system memory (GPU
+                                // writes to it at ~2 GB/s on the dev machine; write-combined
+                                // memory is far worse to read back).
+                                .preferredFlags = VK_MEMORY_PROPERTY_HOST_CACHED_BIT},
                      "rt readback buffer"));
     extent_ = extent;
     return {};

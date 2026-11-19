@@ -99,6 +99,23 @@ std::expected<void, core::Error> Swapchain::create(const Params& params,
         imageCount = std::min(imageCount, caps.maxImageCount);
     }
 
+    // FIFO is always available; without vsync prefer an unsynchronised mode so the frame rate
+    // (and the FPS counter) is not capped by the display refresh.
+    vk::PresentModeKHR presentMode = vk::PresentModeKHR::eFifo;
+    if (!params_.vsync) {
+        RTX_VK_ASSIGN(const auto modes,
+                      unwrap(params_.physicalDevice.getSurfacePresentModesKHR(params_.surface, d),
+                             "vkGetPhysicalDeviceSurfacePresentModesKHR"));
+        for (const vk::PresentModeKHR wanted :
+             {vk::PresentModeKHR::eImmediate, vk::PresentModeKHR::eMailbox}) {
+            if (std::ranges::find(modes, wanted) != modes.end()) {
+                presentMode = wanted;
+                break;
+            }
+        }
+    }
+    presentMode_ = presentMode;
+
     const vk::SwapchainCreateInfoKHR info{
         {},
         params_.surface,
@@ -112,7 +129,7 @@ std::expected<void, core::Error> Swapchain::create(const Params& params,
         {},
         caps.currentTransform,
         vk::CompositeAlphaFlagBitsKHR::eOpaque,
-        vk::PresentModeKHR::eFifo,
+        presentMode,
         VK_TRUE,
         old,
     };

@@ -28,6 +28,8 @@ std::string_view capabilityName(DeviceCapabilities single) noexcept {
         return "timestamp queries";
     case DeviceCapabilities::DynamicRendering:
         return "dynamicRendering feature";
+    case DeviceCapabilities::Hip:
+        return "HIP device";
     case DeviceCapabilities::None:
         break;
     }

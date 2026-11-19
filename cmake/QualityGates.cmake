@@ -16,6 +16,7 @@ set(RTX_FORMAT_GLOBS
     "${CMAKE_SOURCE_DIR}/shaders/*.vert"
     "${CMAKE_SOURCE_DIR}/shaders/*.frag"
     "${CMAKE_SOURCE_DIR}/shaders/*.comp"
+    "${CMAKE_SOURCE_DIR}/kernels/*.h"
 )
 file(GLOB_RECURSE RTX_FORMAT_FILES CONFIGURE_DEPENDS ${RTX_FORMAT_GLOBS})
 

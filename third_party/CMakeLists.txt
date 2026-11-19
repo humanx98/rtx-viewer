@@ -63,6 +63,62 @@ target_compile_features(rtx_imgui PUBLIC cxx_std_17)
 target_link_libraries(rtx_imgui PUBLIC glfw Vulkan::Headers)
 add_library(imgui::imgui ALIAS rtx_imgui)
 
+# --- HIPRT 3.2.0 with its bundled Orochi + hipew loader (feature 004, research R1) ----------
+# Built from the submodule sources as one static library (HIPRT's own CMake forces global
+# settings and builds a shared library plus tests). hiprt.h / hiprtew.h are generated from the
+# .in templates exactly as HIPRT's write_version_info() does.
+if(RTX_HAVE_HIPRT)
+    set(_hiprt_dir "${CMAKE_CURRENT_SOURCE_DIR}/HIPRT")
+    set(_hiprt_gen "${CMAKE_BINARY_DIR}/generated/hiprt")
+    file(STRINGS "${_hiprt_dir}/version.txt" _hiprt_version_lines)
+    list(GET _hiprt_version_lines 0 _hiprt_major)
+    list(GET _hiprt_version_lines 1 _hiprt_minor)
+    list(GET _hiprt_version_lines 2 _hiprt_patch)
+    list(GET _hiprt_version_lines 3 _hiprt_hash)
+    math(EXPR _hiprt_api_version "${_hiprt_major} * 1000 + ${_hiprt_minor}")
+    string(LENGTH "${_hiprt_api_version}" _len)
+    set(_hiprt_version_str "${_hiprt_api_version}")
+    while(_len LESS 5)
+        set(_hiprt_version_str "0${_hiprt_version_str}")
+        math(EXPR _len "${_len} + 1")
+    endwhile()
+    foreach(_header hiprt.h hiprtew.h)
+        file(READ "${_hiprt_dir}/hiprt/${_header}.in" _content)
+        string(REPLACE "@HIPRT_MAJOR_VERSION@" "${_hiprt_major}" _content "${_content}")
+        string(REPLACE "@HIPRT_MINOR_VERSION@" "${_hiprt_minor}" _content "${_content}")
+        string(REPLACE "@HIPRT_PATCH_VERSION@" "${_hiprt_patch}" _content "${_content}")
+        string(REPLACE "@HIPRT_HASH_VERSION@" "0x${_hiprt_hash}" _content "${_content}")
+        string(REPLACE "@HIPRT_VERSION_STR@" "\"${_hiprt_version_str}\"" _content "${_content}")
+        string(REPLACE "@HIPRT_API_VERSION@" "${_hiprt_api_version}" _content "${_content}")
+        string(REPLACE "@HIP_VERSION_STR@" "\"${RTX_HIP_VERSION_STR}\"" _content "${_content}")
+        file(CONFIGURE OUTPUT "${_hiprt_gen}/hiprt/${_header}" CONTENT "${_content}" @ONLY)
+    endforeach()
+    set(RTX_HIPRT_VERSION_STR "${_hiprt_version_str}" CACHE INTERNAL "HIPRT version string")
+
+    file(GLOB_RECURSE _hiprt_sources "${_hiprt_dir}/hiprt/*.cpp")
+    list(FILTER _hiprt_sources EXCLUDE REGEX "hiprt/bitcodes/.*")
+    file(GLOB _orochi_sources
+        "${_hiprt_dir}/contrib/Orochi/Orochi/*.cpp"
+        "${_hiprt_dir}/contrib/Orochi/contrib/hipew/src/*.cpp"
+        "${_hiprt_dir}/contrib/Orochi/ParallelPrimitives/*.cpp")
+    add_library(rtx_hiprt_lib STATIC ${_hiprt_sources} ${_orochi_sources})
+    target_compile_features(rtx_hiprt_lib PUBLIC cxx_std_17)
+    # Same defines as HIPRT's own library build (hiprt_vec.h declares the host vector types
+    # under HIPRT_EXPORTS); HIPRT_STATIC_LIBRARY makes HIPRT_API empty.
+    target_compile_definitions(rtx_hiprt_lib PUBLIC
+        HIPRT_STATIC_LIBRARY
+        HIPRT_EXPORTS
+        HIPRT_PUBLIC_REPO
+        __USE_HIP__
+        "HIPRT_ROOT_DIRECTORY=\"${_hiprt_dir}\"")
+    target_include_directories(rtx_hiprt_lib SYSTEM PUBLIC
+        "${_hiprt_gen}"
+        "${_hiprt_dir}"
+        "${_hiprt_dir}/contrib/Orochi")
+    target_link_libraries(rtx_hiprt_lib PUBLIC ${CMAKE_DL_LIBS} Threads::Threads)
+    add_library(hiprt::hiprt ALIAS rtx_hiprt_lib)
+endif()
+
 # --- Catch2 v3 --------------------------------------------------------------------------------
 set(CATCH_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
 set(CATCH_INSTALL_EXTRAS OFF CACHE BOOL "" FORCE)

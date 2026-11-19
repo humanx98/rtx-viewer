@@ -16,7 +16,9 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 
 include(Warnings)
 include(FindVulkanTools)
+include(FindHipRuntime)
 include(EmbedSpirv)
+include(EmbedText)
 include(ThirdParty)
 include(QualityGates)
 

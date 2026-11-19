@@ -30,7 +30,18 @@ add_library(rtx_render_api STATIC
 )
 target_include_directories(rtx_render_api PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_render_api PUBLIC rtx_core rtx_scene glm::glm)
+if(RTX_HAVE_HIPRT)
+    target_compile_definitions(rtx_render_api PUBLIC RTX_HAVE_HIPRT=1)
+endif()
 rtx_set_warnings(rtx_render_api)
+
+# --- HIPRT support (pure CPU helpers of the HIPRT backend; always built, unit tested) --------
+add_library(rtx_hiprt_support STATIC
+    render/hiprt/support.cpp
+)
+target_include_directories(rtx_hiprt_support PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_hiprt_support PUBLIC rtx_render_api glm::glm)
+rtx_set_warnings(rtx_hiprt_support)
 
 # --- Vulkan common (single VkInstance, device query, VMA implementation) ----------------------
 add_library(rtx_vulkan_common STATIC
@@ -78,6 +89,22 @@ rtx_embed_shaders(TARGET rtx_vulkan_rq
 )
 rtx_set_warnings(rtx_vulkan_rq)
 
+# --- HIPRT backend (only with ROCm/HIP; cmake/FindHipRuntime.cmake) --------------------------
+if(RTX_HAVE_HIPRT)
+    add_library(rtx_hiprt STATIC
+        render/hiprt/hip_runtime.cpp
+        render/hiprt/hiprt_renderer.cpp
+    )
+    target_include_directories(rtx_hiprt PUBLIC "${RTX_SRC_DIR}")
+    target_link_libraries(rtx_hiprt
+        PUBLIC rtx_render_api rtx_hiprt_support rtx_scene
+        PRIVATE hiprt::hiprt)
+    target_compile_definitions(rtx_hiprt PRIVATE "RTX_HIP_LIB_DIR=\"${RTX_HIP_LIB_DIR}\"")
+    rtx_embed_text(TARGET rtx_hiprt FILE "${CMAKE_SOURCE_DIR}/kernels/hiprt/normals.h"
+        SYMBOL kNormalsKernelSource NAMESPACE rtx::render::hiprt)
+    rtx_set_warnings(rtx_hiprt)
+endif()
+
 # --- Vulkan viewport (GLFW window, swapchain, ImGui, frame presenter) -------------------------
 add_library(rtx_viewport_vulkan STATIC
     viewport/vulkan/vulkan_viewport.cpp
@@ -117,4 +144,9 @@ target_include_directories(rtx-viewer PRIVATE "${RTX_SRC_DIR}")
 target_link_libraries(rtx-viewer PRIVATE
     rtx_core rtx_scene rtx_render_api rtx_vulkan_common rtx_vulkan_rt rtx_vulkan_rq
     rtx_viewport_vulkan rtx_ui nfd glfw)
+if(RTX_HAVE_HIPRT)
+    target_link_libraries(rtx-viewer PRIVATE rtx_hiprt)
+    # Lets a bare dlopen("libamdhip64.so") from the executable find the HIP runtime too.
+    set_property(TARGET rtx-viewer APPEND PROPERTY BUILD_RPATH "${RTX_HIP_LIB_DIR}")
+endif()
 rtx_set_warnings(rtx-viewer)

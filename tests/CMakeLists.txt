@@ -12,11 +12,13 @@ add_executable(rtx_unit_tests
     unit/device_selection_tests.cpp
     unit/render_stats_tests.cpp
     unit/backend_registry_tests.cpp
+    unit/hiprt_support_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core
     rtx_scene
     rtx_render_api
+    rtx_hiprt_support
     Catch2::Catch2WithMain
 )
 target_compile_definitions(rtx_unit_tests PRIVATE

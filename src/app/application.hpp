@@ -68,6 +68,8 @@ private:
     [[nodiscard]] std::expected<void, core::Error> buildRenderer(render::BackendId backend,
                                                                  std::uint32_t deviceId);
     void refreshRendererDevices(render::BackendId backend);
+    [[nodiscard]] std::span<const render::DeviceInfo>
+    devicesFor(render::BackendId backend) const noexcept;
     [[nodiscard]] const render::DeviceInfo* currentRendererDevice() const noexcept;
     void requestSwitch(SwitchRequest request);
     static void dumpFrame(const std::filesystem::path& path, const render::FrameView& frame);
@@ -99,6 +101,7 @@ private:
     // of the active backend is recomputed whenever the backend changes.
     std::uint32_t deviceId_{0};
     std::optional<render::BackendId> activeBackend_;
+    std::vector<render::BackendDeviceList> deviceLists_;  // one per known backend, from startup
     std::vector<render::BackendAvailability> backends_;
     std::vector<render::DeviceCandidate> rendererDevices_;
     std::optional<SwitchRequest> pendingSwitch_;

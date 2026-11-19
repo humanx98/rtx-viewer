@@ -69,8 +69,18 @@ float Application::aspectRatio() const noexcept {
     return static_cast<float>(viewportSize_.x) / static_cast<float>(viewportSize_.y);
 }
 
+std::span<const render::DeviceInfo>
+Application::devicesFor(render::BackendId backend) const noexcept {
+    for (const render::BackendDeviceList& list : deviceLists_) {
+        if (list.id == backend) {
+            return list.devices;
+        }
+    }
+    return {};
+}
+
 void Application::refreshRendererDevices(render::BackendId backend) {
-    rendererDevices_ = render::evaluateDevices(enumerateRendererDevices(backend, *instance_),
+    rendererDevices_ = render::evaluateDevices(devicesFor(backend),
                                                render::backendDescriptor(backend).requirements);
 }
 
@@ -183,17 +193,35 @@ bool Application::initialize(const StartupOptions& options) {
 
     // Device policy: first backend in list order with a selectable discrete GPU, or the
     // preferred backend when a device supports it (constitution VI; spec FR-014, FR-016a).
-    const auto devices = instance_->devices();
-    for (const auto& d : devices) {
-        const std::string pci =
-            d.identity.pci
-                ? std::format("{:04x}:{:02x}:{:02x}.{}", d.identity.pci->domain,
-                              d.identity.pci->bus, d.identity.pci->device, d.identity.pci->function)
-                : std::string{"no pci"};
+    // Every backend reports its own device list (feature 004).
+    const auto describePci = [](const render::DeviceInfo& d) {
+        return d.identity.pci ? std::format("{:04x}:{:02x}:{:02x}.{}", d.identity.pci->domain,
+                                            d.identity.pci->bus, d.identity.pci->device,
+                                            d.identity.pci->function)
+                              : std::string{"no pci"};
+    };
+    deviceLists_ = enumerateBackendDeviceLists(*instance_);
+    for (const auto& d : instance_->devices()) {
         core::logInfo("Device {}: {} (api {}.{}, {})", d.id, d.name,
                       render::apiVersionMajor(d.apiVersion), render::apiVersionMinor(d.apiVersion),
-                      pci);
+                      describePci(d));
     }
+    for (const render::BackendDeviceList& list : deviceLists_) {
+        if (list.id == render::BackendId::VulkanRtPipeline ||
+            list.id == render::BackendId::VulkanRayQuery) {
+            continue;
+        }
+        const std::string_view name = render::backendDescriptor(list.id).name;
+        if (!list.unavailableReason.empty()) {
+            core::logWarn("{}: {}", name, list.unavailableReason);
+        }
+        for (const auto& d : list.devices) {
+            core::logInfo("{} device {}: {} (runtime {}.{}, {})", name, d.id, d.name,
+                          render::apiVersionMajor(d.apiVersion),
+                          render::apiVersionMinor(d.apiVersion), describePci(d));
+        }
+    }
+    backends_ = render::evaluateBackends(deviceLists_);
     std::optional<render::BackendId> preferred;
     if (requestedBackend) {
         preferred = render::parseBackendId(*requestedBackend);
@@ -205,10 +233,8 @@ bool Application::initialize(const StartupOptions& options) {
     }
 
     std::optional<std::uint32_t> renderDeviceId;
-    if (auto choice = render::chooseStartupBackend(devices, preferred); choice) {
+    if (auto choice = render::chooseStartupBackend(deviceLists_, preferred); choice) {
         deviceId_ = choice->device.id;
-        renderDeviceId = deviceId_;
-        backends_ = render::evaluateBackends(choice->device);
         if (preferred && *preferred != choice->backend) {
             const auto& wanted = backends_[static_cast<std::size_t>(*preferred)];
             messages_.add(std::format("Backend '{}' is not supported by {}: {}; using {}",
@@ -241,14 +267,6 @@ bool Application::initialize(const StartupOptions& options) {
         noDeviceMessage_ =
             std::format("Ray traced rendering is not available: {}", choice.error().message);
         state_ = State::NoDevice;
-        const auto discrete = std::ranges::find_if(devices, [](const render::DeviceInfo& d) {
-            return d.type == render::DeviceType::Discrete;
-        });
-        if (discrete != devices.end()) {
-            backends_ = render::evaluateBackends(*discrete);
-        } else if (!devices.empty()) {
-            backends_ = render::evaluateBackends(devices.front());
-        }
         refreshRendererDevices(render::BackendId::VulkanRtPipeline);
         if (options.gpu) {
             addStartupMessage(std::format("Ignoring --gpu '{}': no renderer", *options.gpu));
@@ -432,7 +450,7 @@ void Application::frame(float dtSeconds) {
     if (requestedBackend && activeBackend_ && *requestedBackend != *activeBackend_) {
         // Keep the physical GPU when the new backend can use it, else its first selectable.
         const auto candidates =
-            render::evaluateDevices(enumerateRendererDevices(*requestedBackend, *instance_),
+            render::evaluateDevices(devicesFor(*requestedBackend),
                                     render::backendDescriptor(*requestedBackend).requirements);
         if (const auto device = render::defaultDeviceFor(candidates, currentRendererDevice());
             device) {
@@ -492,7 +510,7 @@ void Application::performSwitch() {
     pendingSwitch_.reset();
     const auto describe = [&](const SwitchRequest& r) {
         std::string text{render::backendDescriptor(r.backend).name};
-        for (const render::DeviceInfo& d : enumerateRendererDevices(r.backend, *instance_)) {
+        for (const render::DeviceInfo& d : devicesFor(r.backend)) {
             if (d.id == r.deviceId) {
                 text += " on " + d.name;
             }

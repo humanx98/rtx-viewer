@@ -12,15 +12,20 @@
 
 namespace rtx::app {
 
-// Every physical device the backend's API reports, in its enumeration order (the ids are the
-// DeviceInfo::id values the backend's factory accepts). Feature 004 adds the HIPRT case.
-[[nodiscard]] std::vector<render::DeviceInfo>
-enumerateRendererDevices(render::BackendId backend,
-                         const render::vulkan_common::VulkanInstance& instance);
+// The device list of every known backend, in backend order, computed once at startup: the
+// Vulkan backends share the instance's physical devices; HIPRT reports the HIP devices (or the
+// reason it has none). See specs/004-hiprt-backend/contracts/registry-and-app.md.
+[[nodiscard]] std::vector<render::BackendDeviceList>
+enumerateBackendDeviceLists(const render::vulkan_common::VulkanInstance& instance);
 
-// Creates the renderer for `backend` on `deviceId` (a DeviceInfo::id selectable for it).
+// Creates the renderer for `backend` on `deviceId` (a DeviceInfo::id selectable for it from
+// that backend's list). The HIPRT case ignores `instance`.
 [[nodiscard]] std::expected<std::unique_ptr<render::Renderer>, core::Error>
 createRenderer(render::BackendId backend, const render::vulkan_common::VulkanInstance& instance,
                std::uint32_t deviceId);
+
+// True when creating `backend` may stall for a one-time preparation (HIPRT with a cold kernel
+// cache); the UI then shows the backend's preparationText instead of the switching text.
+[[nodiscard]] bool backendNeedsPreparation(render::BackendId backend);
 
 }  // namespace rtx::app

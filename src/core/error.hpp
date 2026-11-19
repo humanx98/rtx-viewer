@@ -20,6 +20,7 @@ enum class ErrorCode {
     NoCapableDevice,
     Vulkan,
     Dialog,
+    Hip,  // HIP / HIPRT runtime failure: "<api call> failed: <error name>"
 };
 
 struct Error {
@@ -47,6 +48,8 @@ struct Error {
         return "Vulkan error";
     case ErrorCode::Dialog:
         return "dialog error";
+    case ErrorCode::Hip:
+        return "HIP error";
     }
     return "unknown error";
 }

@@ -24,6 +24,7 @@ enum class DeviceCapabilities : std::uint32_t {
     ShaderInt64 = 1U << 6,
     Timestamps = 1U << 7,
     DynamicRendering = 1U << 8,
+    Hip = 1U << 9,  // set on every device reported through HIP (HIPRT backend)
 };
 
 [[nodiscard]] constexpr DeviceCapabilities operator|(DeviceCapabilities a,

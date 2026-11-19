@@ -23,6 +23,11 @@ foreach(_sub IN LISTS _rtx_submodules)
     endif()
 endforeach()
 
+# HIPRT is needed only when the backend is built (cmake/FindHipRuntime.cmake).
+if(RTX_HAVE_HIPRT AND NOT EXISTS "${RTX_THIRD_PARTY_DIR}/HIPRT/hiprt/hiprt.h.in")
+    list(APPEND _rtx_missing_submodules "HIPRT")
+endif()
+
 if(_rtx_missing_submodules)
     list(JOIN _rtx_missing_submodules ", " _rtx_missing_text)
     message(FATAL_ERROR

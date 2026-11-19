@@ -19,6 +19,8 @@ file(GLOB _shared_headers
     "${_src}/render/vulkan_common/vulkan_instance.hpp"
     "${_src}/render/vulkan_rt/vulkan_rt_renderer.hpp"
     "${_src}/render/vulkan_rq/vulkan_rq_renderer.hpp"
+    "${_src}/render/hiprt/hiprt_renderer.hpp"
+    "${_src}/render/hiprt/support.hpp"
     "${_src}/viewport/viewport.hpp"
     "${_src}/viewport/vulkan/vulkan_viewport.hpp"
     "${_src}/ui/*.hpp"
@@ -36,6 +38,12 @@ set(_forbidden_patterns
     "ImGui"
     "ImDraw"
     "ImVec"
+    "hip[A-Z]"
+    "hiprt[A-Z]"
+    "oro[A-Z]"
+    "hip_runtime"
+    "hiprt\\.h"
+    "Orochi"
 )
 
 # Comments may mention these names; only code counts.

@@ -71,4 +71,4 @@ Every message is also shown in the Messages panel.
 
 | # | Mode | Result | Notes |
 |---|------|--------|-------|
-| 1–8 | Manual | pending | to be run by the user before merge |
+| 1–8 | Manual | PASS | run by the user on 2026-11-19 after two UI fixes: the Renderer and Viewport device lists shared ImGui ids (device selection in the Viewport section did not work, commit 4ac9e45), and the reason tooltip now also shows over the disabled radio itself (commit 8c9fd54) |

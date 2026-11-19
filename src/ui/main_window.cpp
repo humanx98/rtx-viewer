@@ -173,6 +173,10 @@ void MainWindow::drawDeviceList(std::span<const render::DeviceCandidate> devices
         ImGui::PopID();
         ImGui::EndDisabled();
         if (!entry.selectable) {
+            // The reason as a tooltip over the (disabled) radio and over the short text.
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%s", entry.reason.c_str());
+            }
             ImGui::SameLine();
             ImGui::TextDisabled("(%s)", entry.reason.c_str());
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -224,6 +228,9 @@ void MainWindow::drawRendererSection(const UiState& state, UiActions& actions) {
         }
         ImGui::EndDisabled();
         if (!entry.supported) {
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%s", entry.reason.c_str());
+            }
             ImGui::SameLine();
             ImGui::TextDisabled("(%s)", entry.reason.c_str());
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {

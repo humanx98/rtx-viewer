@@ -184,6 +184,7 @@ void MainWindow::drawDeviceList(std::span<const render::DeviceCandidate> devices
 
 void MainWindow::drawViewportSection(const UiState& state, UiActions& actions) {
     ImGui::SeparatorText("Viewport");
+    ImGui::PushID("viewport");  // device ids repeat between the Renderer and Viewport lists
     const bool enabled = !state.loadingFileName.has_value() && !state.switchingToName.has_value() &&
                          !state.rebuildingViewportName.has_value();
     // Presentation backend group: a single entry today, same control as the renderer group.
@@ -204,10 +205,12 @@ void MainWindow::drawViewportSection(const UiState& state, UiActions& actions) {
         }
     }
     ImGui::Text("Viewport: %s on %s", backendLabel.c_str(), device.c_str());
+    ImGui::PopID();
 }
 
 void MainWindow::drawRendererSection(const UiState& state, UiActions& actions) {
     ImGui::SeparatorText("Renderer");
+    ImGui::PushID("renderer");  // device ids repeat between the Renderer and Viewport lists
     const bool groupEnabled =
         state.activeBackend.has_value() && !state.loadingFileName.has_value() &&
         !state.switchingToName.has_value() && !state.rebuildingViewportName.has_value();
@@ -237,6 +240,7 @@ void MainWindow::drawRendererSection(const UiState& state, UiActions& actions) {
     } else {
         ImGui::TextUnformatted("Renderer: none");
     }
+    ImGui::PopID();
 }
 
 void MainWindow::drawStatsPanel(const UiState& state, UiActions& actions, MessageLog& messages) {

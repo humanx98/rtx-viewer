@@ -101,6 +101,33 @@ public:
     [[nodiscard]] std::uint32_t presentDeviceId() const override { return present_.deviceId(); }
     [[nodiscard]] std::expected<void, SetDeviceError> setDevice(std::uint32_t deviceId) override;
 
+    // GPU frame path (stubs until the shared-frame set is wired in).
+    [[nodiscard]] InteropSupport interopSupport() const override {
+        return InteropSupport{
+            .exportMemory = false, .exportSemaphores = false, .reason = "not implemented"};
+    }
+    [[nodiscard]] std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+    createSharedFrames(render::Extent2D, std::uint32_t, bool, render::HandleKind) override {
+        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    }
+    [[nodiscard]] std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+    exportSharedFrames(render::HandleKind) override {
+        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    }
+    void destroySharedFrames() override {}
+    [[nodiscard]] std::expected<void, core::Error> presentSharedFrame(std::uint32_t, std::uint64_t,
+                                                                      bool) override {
+        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    }
+    void waitForFrameReads() override {}
+    [[nodiscard]] bool waitRenderDone(std::uint64_t, std::chrono::milliseconds) override {
+        return false;
+    }
+    [[nodiscard]] std::expected<std::vector<glm::vec4>, core::Error>
+    readbackSharedFrame(std::uint32_t) override {
+        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    }
+
 private:
     [[nodiscard]] std::expected<void, core::Error> evaluatePresentDevices();
     [[nodiscard]] vk::Extent2D framebufferSize() const;

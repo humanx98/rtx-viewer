@@ -27,8 +27,11 @@ public:
     addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
               const glm::mat4& placement) final;
 
-    [[nodiscard]] std::expected<RenderResult, core::Error> render(const CameraData& camera,
-                                                                  Extent2D extent) final;
+    [[nodiscard]] std::expected<RenderResult, core::Error>
+    render(const CameraData& camera, Extent2D extent, const FrameSync* sync) final;
+    [[nodiscard]] std::expected<void, core::Error>
+    attachSharedFrame(std::span<const SharedFrameHandle> slots) final;
+    void detachSharedFrame() final;
 
     VulkanRendererBase(const VulkanRendererBase&) = delete;
     VulkanRendererBase& operator=(const VulkanRendererBase&) = delete;

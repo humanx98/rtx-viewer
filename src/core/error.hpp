@@ -20,7 +20,8 @@ enum class ErrorCode {
     NoCapableDevice,
     Vulkan,
     Dialog,
-    Hip,  // HIP / HIPRT runtime failure: "<api call> failed: <error name>"
+    Hip,      // HIP / HIPRT runtime failure: "<api call> failed: <error name>"
+    Interop,  // external memory / semaphore handover failure (GPU frame path)
 };
 
 struct Error {
@@ -50,6 +51,8 @@ struct Error {
         return "dialog error";
     case ErrorCode::Hip:
         return "HIP error";
+    case ErrorCode::Interop:
+        return "interop error";
     }
     return "unknown error";
 }

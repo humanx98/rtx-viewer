@@ -87,8 +87,15 @@ VulkanRendererBase::addObject(scene::ObjectId /*id*/, std::shared_ptr<const scen
     return accel_.addObject(*mesh, placement);
 }
 
-std::expected<RenderResult, core::Error> VulkanRendererBase::render(const CameraData& camera,
-                                                                    Extent2D extent) {
+std::expected<void, core::Error>
+VulkanRendererBase::attachSharedFrame(std::span<const SharedFrameHandle> /*slots*/) {
+    return core::makeError(core::ErrorCode::Interop, "not implemented");
+}
+
+void VulkanRendererBase::detachSharedFrame() {}
+
+std::expected<RenderResult, core::Error>
+VulkanRendererBase::render(const CameraData& camera, Extent2D extent, const FrameSync* /*sync*/) {
     if (extent.pixelCount() == 0) {
         return core::makeError(core::ErrorCode::Vulkan, "render: zero extent");
     }

@@ -27,6 +27,7 @@ add_library(rtx_render_api STATIC
     render/device_selection.cpp
     render/render_stats.cpp
     render/backend_registry.cpp
+    render/frame_path.cpp
 )
 target_include_directories(rtx_render_api PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_render_api PUBLIC rtx_core rtx_scene glm::glm)

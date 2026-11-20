@@ -46,9 +46,34 @@ struct FrameView {
     std::span<const glm::vec4> pixels;
 };
 
+// GPU frame path (feature 005): the viewport exports its frame memory and two timeline
+// semaphores as file descriptors; a renderer imports them and writes the frame in place.
+enum class HandleKind : std::uint8_t { OpaqueFd, DmaBuf };
+
+struct SharedFrameHandle {
+    int memoryFd{-1};  // owned by the receiver of attachSharedFrame (closed after import)
+    HandleKind kind{HandleKind::OpaqueFd};
+    std::uint64_t bytes{0};
+    Extent2D extent;
+    std::uint32_t slot{0};
+    int renderDoneFd{-1};  // timeline semaphores; -1 when the shared semaphore is off
+    int readDoneFd{-1};
+};
+
+// How one render() call takes part in the GPU path.
+struct FrameSync {
+    std::uint64_t frameNumber{0};  // monotonically increasing per shared-frame generation
+    std::uint32_t slot{0};
+    bool gpuSync{false};    // wait readDone >= frameNumber-1, signal renderDone = frameNumber
+    bool pipelined{false};  // no CPU wait for completion; gpuTimeMs is the previous frame's
+};
+
 struct RenderResult {
-    FrameView frame;
+    FrameView frame;        // empty pixels when onGpu
     double gpuTimeMs{0.0};  // GPU time of the ray dispatch only (timestamp queries)
+    bool onGpu{false};
+    std::uint32_t slot{0};
+    std::uint64_t frameNumber{0};
 };
 
 class Renderer {
@@ -73,10 +98,25 @@ public:
     addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
               const glm::mat4& placement) = 0;
 
-    // Renders one frame of `extent` pixels from `camera`, waits until the RGBA32F result is in
-    // CPU-visible memory, and returns a view of it plus the GPU time of the trace dispatch.
-    [[nodiscard]] virtual std::expected<RenderResult, core::Error> render(const CameraData& camera,
-                                                                          Extent2D extent) = 0;
+    // Renders one frame of `extent` pixels from `camera`. With `sync == nullptr` (CPU path):
+    // waits until the RGBA32F result is in CPU-visible memory and returns a view of it. With
+    // `sync`: writes shared slot `sync->slot` (see FrameSync) and returns onGpu = true with
+    // empty pixels. Either way gpuTimeMs is the GPU time of the trace dispatch only.
+    [[nodiscard]] virtual std::expected<RenderResult, core::Error>
+    render(const CameraData& camera, Extent2D extent, const FrameSync* sync) = 0;
+    [[nodiscard]] std::expected<RenderResult, core::Error> render(const CameraData& camera,
+                                                                  Extent2D extent) {
+        return render(camera, extent, nullptr);
+    }
+
+    // Imports the shared frame slots (memory, and the timelines when their fds are >= 0),
+    // taking ownership of the fds. Replaces a previous attachment. On failure the renderer
+    // stays on the CPU path. Error{Interop, "<step> failed: <reason>"}.
+    [[nodiscard]] virtual std::expected<void, core::Error>
+    attachSharedFrame(std::span<const SharedFrameHandle> slots) = 0;
+    // Releases the imports (after waiting for the renderer's own work); back on the CPU path.
+    // Must precede the viewport destroying the frames.
+    virtual void detachSharedFrame() = 0;
 };
 
 }  // namespace rtx::render

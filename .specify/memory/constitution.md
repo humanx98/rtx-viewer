@@ -53,11 +53,13 @@ to add.
 
 - The on-screen `Viewport` is a separate abstract interface with exactly one implementation:
   Vulkan, presenting through GLFW and Dear ImGui (docking branch).
-- A `Renderer` and the `Viewport` MUST NOT share GPU resources. The frame contract is:
-  Renderer renders into its own plain GPU buffer → Renderer copies that buffer to CPU-visible
-  memory → caller waits for the copy to complete → the CPU data is uploaded into the
-  Viewport's own GPU buffer. Images MUST NOT be used to carry the frame on either side. This
-  contract MUST be implemented identically for every backend.
+- A `Renderer` and the `Viewport` share no GPU resources except, on the optional GPU frame
+  path, exactly two: the RGBA32F frame memory and the semaphores that order the renderer's
+  write before the viewport's read. The mandatory CPU frame contract is: Renderer renders into
+  its own plain GPU buffer → Renderer copies that buffer to CPU-visible memory → caller waits
+  for the copy to complete → the CPU data is uploaded into the Viewport's own GPU buffer.
+  Images MUST NOT be used to carry the frame on either side. Both contracts MUST be
+  implemented identically for every backend.
 - The frame format is fixed: every `Renderer` MUST render its frame as a flat array of RGBA32F
   texels (four 32-bit floats per pixel, row-major, top row first), with color in R, G, B and
   alpha set to 1.0. The frame MUST stay RGBA32F, with no conversion or quantization, at every
@@ -71,9 +73,11 @@ to add.
 - Exactly one `VkInstance` MUST exist per process. The Viewport and each Vulkan-based
   Renderer MUST create their own logical `VkDevice`; they MAY target different physical
   devices.
-- Direct GPU-to-GPU interop between Renderer and Viewport buffers is explicitly deferred to a
-  later phase. When introduced, it MUST be optional, MUST keep the CPU path as a fallback, and
-  MUST NOT be included in the measured render time (Principle IV).
+- The GPU frame path (the frame handed over on the same physical GPU through shared memory
+  and semaphores) is optional: it MUST be selectable by the user, MUST keep the CPU path as the
+  fallback whenever it is unavailable or fails, MUST be verified by a run-time self-check
+  before use, and MUST NOT be included in the measured render time (Principle IV). Memory
+  imported from the other side MAY be bound directly (the allocator cannot import it).
 
 Rationale: the CPU round-trip is slower but makes every backend presentable through the same
 path, including HIPRT, which has no native Vulkan presentation. Keeping the two sides
@@ -173,7 +177,8 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
   `imgui_impl_vulkan`. The Viewport image is presented as an ImGui texture inside a dockable
   panel; camera input is processed only while the viewport panel is hovered or focused.
 - Math: glm, compiled with `GLM_FORCE_RADIANS` and `GLM_FORCE_DEPTH_ZERO_TO_ONE`.
-- Vulkan: Vulkan-Hpp headers from the SDK, VulkanMemoryAllocator for all device memory.
+- Vulkan: Vulkan-Hpp headers from the SDK, VulkanMemoryAllocator for all device memory
+  (memory imported from the other side of the GPU frame path is bound directly).
   Required extensions for the ray tracing pipeline backend: `VK_KHR_acceleration_structure`,
   `VK_KHR_ray_tracing_pipeline`, `VK_KHR_buffer_device_address`,
   `VK_KHR_deferred_host_operations`. The ray query backend requires `VK_KHR_ray_query` in
@@ -215,4 +220,8 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 1.2.1 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-06
+**Version**: 1.3.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-20
+
+Amendment 1.3.0 (2026-11-20): Principle III names the two resources the optional GPU frame path
+shares (frame memory, handover semaphores) and its obligations (optional, CPU fallback, run-time
+self-check, outside the measured time); imported external memory may bypass the allocator.

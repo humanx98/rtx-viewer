@@ -157,8 +157,13 @@ public:
     [[nodiscard]] std::expected<void, core::Error>
     addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
               const glm::mat4& placement) override;
-    [[nodiscard]] std::expected<RenderResult, core::Error> render(const CameraData& camera,
-                                                                  Extent2D extent) override;
+    [[nodiscard]] std::expected<RenderResult, core::Error>
+    render(const CameraData& camera, Extent2D extent, const FrameSync* sync) override;
+    [[nodiscard]] std::expected<void, core::Error>
+    attachSharedFrame(std::span<const SharedFrameHandle> /*slots*/) override {
+        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    }
+    void detachSharedFrame() override {}
 
 private:
     [[nodiscard]] std::expected<void, core::Error> buildKernel();
@@ -404,8 +409,8 @@ std::expected<void, core::Error> HiprtRenderer::ensureExtent(Extent2D extent) {
     return {};
 }
 
-std::expected<RenderResult, core::Error> HiprtRenderer::render(const CameraData& camera,
-                                                               Extent2D extent) {
+std::expected<RenderResult, core::Error>
+HiprtRenderer::render(const CameraData& camera, Extent2D extent, const FrameSync* /*sync*/) {
     if (extent.width == 0 || extent.height == 0) {
         return core::makeError(core::ErrorCode::Hip, "render: empty extent");
     }

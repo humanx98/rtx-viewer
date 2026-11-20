@@ -13,6 +13,7 @@ add_executable(rtx_unit_tests
     unit/render_stats_tests.cpp
     unit/backend_registry_tests.cpp
     unit/hiprt_support_tests.cpp
+    unit/frame_path_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core

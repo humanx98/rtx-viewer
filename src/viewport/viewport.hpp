@@ -4,6 +4,9 @@
 #include "render/device_info.hpp"
 #include "render/renderer.hpp"
 
+#include <glm/glm.hpp>
+
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <string_view>
@@ -68,6 +71,40 @@ public:
         bool fatal{false};
     };
     [[nodiscard]] virtual std::expected<void, SetDeviceError> setDevice(std::uint32_t deviceId) = 0;
+
+    // --- GPU frame path (feature 005; specs/005-gpu-frame-path/contracts/frame-path-api.md) ---
+
+    struct InteropSupport {
+        bool exportMemory{false};
+        bool exportSemaphores{false};
+        std::string reason;  // why not, when either is false
+    };
+    [[nodiscard]] virtual InteropSupport interopSupport() const = 0;
+
+    // Creates `count` (1 or 2) shared RGBA32F frames of `extent` plus the two timelines
+    // (exported when `exportSemaphores`), destroying previous ones, and exports one set of
+    // handles of `kind`. The receiver owns the fds.
+    [[nodiscard]] virtual std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+    createSharedFrames(render::Extent2D extent, std::uint32_t count, bool exportSemaphores,
+                       render::HandleKind kind) = 0;
+    // A fresh export of the current frames (for a new importer after a renderer switch).
+    [[nodiscard]] virtual std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+    exportSharedFrames(render::HandleKind kind) = 0;
+    // After the renderer detached. Waits for the GPU.
+    virtual void destroySharedFrames() = 0;
+    // Draws shared slot `slot` this frame. With `gpuSync` the present submit waits
+    // renderDone >= frameNumber and signals readDone = frameNumber; without it the frame is
+    // complete already and readDone is signalled once the submit's fence completes.
+    [[nodiscard]] virtual std::expected<void, core::Error>
+    presentSharedFrame(std::uint32_t slot, std::uint64_t frameNumber, bool gpuSync) = 0;
+    // CPU wait until every submit that read a shared frame has completed (CPU-wait sync).
+    virtual void waitForFrameReads() = 0;
+    // CPU wait for renderDone >= frameNumber; false on timeout.
+    [[nodiscard]] virtual bool waitRenderDone(std::uint64_t frameNumber,
+                                              std::chrono::milliseconds timeout) = 0;
+    // Copies shared slot `slot` to the CPU (self-check, frame dump); waits for the GPU.
+    [[nodiscard]] virtual std::expected<std::vector<glm::vec4>, core::Error>
+    readbackSharedFrame(std::uint32_t slot) = 0;
 };
 
 }  // namespace rtx::viewport

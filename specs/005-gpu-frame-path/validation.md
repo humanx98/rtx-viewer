@@ -103,4 +103,4 @@ viewport preferred the renderer's device *id* (a HIP ordinal for HIPRT) → mapp
 
 | # | Mode | Result | Notes |
 |---|------|--------|-------|
-| 1–8 | Manual | pending | to be run by the user before merge |
+| 1–8 | Manual | PASS | run by the user on 2026-11-20 (after the checkbox fix e1a8ee7) |

@@ -89,4 +89,4 @@ Overlay: the startup renderer is created on the second frame through the switch 
 
 | # | Mode | Result | Notes |
 |---|------|--------|-------|
-| 1–7 | Manual | pending | to be run by the user before merge |
+| 1–7 | Manual | PASS | run by the user on 2026-11-20 |

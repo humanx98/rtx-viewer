@@ -8,6 +8,22 @@
 
 **Input**: User description: "Feature 005: a GPU-to-GPU frame path between the renderer and the viewport. Today every rendered frame travels renderer GPU buffer → CPU-visible memory → viewport GPU buffer, which costs 6–12 ms per frame at typical viewport sizes and caps the frame rate at roughly 80–140 fps regardless of the backend's trace time. When the renderer and the viewport run on the same physical GPU, the frame must be handed over on the GPU without a CPU copy, for every backend (both Vulkan backends and HIPRT); when they run on different GPUs, or when the GPU path is unavailable, the existing CPU path is used unchanged. The GPU path is optional: a startup option and a Stats-panel control force the CPU path, and the Stats panel always shows which frame path is active. The image must be identical through both paths, the measured GPU trace time keeps its scope (the handover is excluded, like the copy today), and switching backend, renderer device or viewport device keeps working, choosing the path again after each change. The RGBA32F frame format and the single-VkInstance rule stay; the renderer and the viewport still own separate logical devices. Out of scope: changing the viewport presentation backend, new image formats, multi-GPU peer transfers."
 
+## Clarifications
+
+### Session 2026-11-20
+
+- Q: Which device pairs and which resources must the GPU path share? → A: The frame pixel
+  memory and the synchronisation primitive (semaphore) that orders the renderer's write before
+  the viewport's read, for both pairs: Vulkan renderer → Vulkan viewport and HIPRT (HIP)
+  renderer → Vulkan viewport. Both pairs are required deliverables, not best effort.
+- Q: Must the frame rendered in a loop iteration be the one shown in that iteration, or may
+  the GPU path pipeline with one frame of latency? → A: Strict, same frame (recommended
+  default, not contradicted): the GPU path keeps today's semantics; no added latency.
+- Q: What form does the startup option take? → A: `--frame-path auto|cpu|gpu` (environment
+  `RTX_VIEWER_FRAME_PATH`): `auto` is the default rule, `cpu` forces the CPU path, `gpu`
+  requires the GPU path and fails startup with the reason when it cannot be established (for
+  scripted checks). Recommended default, not contradicted.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Frames stay on the GPU (Priority: P1)
@@ -148,14 +164,17 @@ differs a lot.
 
 - **FR-001**: The viewer MUST support two frame paths from the renderer to the viewport: the
   existing CPU path (renderer memory → CPU-visible memory → viewport memory) and a GPU path in
-  which the frame is handed over on the GPU without being copied through system memory.
+  which the frame is handed over on the GPU without being copied through system memory. On
+  both paths the frame rendered in a loop iteration is the frame presented in that iteration
+  (no pipelining, no added latency).
 - **FR-002**: The GPU path MUST be used when the renderer and the viewport run on the same
   physical GPU, the handover is available for the backend in use, and the CPU path is not forced;
   otherwise the CPU path MUST be used.
-- **FR-003**: The GPU path MUST be available for every renderer backend (Vulkan RT pipeline,
-  Vulkan ray query, HIPRT) with the Vulkan viewport, provided the platform supports the handover
-  for that backend; a backend for which the handover is unavailable MUST use the CPU path with a
-  stated reason.
+- **FR-003**: The GPU path MUST be delivered for every renderer backend with the Vulkan
+  viewport: the Vulkan RT pipeline and Vulkan ray query backends (Vulkan → Vulkan handover) and
+  the HIPRT backend (HIP → Vulkan handover). Both handovers share the frame pixel memory and a
+  synchronisation primitive (semaphore). The runtime fallback of FR-002 covers only machines or
+  driver states where a handover cannot be established, with a stated reason.
 - **FR-004**: Both paths MUST deliver the same image: a frame dumped through the GPU path MUST
   be identical to the frame dumped through the CPU path for the same scene, camera and size.
 - **FR-005**: The frame stays RGBA32F (four 32-bit floats per pixel, row-major, top row first)
@@ -166,8 +185,10 @@ differs a lot.
 
 **Control and visibility**
 
-- **FR-007**: A startup option (and its environment variable, following the conventions of
-  feature 003) MUST force the CPU path for the whole run.
+- **FR-007**: A startup option `--frame-path auto|cpu|gpu` (environment variable
+  `RTX_VIEWER_FRAME_PATH`, lower priority, conventions of feature 003) MUST select the policy for
+  the run: `auto` (default) applies FR-002, `cpu` forces the CPU path, `gpu` requires the GPU
+  path and makes startup fail with the reason when it cannot be established.
 - **FR-008**: The Stats panel MUST offer a control that forces the CPU path at run time;
   changing it takes effect within one frame when the viewer is idle and is disabled while a
   load, a switch or a viewport rebuild is in progress.
@@ -183,8 +204,9 @@ differs a lot.
   handover to the viewport, on either path, MUST be outside the measured time for every
   backend.
 - **FR-012**: The renderer and the viewport MUST keep their own logical devices and the single
-  Vulkan instance per process; the GPU path MAY share the frame memory and the synchronisation
-  needed for the handover, and nothing else.
+  Vulkan instance per process; the GPU path shares exactly two things, the frame pixel memory
+  and the semaphore that orders the renderer's write before the viewport's read, and nothing
+  else.
 - **FR-013**: The CPU path MUST remain fully functional and selectable; no behaviour of
   features 001–004 changes when the CPU path is active.
 - **FR-014**: The scripted hooks of features 002–004 (frame dump, switch tests, stats log)

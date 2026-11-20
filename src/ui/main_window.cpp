@@ -221,12 +221,17 @@ void MainWindow::drawFramePathSection(const UiState& state, UiActions& actions) 
 
     // One row per level: checkbox, then the availability text; a level is enabled only when
     // the viewer is idle, the level is available and the level above it is in effect.
-    const auto row = [&](const char* label, bool& value, const render::LevelAvailability& avail,
-                         bool lowerLevelOn, bool forced, const std::string& via) {
+    // The checkbox shows the effective state of the level (a level that is unavailable or
+    // blocked by the level above is shown off); a click changes the user's choice for it.
+    const auto row = [&](const char* label, bool effective, bool& choice,
+                         const render::LevelAvailability& avail, bool lowerLevelOn, bool forced,
+                         const std::string& via) {
         const bool enabled =
             state.interopControlsEnabled && avail.available && lowerLevelOn && !forced;
+        bool shown = effective;
         ImGui::BeginDisabled(!enabled);
-        if (ImGui::Checkbox(label, &value) && enabled) {
+        if (ImGui::Checkbox(label, &shown) && enabled) {
+            choice = shown;
             changed = true;
         }
         ImGui::EndDisabled();
@@ -250,12 +255,12 @@ void MainWindow::drawFramePathSection(const UiState& state, UiActions& actions) 
     const bool pathForced = config.pathReason == render::kReasonForcedByOption;
     const bool syncForced = config.syncReason == render::kReasonForcedByOption;
     const bool pipelineForced = config.pipelineReason == render::kReasonForcedByOption;
-    row("Shared frame buffer", edited.buffer, state.interop.buffer, true, pathForced,
+    row("Shared frame buffer", config.onGpu, edited.buffer, state.interop.buffer, true, pathForced,
         state.interop.bufferVia);
-    row("Shared semaphore", edited.semaphore, state.interop.semaphore, config.onGpu, syncForced,
-        {});
-    row("Frames in flight (2)", edited.pipeline, state.interop.pipeline, config.gpuSync,
-        pipelineForced, {});
+    row("Shared semaphore", config.gpuSync, edited.semaphore, state.interop.semaphore, config.onGpu,
+        syncForced, {});
+    row("Frames in flight (2)", config.framesInFlight == 2, edited.pipeline, state.interop.pipeline,
+        config.gpuSync, pipelineForced, {});
     if (changed) {
         actions.requestedInteropState = edited;
     }

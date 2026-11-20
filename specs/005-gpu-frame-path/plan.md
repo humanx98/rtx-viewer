@@ -144,3 +144,10 @@ re-decide) is one application-level controller so `application.cpp` stays readab
 |-----------|------------|-------------------------------------|
 | Principle III wording ("MUST NOT share GPU resources") | The feature is the deferred interop that the same principle reserves; two resources must be shared | Keeping the frame on the CPU path caps the frame rate at the copy speed (the problem being solved); amended with a precise list of what may be shared |
 | Imported external memory bound with `vkAllocateMemory`, not VMA ("VMA for all device memory") | VMA cannot import external memory; the import is one dedicated allocation per slot | Re-exporting from VMA on the importer side is impossible; the export side still uses VMA (custom pool) |
+
+**Implementation note (2026-11-20)**: implemented as planned. Deviations recorded in
+validation.md: the HIP → Vulkan semaphore level cannot be established on ROCm 7.16 (HIP does not
+import syncobj fds on Linux), so HIPRT runs the GPU path with the CPU wait (FR-002 fallback, reason
+shown); SC-003's 5 % trace-time band is exceeded for the Vulkan backends because of GPU clock
+state, not scope. Required startup options are enforced at startup only; later device or backend
+changes fall back like `auto`.

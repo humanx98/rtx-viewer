@@ -21,7 +21,7 @@ namespace {
 
 }  // namespace
 
-std::expected<vk::Semaphore, core::Error> SharedFrameSet::createTimeline(bool exportable) {
+std::expected<vk::Semaphore, core::Error> SharedFrameSet::createTimeline(bool exportable) const {
     const Dispatch& d = *ctx_.dispatch;
     const vk::ExportSemaphoreCreateInfo exportInfo{
         vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd};
@@ -31,14 +31,15 @@ std::expected<vk::Semaphore, core::Error> SharedFrameSet::createTimeline(bool ex
     }
     vk::SemaphoreCreateInfo info{};
     info.pNext = &typeInfo;
-    RTX_VK_ASSIGN(const vk::Semaphore semaphore,
-                  unwrap(ctx_.device.createSemaphore(info, nullptr, d),
-                         "vkCreateSemaphore(timeline)"));
+    RTX_VK_ASSIGN(
+        const vk::Semaphore semaphore,
+        unwrap(ctx_.device.createSemaphore(info, nullptr, d), "vkCreateSemaphore(timeline)"));
     return semaphore;
 }
 
 std::expected<void, core::Error> SharedFrameSet::create(const Context& ctx, render::Extent2D extent,
-                                                        std::uint32_t count, bool exportSemaphores) {
+                                                        std::uint32_t count,
+                                                        bool exportSemaphores) {
     destroy();
     ctx_ = ctx;
     const Dispatch& d = *ctx_.dispatch;
@@ -52,19 +53,18 @@ std::expected<void, core::Error> SharedFrameSet::create(const Context& ctx, rend
 
     const vk::ExternalMemoryHandleTypeFlags handleTypes =
         vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd |
-        (ctx_.extensions.dmaBuf ? vk::ExternalMemoryHandleTypeFlags{
-                                      vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT}
-                                : vk::ExternalMemoryHandleTypeFlags{});
+        (ctx_.extensions.dmaBuf
+             ? vk::ExternalMemoryHandleTypeFlags{vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT}
+             : vk::ExternalMemoryHandleTypeFlags{});
     const vk::DeviceSize bytes =
         static_cast<vk::DeviceSize>(extent.pixelCount()) * sizeof(glm::vec4);
     const vk::ExternalMemoryBufferCreateInfo externalBuffer{handleTypes};
-    vk::BufferCreateInfo bufferInfo{{},
-                                    bytes,
-                                    vk::BufferUsageFlagBits::eStorageBuffer |
-                                        vk::BufferUsageFlagBits::eShaderDeviceAddress |
-                                        vk::BufferUsageFlagBits::eTransferSrc |
-                                        vk::BufferUsageFlagBits::eTransferDst,
-                                    vk::SharingMode::eExclusive};
+    vk::BufferCreateInfo bufferInfo{
+        {},
+        bytes,
+        vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress |
+            vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eTransferDst,
+        vk::SharingMode::eExclusive};
     bufferInfo.pNext = &externalBuffer;
     const auto cBufferInfo = static_cast<VkBufferCreateInfo>(bufferInfo);
 
@@ -80,7 +80,8 @@ std::expected<void, core::Error> SharedFrameSet::create(const Context& ctx, rend
     VmaPoolCreateInfo poolInfo{};
     poolInfo.memoryTypeIndex = memoryTypeIndex;
     poolInfo.pMemoryAllocateNext = &exportInfo_;
-    RTX_VK_TRY(check(vmaCreatePool(ctx_.allocator, &poolInfo, &pool_), "vmaCreatePool(shared frame)"));
+    RTX_VK_TRY(
+        check(vmaCreatePool(ctx_.allocator, &poolInfo, &pool_), "vmaCreatePool(shared frame)"));
 
     for (std::uint32_t i = 0; i < count; ++i) {
         VmaAllocationCreateInfo allocInfo{};
@@ -130,6 +131,7 @@ void SharedFrameSet::destroy() noexcept {
         pool_ = nullptr;
     }
     extent_ = {};
+    ctx_ = {};  // the device may be destroyed before this object
 }
 
 std::expected<std::vector<render::SharedFrameHandle>, core::Error>
@@ -167,9 +169,8 @@ SharedFrameSet::exportHandles(render::HandleKind kind) const {
                                                     .readDoneFd = -1});
     }
     if (semaphoresExportable_ && !handles.empty()) {
-        for (auto [semaphore, target] :
-             {std::pair{renderDone_, &handles.front().renderDoneFd},
-              std::pair{readDone_, &handles.front().readDoneFd}}) {
+        for (auto [semaphore, target] : {std::pair{renderDone_, &handles.front().renderDoneFd},
+                                         std::pair{readDone_, &handles.front().readDoneFd}}) {
             const auto fd = ctx_.device.getSemaphoreFdKHR(
                 vk::SemaphoreGetFdInfoKHR{semaphore,
                                           vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd},
@@ -198,9 +199,9 @@ std::expected<void, core::Error> SharedFrameSet::signalReadDoneFromHost(std::uin
     if (!readDone_) {
         return {};
     }
-    RTX_VK_TRY(check(ctx_.device.signalSemaphore(vk::SemaphoreSignalInfo{readDone_, value},
-                                                 *ctx_.dispatch),
-                     "vkSignalSemaphore(readDone)"));
+    RTX_VK_TRY(check(
+        ctx_.device.signalSemaphore(vk::SemaphoreSignalInfo{readDone_, value}, *ctx_.dispatch),
+        "vkSignalSemaphore(readDone)"));
     return {};
 }
 
@@ -246,7 +247,8 @@ std::expected<std::vector<glm::vec4>, core::Error> SharedFrameSet::readback(std:
                                           0,
                                           VK_WHOLE_SIZE};
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, before, {}}, d);
-    cmd.copyBuffer(slots_[slot].buffer.handle, readbackBuffer_.handle, vk::BufferCopy{0, 0, bytes}, d);
+    cmd.copyBuffer(slots_[slot].buffer.handle, readbackBuffer_.handle, vk::BufferCopy{0, 0, bytes},
+                   d);
     const vk::BufferMemoryBarrier2 after{vk::PipelineStageFlagBits2::eCopy,
                                          vk::AccessFlagBits2::eTransferWrite,
                                          vk::PipelineStageFlagBits2::eHost,
@@ -259,8 +261,9 @@ std::expected<std::vector<glm::vec4>, core::Error> SharedFrameSet::readback(std:
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, after, {}}, d);
     RTX_VK_TRY(check(cmd.end(d), "vkEndCommandBuffer(readback)"));
 
-    RTX_VK_ASSIGN(const vk::Fence fence,
-                  unwrap(ctx_.device.createFence(vk::FenceCreateInfo{}, nullptr, d), "vkCreateFence"));
+    RTX_VK_ASSIGN(
+        const vk::Fence fence,
+        unwrap(ctx_.device.createFence(vk::FenceCreateInfo{}, nullptr, d), "vkCreateFence"));
     const vk::CommandBufferSubmitInfo cmdInfo{cmd};
     const vk::SubmitInfo2 submit{{}, {}, cmdInfo, {}};
     auto result = check(ctx_.queue.submit2(submit, fence, d), "vkQueueSubmit2(readback)");

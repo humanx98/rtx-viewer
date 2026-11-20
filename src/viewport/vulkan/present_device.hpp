@@ -4,12 +4,16 @@
 #include "render/renderer.hpp"
 #include "render/vulkan_common/interop_extensions.hpp"
 #include "render/vulkan_common/vk_internal.hpp"
+#include "viewport/viewport.hpp"
 #include "viewport/vulkan/frame_presenter.hpp"
+#include "viewport/vulkan/shared_frame.hpp"
 #include "viewport/vulkan/swapchain.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,6 +64,21 @@ public:
         return interop_;
     }
 
+    // GPU frame path (Viewport contract; feature 005).
+    [[nodiscard]] Viewport::InteropSupport interopSupport() const;
+    [[nodiscard]] std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+    createSharedFrames(render::Extent2D extent, std::uint32_t count, bool exportSemaphores,
+                       render::HandleKind kind);
+    [[nodiscard]] std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+    exportSharedFrames(render::HandleKind kind);
+    void destroySharedFrames();
+    [[nodiscard]] std::expected<void, core::Error>
+    presentSharedFrame(std::uint32_t slot, std::uint64_t frameNumber, bool gpuSync);
+    void waitForFrameReads();
+    [[nodiscard]] bool waitRenderDone(std::uint64_t frameNumber, std::chrono::milliseconds timeout);
+    [[nodiscard]] std::expected<std::vector<glm::vec4>, core::Error>
+    readbackSharedFrame(std::uint32_t slot);
+
 private:
     [[nodiscard]] std::expected<void, core::Error> createDevice();
     [[nodiscard]] std::expected<void, core::Error> createSyncObjects();
@@ -81,6 +100,7 @@ private:
     vk::CommandPool commandPool_;
     std::array<vk::CommandBuffer, kFramesInFlight> commandBuffers_{};
     std::array<vk::Fence, kFramesInFlight> inFlightFences_{};
+    std::array<bool, kFramesInFlight> fenceSubmitted_{};  // a submit is outstanding on it
     std::array<vk::Semaphore, kFramesInFlight> imageAvailable_{};
     std::vector<vk::Semaphore> renderFinished_;  // per swapchain image
     std::uint32_t frameIndex_{0};
@@ -90,6 +110,14 @@ private:
     bool imguiInitialized_{false};
     FramePresenter presenter_;
     render::vulkan_common::InteropExtensions interop_;
+
+    SharedFrameSet sharedFrames_;
+    struct PendingShared {
+        std::uint32_t slot{0};
+        std::uint64_t frameNumber{0};
+        bool gpuSync{false};
+    };
+    std::optional<PendingShared> pendingShared_;  // set by presentSharedFrame for this frame
 };
 
 }  // namespace rtx::viewport::vulkan

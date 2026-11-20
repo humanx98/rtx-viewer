@@ -82,8 +82,9 @@ TEST_CASE("The user can turn levels off", "[framepath]") {
 }
 
 TEST_CASE("Options force levels regardless of availability", "[framepath]") {
-    const auto cpu = decideFramePath(true, allAvailable(), InteropUserState{},
-                                     FramePathOptions{.path = FramePathOptions::PathOpt::Cpu, .sync = {}, .framesInFlight = {}});
+    const auto cpu = decideFramePath(
+        true, allAvailable(), InteropUserState{},
+        FramePathOptions{.path = FramePathOptions::PathOpt::Cpu, .sync = {}, .framesInFlight = {}});
     CHECK_FALSE(cpu.onGpu);
     CHECK(cpu.pathReason == "forced by option");
 
@@ -95,8 +96,9 @@ TEST_CASE("Options force levels regardless of availability", "[framepath]") {
     // Precedence: option before different GPUs before availability before the user.
     auto a = allAvailable();
     a.buffer = {.available = false, .reason = "unsupported"};
-    const auto c = decideFramePath(false, a, InteropUserState{.buffer = false},
-                                   FramePathOptions{.path = FramePathOptions::PathOpt::Cpu, .sync = {}, .framesInFlight = {}});
+    const auto c = decideFramePath(
+        false, a, InteropUserState{.buffer = false},
+        FramePathOptions{.path = FramePathOptions::PathOpt::Cpu, .sync = {}, .framesInFlight = {}});
     CHECK(c.pathReason == "forced by option");
     const auto d = decideFramePath(false, a, InteropUserState{.buffer = false}, FramePathOptions{});
     CHECK(d.pathReason == "different GPUs");
@@ -105,13 +107,15 @@ TEST_CASE("Options force levels regardless of availability", "[framepath]") {
 }
 
 TEST_CASE("requiredLevelMissing names the option and the reason", "[framepath]") {
-    const FramePathOptions gpu{.path = FramePathOptions::PathOpt::Gpu, .sync = {}, .framesInFlight = {}};
+    const FramePathOptions gpu{
+        .path = FramePathOptions::PathOpt::Gpu, .sync = {}, .framesInFlight = {}};
     const auto c = decideFramePath(false, allAvailable(), InteropUserState{}, gpu);
     CHECK(requiredLevelMissing(gpu, c) == "--frame-path gpu requested but different GPUs");
 
     auto a = allAvailable();
     a.semaphore = {.available = false, .reason = "setup failed: vkImportSemaphoreFdKHR"};
-    const FramePathOptions sem{.path = {}, .sync = FramePathOptions::SyncOpt::Semaphore, .framesInFlight = {}};
+    const FramePathOptions sem{
+        .path = {}, .sync = FramePathOptions::SyncOpt::Semaphore, .framesInFlight = {}};
     const auto s = decideFramePath(true, a, InteropUserState{}, sem);
     CHECK_THAT(*requiredLevelMissing(sem, s),
                ContainsSubstring("--frame-sync semaphore requested but setup failed"));

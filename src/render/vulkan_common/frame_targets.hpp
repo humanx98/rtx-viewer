@@ -2,6 +2,7 @@
 
 #include "core/error.hpp"
 #include "render/renderer.hpp"
+#include "render/vulkan_common/imported_frame.hpp"
 #include "render/vulkan_common/vk_internal.hpp"
 
 #include <glm/glm.hpp>
@@ -55,6 +56,12 @@ public:
     // (Re)creates the output and readback buffers for `extent`. Caller guarantees GPU idle.
     [[nodiscard]] std::expected<void, core::Error> ensureExtent(Extent2D extent);
 
+    // GPU frame path: the renderer writes an imported slot instead of its own output.
+    void attach(const ImportedFrame* imported) noexcept { imported_ = imported; }
+    void detach() noexcept { imported_ = nullptr; }
+    [[nodiscard]] bool attached() const noexcept { return imported_ != nullptr; }
+    [[nodiscard]] const ImportedFrame* imported() const noexcept { return imported_; }
+
     [[nodiscard]] const Buffer& output() const noexcept { return output_; }
     [[nodiscard]] const Buffer& readback() const noexcept { return readback_; }
     [[nodiscard]] const Buffer& uniforms() const noexcept { return uniforms_; }
@@ -68,6 +75,7 @@ private:
     Buffer uniforms_;
     vk::QueryPool queryPool_;
     Extent2D extent_{};
+    const ImportedFrame* imported_{nullptr};
 };
 
 }  // namespace rtx::render::vulkan_common

@@ -5,6 +5,7 @@
 #include "render/renderer.hpp"
 #include "render/vulkan_common/vk_internal.hpp"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,20 +32,17 @@ struct InteropExtensions {
 };
 
 // Which of the three the physical device offers; appends their names to `extensions`.
-[[nodiscard]] inline InteropExtensions queryInteropExtensions(vk::PhysicalDevice physicalDevice,
-                                                              std::vector<const char*>& extensions) {
+[[nodiscard]] inline InteropExtensions
+queryInteropExtensions(vk::PhysicalDevice physicalDevice, std::vector<const char*>& extensions) {
     InteropExtensions result;
     const auto available = physicalDevice.enumerateDeviceExtensionProperties();
     if (available.result != vk::Result::eSuccess) {
         return result;
     }
     const auto has = [&](const char* name) {
-        for (const vk::ExtensionProperties& e : available.value) {
-            if (std::string_view{e.extensionName.data()} == name) {
-                return true;
-            }
-        }
-        return false;
+        return std::ranges::any_of(available.value, [&](const vk::ExtensionProperties& e) {
+            return std::string_view{e.extensionName.data()} == name;
+        });
     };
     if (has(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME)) {
         result.externalMemoryFd = true;

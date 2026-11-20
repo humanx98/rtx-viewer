@@ -41,10 +41,8 @@ public:
     // Creates `count` slot buffers of `extent` (exportable as opaque fd and, when supported,
     // dma-buf) and the two timeline semaphores (exportable when `exportSemaphores`). Destroys
     // a previous set first. Caller guarantees the device is idle.
-    [[nodiscard]] std::expected<void, core::Error> create(const Context& ctx,
-                                                          render::Extent2D extent,
-                                                          std::uint32_t count,
-                                                          bool exportSemaphores);
+    [[nodiscard]] std::expected<void, core::Error>
+    create(const Context& ctx, render::Extent2D extent, std::uint32_t count, bool exportSemaphores);
     void destroy() noexcept;
 
     // Fresh fds for one importer (memory per slot; semaphore fds on the first handle only).
@@ -59,7 +57,9 @@ public:
     [[nodiscard]] vk::DeviceAddress slotAddress(std::uint32_t slot) const {
         return slots_.at(slot).buffer.address;
     }
-    [[nodiscard]] vk::Buffer slotBuffer(std::uint32_t slot) const { return slots_.at(slot).buffer.handle; }
+    [[nodiscard]] vk::Buffer slotBuffer(std::uint32_t slot) const {
+        return slots_.at(slot).buffer.handle;
+    }
     [[nodiscard]] bool hasSemaphores() const noexcept { return static_cast<bool>(renderDone_); }
     [[nodiscard]] vk::Semaphore renderDone() const noexcept { return renderDone_; }
     [[nodiscard]] vk::Semaphore readDone() const noexcept { return readDone_; }
@@ -67,7 +67,8 @@ public:
 
     // CPU-side timeline operations.
     [[nodiscard]] bool waitRenderDone(std::uint64_t value, std::chrono::milliseconds timeout) const;
-    [[nodiscard]] std::expected<void, core::Error> signalReadDoneFromHost(std::uint64_t value) const;
+    [[nodiscard]] std::expected<void, core::Error>
+    signalReadDoneFromHost(std::uint64_t value) const;
 
     // Copies a slot into a host-cached buffer and returns the texels (waits for the GPU).
     [[nodiscard]] std::expected<std::vector<glm::vec4>, core::Error> readback(std::uint32_t slot);
@@ -76,7 +77,7 @@ private:
     struct Slot {
         Buffer buffer;
     };
-    [[nodiscard]] std::expected<vk::Semaphore, core::Error> createTimeline(bool exportable);
+    [[nodiscard]] std::expected<vk::Semaphore, core::Error> createTimeline(bool exportable) const;
 
     Context ctx_;
     vk::ExportMemoryAllocateInfo exportInfo_;  // referenced by the pool for its lifetime

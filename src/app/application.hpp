@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/frame_path.hpp"
 #include "app/model_loading.hpp"
 #include "render/backend_registry.hpp"
 #include "render/render_stats.hpp"
@@ -28,13 +29,14 @@ struct StartupOptions {
     std::optional<std::string> backend;      // --backend / RTX_VIEWER_BACKEND (cli id)
     std::optional<std::string> gpu;          // --gpu / RTX_VIEWER_GPU (name substring)
     std::optional<std::string> viewportGpu;  // --viewport-gpu / RTX_VIEWER_VIEWPORT_GPU
+    render::FramePathOptions framePath;      // --frame-path / --frame-sync / --frames-in-flight
 };
 
 // Main loop and state machine (Idle / Loading / Switching / NoDevice); wires scene, camera,
 // renderer, viewport and UI together. See specs/002-vulkan-ray-query-backend/data-model.md.
 class Application {
 public:
-    Application() = default;
+    Application();
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
     Application(Application&&) = delete;
@@ -61,6 +63,9 @@ private:
     void pollLoad();
     void performSwitch();
     void performViewportRebuild();
+    // Re-runs the frame-path self-checks and decision for the current renderer / viewport pair.
+    void refreshFramePath();
+    [[nodiscard]] bool renderOnGpuPath(const render::CameraData& camera, render::Extent2D extent);
     struct SwitchRequest {
         render::BackendId backend;
         std::uint32_t deviceId;
@@ -82,6 +87,9 @@ private:
     std::unique_ptr<render::vulkan_common::VulkanInstance> instance_;
     std::unique_ptr<render::Renderer> renderer_;
     std::unique_ptr<viewport::Viewport> viewport_;
+    FramePathController framePath_;
+    bool framePathRequirementsChecked_{false};  // required options apply to startup only
+    int exitCode_{0};
 
     scene::Scene scene_;
     scene::OrbitCamera camera_;

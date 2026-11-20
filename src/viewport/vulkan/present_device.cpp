@@ -7,6 +7,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <vector>
 
 namespace rtx::viewport::vulkan {
 
@@ -193,6 +194,7 @@ void PresentDevice::destroy() {
     if (device_) {
         (void)device_.waitIdle(dl_);
     }
+    sharedFrames_.destroy();
     presenter_.destroy();
     if (imguiInitialized_) {
         ImGui_ImplVulkan_Shutdown();
@@ -213,6 +215,7 @@ void PresentDevice::destroy() {
         }
         imageAvailable_ = {};
         inFlightFences_ = {};
+        fenceSubmitted_ = {};
         swapchain_.destroy();
         if (commandPool_) {
             device_.destroyCommandPool(commandPool_, nullptr, dl_);
@@ -248,6 +251,7 @@ bool PresentDevice::beginFrame(vk::Extent2D size) {
         core::logError("{}", r.error().message);
         return false;
     }
+    fenceSubmitted_[frameIndex_] = false;
 
     auto acquired = swapchain_.acquire(imageAvailable_[frameIndex_]);
     if (!acquired) {
@@ -281,7 +285,84 @@ std::expected<void, core::Error> PresentDevice::uploadFrame(const render::FrameV
     if (!frameBegun_) {
         return core::makeError(core::ErrorCode::Vulkan, "uploadFrame called outside a frame");
     }
+    presenter_.clearExternalFrame();
+    pendingShared_.reset();
     return presenter_.upload(commandBuffers_[frameIndex_], frameIndex_, frame);
+}
+
+Viewport::InteropSupport PresentDevice::interopSupport() const {
+    return Viewport::InteropSupport{.exportMemory = interop_.exportMemory(),
+                                    .exportSemaphores = interop_.exportSemaphores(),
+                                    .reason = interop_.missing()};
+}
+
+std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+PresentDevice::createSharedFrames(render::Extent2D extent, std::uint32_t count,
+                                  bool exportSemaphores, render::HandleKind kind) {
+    presenter_.clearExternalFrame();
+    pendingShared_.reset();
+    RTX_VK_TRY(sharedFrames_.create(SharedFrameSet::Context{.physicalDevice = physicalDevice_,
+                                                            .device = device_,
+                                                            .dispatch = &dl_,
+                                                            .allocator = allocator_,
+                                                            .commandPool = commandPool_,
+                                                            .queue = queue_,
+                                                            .extensions = interop_},
+                                    extent, count, exportSemaphores));
+    return sharedFrames_.exportHandles(kind);
+}
+
+std::expected<std::vector<render::SharedFrameHandle>, core::Error>
+PresentDevice::exportSharedFrames(render::HandleKind kind) {
+    if (!sharedFrames_.valid()) {
+        return core::makeError(core::ErrorCode::Interop, "export failed: no shared frames");
+    }
+    return sharedFrames_.exportHandles(kind);
+}
+
+void PresentDevice::destroySharedFrames() {
+    presenter_.clearExternalFrame();
+    pendingShared_.reset();
+    sharedFrames_.destroy();
+}
+
+std::expected<void, core::Error>
+PresentDevice::presentSharedFrame(std::uint32_t slot, std::uint64_t frameNumber, bool gpuSync) {
+    if (!frameBegun_) {
+        return core::makeError(core::ErrorCode::Interop, "presentSharedFrame outside a frame");
+    }
+    if (!sharedFrames_.valid() || slot >= sharedFrames_.slotCount()) {
+        return core::makeError(core::ErrorCode::Interop, "presentSharedFrame: no such slot");
+    }
+    if (gpuSync && !sharedFrames_.hasSemaphores()) {
+        return core::makeError(core::ErrorCode::Interop, "presentSharedFrame: no semaphores");
+    }
+    presenter_.setExternalFrame(sharedFrames_.slotAddress(slot), sharedFrames_.extent());
+    pendingShared_ = PendingShared{.slot = slot, .frameNumber = frameNumber, .gpuSync = gpuSync};
+    return {};
+}
+
+void PresentDevice::waitForFrameReads() {
+    if (!device_) {
+        return;
+    }
+    // Only fences with an outstanding submit: the current frame's fence was reset in
+    // beginFrame and is submitted in endFrame, after this call.
+    for (std::uint32_t i = 0; i < kFramesInFlight; ++i) {
+        if (fenceSubmitted_[i]) {
+            (void)device_.waitForFences(inFlightFences_[i], VK_TRUE, UINT64_MAX, dl_);
+            fenceSubmitted_[i] = false;
+        }
+    }
+}
+
+bool PresentDevice::waitRenderDone(std::uint64_t frameNumber, std::chrono::milliseconds timeout) {
+    return sharedFrames_.waitRenderDone(frameNumber, timeout);
+}
+
+std::expected<std::vector<glm::vec4>, core::Error>
+PresentDevice::readbackSharedFrame(std::uint32_t slot) {
+    return sharedFrames_.readback(slot);
 }
 
 void PresentDevice::drawFrame() {
@@ -341,13 +422,23 @@ std::expected<void, core::Error> PresentDevice::endFrame() {
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, {}, toPresent}, dl_);
     RTX_VK_TRY(check(cmd.end(dl_), "vkEndCommandBuffer"));
 
-    const vk::SemaphoreSubmitInfo wait{imageAvailable_[frameIndex_], 0,
-                                       vk::PipelineStageFlagBits2::eColorAttachmentOutput};
-    const vk::SemaphoreSubmitInfo signal{renderFinished_[imageIndex_], 0,
-                                         vk::PipelineStageFlagBits2::eAllCommands};
+    std::vector<vk::SemaphoreSubmitInfo> waits = {vk::SemaphoreSubmitInfo{
+        imageAvailable_[frameIndex_], 0, vk::PipelineStageFlagBits2::eColorAttachmentOutput}};
+    std::vector<vk::SemaphoreSubmitInfo> signals = {vk::SemaphoreSubmitInfo{
+        renderFinished_[imageIndex_], 0, vk::PipelineStageFlagBits2::eAllCommands}};
+    if (pendingShared_ && pendingShared_->gpuSync) {
+        // GPU frame path: read the slot only after the renderer signalled it, and tell the
+        // renderer when the read is over (timeline values = frame numbers).
+        waits.emplace_back(sharedFrames_.renderDone(), pendingShared_->frameNumber,
+                           vk::PipelineStageFlagBits2::eFragmentShader);
+        signals.emplace_back(sharedFrames_.readDone(), pendingShared_->frameNumber,
+                             vk::PipelineStageFlagBits2::eAllCommands);
+    }
+    pendingShared_.reset();
     const vk::CommandBufferSubmitInfo cmdInfo{cmd};
-    const vk::SubmitInfo2 submit{{}, wait, cmdInfo, signal};
+    const vk::SubmitInfo2 submit{{}, waits, cmdInfo, signals};
     RTX_VK_TRY(check(queue_.submit2(submit, inFlightFences_[frameIndex_], dl_), "vkQueueSubmit2"));
+    fenceSubmitted_[frameIndex_] = true;
 
     RTX_VK_ASSIGN(const bool recreate,
                   swapchain_.present(queue_, renderFinished_[imageIndex_], imageIndex_));

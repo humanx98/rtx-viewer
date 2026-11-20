@@ -34,13 +34,12 @@ ImportedFrame::importSlot(const SharedFrameHandle& handle) {
     slot.extent = handle.extent;
 
     const vk::ExternalMemoryBufferCreateInfo external{type};
-    vk::BufferCreateInfo bufferInfo{{},
-                                    handle.bytes,
-                                    vk::BufferUsageFlagBits::eStorageBuffer |
-                                        vk::BufferUsageFlagBits::eShaderDeviceAddress |
-                                        vk::BufferUsageFlagBits::eTransferSrc |
-                                        vk::BufferUsageFlagBits::eTransferDst,
-                                    vk::SharingMode::eExclusive};
+    vk::BufferCreateInfo bufferInfo{
+        {},
+        handle.bytes,
+        vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress |
+            vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eTransferDst,
+        vk::SharingMode::eExclusive};
     bufferInfo.pNext = &external;
     auto buffer = device_.createBuffer(bufferInfo, nullptr, d);
     if (buffer.result != vk::Result::eSuccess) {
@@ -79,9 +78,11 @@ ImportedFrame::importSlot(const SharedFrameHandle& handle) {
     vk::MemoryDedicatedAllocateInfo dedicated{{}, slot.buffer};
     vk::ImportMemoryFdInfoKHR importInfo{type, fd};
     importInfo.pNext = &dedicated;
+    vk::MemoryAllocateFlagsInfo flagsInfo{vk::MemoryAllocateFlagBits::eDeviceAddress};
+    flagsInfo.pNext = &importInfo;
     vk::MemoryAllocateInfo allocInfo{std::max(requirements.size, vk::DeviceSize{handle.bytes}),
                                      typeIndex};
-    allocInfo.pNext = &importInfo;
+    allocInfo.pNext = &flagsInfo;
     auto memory = device_.allocateMemory(allocInfo, nullptr, d);
     if (memory.result != vk::Result::eSuccess) {
         device_.destroyBuffer(slot.buffer, nullptr, d);
@@ -99,8 +100,7 @@ ImportedFrame::importSlot(const SharedFrameHandle& handle) {
     return slot;
 }
 
-std::expected<vk::Semaphore, core::Error> ImportedFrame::importSemaphore(int fd,
-                                                                         const char* what) {
+std::expected<vk::Semaphore, core::Error> ImportedFrame::importSemaphore(int fd, const char* what) {
     const Dispatch& d = *dispatch_;
     const vk::SemaphoreTypeCreateInfo typeInfo{vk::SemaphoreType::eTimeline, 0};
     vk::SemaphoreCreateInfo info{};
@@ -201,6 +201,8 @@ void ImportedFrame::destroy() noexcept {
         }
     }
     slots_.clear();
+    device_ = vk::Device{};  // the device may be destroyed before this object
+    dispatch_ = nullptr;
 }
 
 }  // namespace rtx::render::vulkan_common

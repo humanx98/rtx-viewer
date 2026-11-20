@@ -9,6 +9,8 @@
 
 #include <glm/glm.hpp>
 
+#include <unistd.h>
+
 #include <array>
 #include <chrono>
 #include <cstring>
@@ -16,6 +18,7 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <vector>
 
 namespace rtx::render::hiprt {
@@ -160,10 +163,8 @@ public:
     [[nodiscard]] std::expected<RenderResult, core::Error>
     render(const CameraData& camera, Extent2D extent, const FrameSync* sync) override;
     [[nodiscard]] std::expected<void, core::Error>
-    attachSharedFrame(std::span<const SharedFrameHandle> /*slots*/) override {
-        return core::makeError(core::ErrorCode::Interop, "not implemented");
-    }
-    void detachSharedFrame() override {}
+    attachSharedFrame(std::span<const SharedFrameHandle> slots) override;
+    void detachSharedFrame() override;
 
 private:
     [[nodiscard]] std::expected<void, core::Error> buildKernel();
@@ -194,7 +195,142 @@ private:
     DeviceBuffer output_;
     std::vector<glm::vec4> host_;  // CPU-visible copy of the frame (frame contract)
     Extent2D extent_{};
+
+    // GPU frame path: the viewport's slots imported into HIP, plus the two timelines.
+    struct ImportedSlot {
+        oroExternalMemory_t memory{nullptr};
+        void* pointer{nullptr};
+        std::uint64_t bytes{0};
+        Extent2D extent;
+    };
+    std::vector<ImportedSlot> importedSlots_;
+    oroExternalSemaphore_t renderDone_{nullptr};
+    oroExternalSemaphore_t readDone_{nullptr};
+    bool launched_{false};  // a pipelined launch is outstanding (stop_ not yet waited)
+    double lastGpuTimeMs_{0.0};
+    [[nodiscard]] std::expected<void, core::Error> waitLaunched();
+    void destroyImports() noexcept;
 };
+
+// Closes a file descriptor that was not consumed by an import.
+void closeFd(int fd) noexcept {
+    if (fd >= 0) {
+        ::close(fd);
+    }
+}
+
+std::expected<void, core::Error>
+HiprtRenderer::attachSharedFrame(std::span<const SharedFrameHandle> slots) {
+    detachSharedFrame();
+    std::vector<SharedFrameHandle> owned{slots.begin(), slots.end()};
+    const auto closeAll = [&] {
+        for (SharedFrameHandle& h : owned) {
+            closeFd(h.memoryFd);
+            closeFd(h.renderDoneFd);
+            closeFd(h.readDoneFd);
+            h.memoryFd = h.renderDoneFd = h.readDoneFd = -1;
+        }
+    };
+    const auto fail = [&](std::string_view what, oroError_t e) {
+        closeAll();
+        destroyImports();
+        return hipError(what, e);
+    };
+
+    for (SharedFrameHandle& h : owned) {
+        ImportedSlot slot{
+            .memory = nullptr, .pointer = nullptr, .bytes = h.bytes, .extent = h.extent};
+        oroExternalMemoryHandleDesc desc{};
+        desc.type = oroExternalMemoryHandleTypeOpaqueFd;  // HIP treats both kinds as an fd
+        desc.handle.fd = h.memoryFd;
+        desc.size = h.bytes;
+        desc.flags = 0;
+        if (const oroError_t e = oroImportExternalMemory(&slot.memory, &desc); e != oroSuccess) {
+            return fail("hipImportExternalMemory", e);
+        }
+        h.memoryFd = -1;  // HIP owns the fd now
+        oroExternalMemoryBufferDesc bufferDesc{};
+        bufferDesc.offset = 0;
+        bufferDesc.size = h.bytes;
+        bufferDesc.flags = 0;
+        if (const oroError_t e =
+                oroExternalMemoryGetMappedBuffer(&slot.pointer, slot.memory, &bufferDesc);
+            e != oroSuccess) {
+            importedSlots_.push_back(slot);
+            return fail("hipExternalMemoryGetMappedBuffer", e);
+        }
+        importedSlots_.push_back(slot);
+    }
+    if (!owned.empty() && owned.front().renderDoneFd >= 0) {
+        for (auto [fdRef, target, what] : {std::tuple{&owned.front().renderDoneFd, &renderDone_,
+                                                      "hipImportExternalSemaphore(renderDone)"},
+                                           std::tuple{&owned.front().readDoneFd, &readDone_,
+                                                      "hipImportExternalSemaphore(readDone)"}}) {
+            // The viewport exports Vulkan timeline semaphores (drm syncobjs). Try the timeline
+            // handle type first, then the plain opaque-fd type some HIP versions expect.
+            oroExternalSemaphoreHandleDesc desc{};
+            desc.type = oroExternalSemaphoreHandleTypeTimelineSemaphoreFd;
+            desc.handle.fd = *fdRef;
+            desc.flags = 0;
+            oroError_t e = oroImportExternalSemaphore(target, &desc);
+            if (e != oroSuccess) {
+                desc.type = oroExternalSemaphoreHandleTypeOpaqueFd;
+                e = oroImportExternalSemaphore(target, &desc);
+                if (e == oroSuccess) {
+                    core::logInfo("HIPRT: imported {} as an opaque fd semaphore", what);
+                }
+            }
+            if (e != oroSuccess) {
+                return fail(what, e);
+            }
+            *fdRef = -1;
+        }
+    }
+    closeAll();  // whatever was not consumed (duplicates on later handles)
+    return {};
+}
+
+void HiprtRenderer::destroyImports() noexcept {
+    if (readDone_ != nullptr) {
+        (void)oroDestroyExternalSemaphore(readDone_);
+        readDone_ = nullptr;
+    }
+    if (renderDone_ != nullptr) {
+        (void)oroDestroyExternalSemaphore(renderDone_);
+        renderDone_ = nullptr;
+    }
+    for (ImportedSlot& slot : importedSlots_) {
+        if (slot.pointer != nullptr) {
+            (void)oroFree(slot.pointer);
+        }
+        if (slot.memory != nullptr) {
+            (void)oroDestroyExternalMemory(slot.memory);
+        }
+    }
+    importedSlots_.clear();
+}
+
+void HiprtRenderer::detachSharedFrame() {
+    if (stream_ != nullptr) {
+        if (auto waited = waitLaunched(); !waited) {
+            core::logWarn("HIPRT: {}", waited.error().message);
+        }
+        (void)oroStreamSynchronize(stream_);
+    }
+    destroyImports();
+}
+
+std::expected<void, core::Error> HiprtRenderer::waitLaunched() {
+    if (!launched_) {
+        return {};
+    }
+    launched_ = false;
+    RTX_HIP_TRY(oroEventSynchronize(stop_), "hipEventSynchronize");
+    float ms = 0.0F;
+    RTX_HIP_TRY(oroEventElapsedTime(&ms, start_, stop_), "hipEventElapsedTime");
+    lastGpuTimeMs_ = static_cast<double>(ms);
+    return {};
+}
 
 std::expected<void, core::Error> HiprtRenderer::init(std::uint32_t deviceId) {
     HipRuntime& runtime = HipRuntime::instance();
@@ -410,17 +546,35 @@ std::expected<void, core::Error> HiprtRenderer::ensureExtent(Extent2D extent) {
 }
 
 std::expected<RenderResult, core::Error>
-HiprtRenderer::render(const CameraData& camera, Extent2D extent, const FrameSync* /*sync*/) {
+HiprtRenderer::render(const CameraData& camera, Extent2D extent, const FrameSync* sync) {
     if (extent.width == 0 || extent.height == 0) {
         return core::makeError(core::ErrorCode::Hip, "render: empty extent");
     }
-    RTX_EXPECT_TRY(ensureExtent(extent));
+    RTX_EXPECT_TRY(waitLaunched());  // a pipelined launch completes first
+
+    const bool onGpu = sync != nullptr;
+    void* output = nullptr;
+    if (onGpu) {
+        if (sync->slot >= importedSlots_.size()) {
+            return core::makeError(core::ErrorCode::Interop, "render: no shared frame attached");
+        }
+        if (importedSlots_[sync->slot].extent != extent) {
+            return core::makeError(core::ErrorCode::Interop, "render: shared frame size mismatch");
+        }
+        if (sync->gpuSync && (renderDone_ == nullptr || readDone_ == nullptr)) {
+            return core::makeError(core::ErrorCode::Interop, "render: no shared semaphores");
+        }
+        output = importedSlots_[sync->slot].pointer;
+    } else {
+        RTX_EXPECT_TRY(ensureExtent(extent));
+        output = output_.get();
+    }
 
     const FrameParams params{
         .viewInverse = camera.viewInverse,
         .projInverse = camera.projInverse,
         .scene = scene_,
-        .output = output_.get(),
+        .output = output,
         .objects = static_cast<const ObjectGeometry*>(objectTable_.get()),
         .width = extent.width,
         .height = extent.height,
@@ -428,6 +582,17 @@ HiprtRenderer::render(const CameraData& camera, Extent2D extent, const FrameSync
         .stack = stack_,
     };
     RTX_EXPECT_TRY(params_.upload(&params, sizeof(params), "hipMemcpyHtoD(params)"));
+
+    if (onGpu && sync->gpuSync) {
+        // Wait for the viewport's read of this slot's previous frame (outside the measurement).
+        const std::uint64_t previous = sync->frameNumber >= importedSlots_.size()
+                                           ? sync->frameNumber - importedSlots_.size()
+                                           : 0;
+        oroExternalSemaphoreWaitParams waitParams{};
+        waitParams.params.fence.value = previous;
+        RTX_HIP_TRY(oroWaitExternalSemaphoresAsync(&readDone_, &waitParams, 1, stream_),
+                    "hipWaitExternalSemaphoresAsync(readDone)");
+    }
 
     // Measured scope: the kernel launch only (constitution, Principle IV).
     void* paramsPtr = params_.get();
@@ -439,14 +604,37 @@ HiprtRenderer::render(const CameraData& camera, Extent2D extent, const FrameSync
                                       stream_, args.data(), nullptr),
                 "hipModuleLaunchKernel");
     RTX_HIP_TRY(oroEventRecord(stop_, stream_), "hipEventRecord");
-    RTX_HIP_TRY(oroEventSynchronize(stop_), "hipEventSynchronize");
-    float ms = 0.0F;
-    RTX_HIP_TRY(oroEventElapsedTime(&ms, start_, stop_), "hipEventElapsedTime");
+    launched_ = true;
+
+    if (onGpu && sync->gpuSync) {
+        oroExternalSemaphoreSignalParams signalParams{};
+        signalParams.params.fence.value = sync->frameNumber;
+        RTX_HIP_TRY(oroSignalExternalSemaphoresAsync(&renderDone_, &signalParams, 1, stream_),
+                    "hipSignalExternalSemaphoresAsync(renderDone)");
+    }
+    if (onGpu && sync->pipelined) {
+        return RenderResult{.frame = FrameView{.extent = extent, .pixels = {}},
+                            .gpuTimeMs = lastGpuTimeMs_,
+                            .onGpu = true,
+                            .slot = sync->slot,
+                            .frameNumber = sync->frameNumber};
+    }
+    RTX_EXPECT_TRY(waitLaunched());
+    if (onGpu) {
+        return RenderResult{.frame = FrameView{.extent = extent, .pixels = {}},
+                            .gpuTimeMs = lastGpuTimeMs_,
+                            .onGpu = true,
+                            .slot = sync->slot,
+                            .frameNumber = sync->frameNumber};
+    }
 
     RTX_HIP_TRY(oroMemcpyDtoH(host_.data(), output_.get(), host_.size() * sizeof(glm::vec4)),
                 "hipMemcpyDtoH");
     return RenderResult{.frame = FrameView{.extent = extent_, .pixels = host_},
-                        .gpuTimeMs = static_cast<double>(ms)};
+                        .gpuTimeMs = lastGpuTimeMs_,
+                        .onGpu = false,
+                        .slot = 0,
+                        .frameNumber = 0};
 }
 
 void HiprtRenderer::destroyScene() noexcept {
@@ -470,8 +658,10 @@ void HiprtRenderer::destroyObject(HiprtObject& object) noexcept {
 
 void HiprtRenderer::shutdown() noexcept {
     if (stream_ != nullptr) {
+        std::ignore = waitLaunched();  // shutting down: nothing to report
         (void)oroStreamSynchronize(stream_);
     }
+    destroyImports();
     if (context_ != nullptr) {
         destroyScene();
         for (HiprtObject& object : objects_) {

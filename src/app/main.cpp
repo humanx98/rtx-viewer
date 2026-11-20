@@ -1,4 +1,5 @@
 #include "app/application.hpp"
+#include "render/frame_path.hpp"
 
 #include <array>
 #include <cstdio>
@@ -13,20 +14,29 @@
 namespace {
 
 void printUsage() {
-    std::puts("Usage: rtx-viewer [--backend vulkan-rt|vulkan-rq] [--gpu <text>]\n"
-              "                  [--viewport-gpu <text>] [model.obj ...]\n"
-              "\n"
-              "Options:\n"
-              "  --backend <id>        Backend active at startup (default: first supported in\n"
-              "                        list order). Also RTX_VIEWER_BACKEND=<id>.\n"
-              "  --gpu <text>          Renderer device: case-insensitive substring of the device\n"
-              "                        name, must match exactly one device. Also RTX_VIEWER_GPU.\n"
-              "  --viewport-gpu <text> Viewport (presentation) device, same matching. Also\n"
-              "                        RTX_VIEWER_VIEWPORT_GPU.\n"
-              "  --help                Show this help.\n"
-              "\n"
-              "Environment: RTX_VIEWER_VALIDATION=1|0, RTX_VIEWER_PREFER_SRGB=1 (debug),\n"
-              "RTX_VIEWER_DUMP_FRAME=<file.ppm>, RTX_VIEWER_EXIT_AFTER_DUMP=1");
+    std::puts(
+        "Usage: rtx-viewer [--backend vulkan-rt|vulkan-rq] [--gpu <text>]\n"
+        "                  [--viewport-gpu <text>] [model.obj ...]\n"
+        "\n"
+        "Options:\n"
+        "  --backend <id>        Backend active at startup (default: first supported in\n"
+        "                        list order). Also RTX_VIEWER_BACKEND=<id>.\n"
+        "  --gpu <text>          Renderer device: case-insensitive substring of the device\n"
+        "                        name, must match exactly one device. Also RTX_VIEWER_GPU.\n"
+        "  --viewport-gpu <text> Viewport (presentation) device, same matching. Also\n"
+        "                        RTX_VIEWER_VIEWPORT_GPU.\n"
+        "  --frame-path <m>      auto (default) | cpu | gpu: the GPU frame path (shared frame\n"
+        "                        buffer) is used when available / never / required.\n"
+        "                        Also RTX_VIEWER_FRAME_PATH.\n"
+        "  --frame-sync <m>      auto | cpu | semaphore: ordering of the shared frame by a\n"
+        "                        shared semaphore (auto when available, never, required).\n"
+        "                        Also RTX_VIEWER_FRAME_SYNC.\n"
+        "  --frames-in-flight <n> 1 (default) | 2: pipeline two frames on the GPU path\n"
+        "                        (needs the shared semaphore). Also RTX_VIEWER_FRAMES_IN_FLIGHT.\n"
+        "  --help                Show this help.\n"
+        "\n"
+        "Environment: RTX_VIEWER_VALIDATION=1|0, RTX_VIEWER_PREFER_SRGB=1 (debug),\n"
+        "RTX_VIEWER_DUMP_FRAME=<file.ppm>, RTX_VIEWER_EXIT_AFTER_DUMP=1");
 }
 
 struct ValueOption {
@@ -72,11 +82,18 @@ int main(int argc, char** argv) {
         .backend = envOption("RTX_VIEWER_BACKEND"),
         .gpu = envOption("RTX_VIEWER_GPU"),
         .viewportGpu = envOption("RTX_VIEWER_VIEWPORT_GPU"),
+        .framePath = {},
     };
+    std::optional<std::string> framePath = envOption("RTX_VIEWER_FRAME_PATH");
+    std::optional<std::string> frameSync = envOption("RTX_VIEWER_FRAME_SYNC");
+    std::optional<std::string> framesInFlight = envOption("RTX_VIEWER_FRAMES_IN_FLIGHT");
     const std::array valueOptions = {
         ValueOption{.name = "--backend", .value = &options.backend},
         ValueOption{.name = "--gpu", .value = &options.gpu},
         ValueOption{.name = "--viewport-gpu", .value = &options.viewportGpu},
+        ValueOption{.name = "--frame-path", .value = &framePath},
+        ValueOption{.name = "--frame-sync", .value = &frameSync},
+        ValueOption{.name = "--frames-in-flight", .value = &framesInFlight},
     };
 
     for (int i = 1; i < argc; ++i) {
@@ -109,6 +126,17 @@ int main(int argc, char** argv) {
         }
         paths.emplace_back(arg);
     }
+
+    auto parsedFramePath = rtx::render::parseFramePathOptions(
+        framePath.value_or(""), frameSync.value_or(""), framesInFlight.value_or(""));
+    if (!parsedFramePath) {
+        std::fputs("error: ", stderr);
+        std::fputs(parsedFramePath.error().c_str(), stderr);
+        std::fputs("\n", stderr);
+        printUsage();
+        return 2;
+    }
+    options.framePath = *parsedFramePath;
 
     rtx::app::Application app;
     return app.run(paths, options);

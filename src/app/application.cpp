@@ -11,6 +11,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -48,9 +49,14 @@ constexpr float kDefaultAspect = 16.0F / 9.0F;
 
 }  // namespace
 
+Application::Application() : framePath_(render::FramePathOptions{}) {}
+
 Application::~Application() {
     // Reverse creation order: renderer and viewport before the instance, GLFW last.
     load_.reset();
+    if (viewport_) {
+        framePath_.detach(renderer_.get(), *viewport_);
+    }
     renderer_.reset();
     viewport_.reset();
     instance_.reset();
@@ -255,10 +261,16 @@ bool Application::initialize(const StartupOptions& options) {
                 why = "option";
             }
         }
-        renderDeviceId = rendererDevice;
         for (const render::DeviceCandidate& c : rendererDevices_) {
             if (c.info.id == rendererDevice) {
                 core::logInfo("Renderer device: {} ({})", c.info.name, why);
+                // The viewport prefers the same physical GPU: map the backend's device to the
+                // Vulkan device by identity (HIPRT's ids are HIP ordinals).
+                for (const render::DeviceInfo& v : instance_->devices()) {
+                    if (render::sameDevice(v, c.info)) {
+                        renderDeviceId = v.id;
+                    }
+                }
             }
         }
         // The renderer is built by performSwitch() on the second frame, after one frame with
@@ -322,6 +334,7 @@ bool Application::initialize(const StartupOptions& options) {
 
 int Application::run(std::span<const std::filesystem::path> objPaths,
                      const StartupOptions& options) {
+    framePath_ = FramePathController(options.framePath);
     if (!initialize(options)) {
         return 1;
     }
@@ -368,7 +381,7 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         phases_.other += (glfwGetTime() - frameStart_) * 1000.0;
         ++phases_.frames;
     }
-    return 0;
+    return exitCode_;
 }
 
 ui::UiState Application::uiState() const {
@@ -414,6 +427,12 @@ ui::UiState Application::uiState() const {
             }
         }
     }
+    state.interop = framePath_.availability();
+    state.interopState = framePath_.userState();
+    state.frameConfig = framePath_.configuration();
+    state.interopPossible = framePath_.sameGpu();
+    state.interopControlsEnabled =
+        state_ == State::Idle && renderer_ != nullptr && framePath_.sameGpu();
     state.openEnabled = state_ == State::Idle || state_ == State::NoDevice;
     return state;
 }
@@ -433,9 +452,10 @@ void Application::frame(float dtSeconds) {
         lastLogged_ = state.stats;
         const double n = phases_.frames > 0 ? static_cast<double>(phases_.frames) : 1.0;
         core::logInfo("stats: {} avg {:.3f} ms fps {:.1f} | cpu per frame: render {:.2f} ms, "
-                      "upload {:.2f} ms, ui+present {:.2f} ms",
+                      "upload {:.2f} ms, ui+present {:.2f} ms | path {}",
                       state.backendName, state.stats.avgGpuMs, state.stats.fps, phases_.render / n,
-                      phases_.upload / n, phases_.other / n);
+                      phases_.upload / n, phases_.other / n,
+                      render::describe(framePath_.configuration()));
         phases_ = PhaseTimes{};
     }
     const ui::UiActions actions =
@@ -444,6 +464,9 @@ void Application::frame(float dtSeconds) {
 
     if (actions.quitRequested) {
         viewport_->requestClose();
+    }
+    if (actions.requestedInteropState && state_ == State::Idle) {
+        framePath_.setUserState(*actions.requestedInteropState);
     }
     if (actions.openRequested && (state_ == State::Idle || state_ == State::NoDevice)) {
         beginLoad();
@@ -540,11 +563,13 @@ void Application::performSwitch() {
 
     // Fresh statistics: no sample of the previous backend is mixed into the new average.
     stats_ = render::RollingStats{};
+    framePath_.detach(renderer_.get(), *viewport_);
     renderer_.reset();
 
     const double start = glfwGetTime();
     if (auto built = buildRenderer(target.backend, target.deviceId); built) {
         state_ = State::Idle;
+        refreshFramePath();
         if (previous) {
             core::logInfo("Backend switched to {} ({} objects re-added) in {:.3f} s, RSS {} MB",
                           targetName, scene_.size(), glfwGetTime() - start, residentMemoryMb());
@@ -563,6 +588,7 @@ void Application::performSwitch() {
         auto restored = buildRenderer(previous->backend, previous->deviceId);
         if (restored) {
             state_ = State::Idle;
+            refreshFramePath();
             return;
         }
         messages_.add(
@@ -585,6 +611,7 @@ void Application::performSwitch() {
                 messages_.add(std::format("Using {} instead", describe(fallback)));
                 core::logWarn("Using {} instead", describe(fallback));
                 state_ = State::Idle;
+                refreshFramePath();
                 return;
             }
         }
@@ -609,7 +636,9 @@ void Application::performViewportRebuild() {
     }
 
     const double start = glfwGetTime();
+    framePath_.detach(renderer_.get(), *viewport_);
     auto result = viewport_->setDevice(target);
+    refreshFramePath();
     if (result) {
         core::logInfo("Viewport moved to {} in {:.3f} s, RSS {} MB", targetName,
                       glfwGetTime() - start, residentMemoryMb());
@@ -624,6 +653,88 @@ void Application::performViewportRebuild() {
         return;
     }
     messages_.add(text);
+}
+
+void Application::refreshFramePath() {
+    if (!renderer_ || !viewport_) {
+        return;
+    }
+    const render::DeviceInfo* viewportDevice = nullptr;
+    for (const render::DeviceCandidate& c : viewportDevices_) {
+        if (c.info.id == viewport_->presentDeviceId()) {
+            viewportDevice = &c.info;
+        }
+    }
+    const bool sameGpu =
+        viewportDevice != nullptr && render::sameDevice(renderer_->device(), *viewportDevice);
+    const std::string key = std::format("{}|{}|{}", renderer_->name(), renderer_->device().name,
+                                        viewportDevice != nullptr ? viewportDevice->name : "");
+    framePath_.refresh(renderer_.get(), *viewport_, render::makeCameraData(camera_, aspectRatio()),
+                       sameGpu, key);
+    // Required levels (--frame-path gpu, --frame-sync semaphore, --frames-in-flight 2) are
+    // checked once, at startup; later device or backend changes fall back like `auto`.
+    if (!framePathRequirementsChecked_) {
+        framePathRequirementsChecked_ = true;
+        if (const auto missing = framePath_.requiredLevelMissing(); missing) {
+            core::logError("{}", *missing);
+            messages_.add(*missing);
+            exitCode_ = 1;
+            viewport_->requestClose();
+        }
+    }
+}
+
+bool Application::renderOnGpuPath(const render::CameraData& camera, render::Extent2D extent) {
+    FramePathController::Plan plan = framePath_.plan(*renderer_, *viewport_, extent);
+    if (!plan.onGpu) {
+        return false;
+    }
+    const double renderStart = glfwGetTime();
+    if (!plan.sync.gpuSync) {
+        viewport_->waitForFrameReads();  // the previous read of the slot must be over
+    }
+    auto result = renderer_->render(camera, extent, &plan.sync);
+    if (!result) {
+        framePath_.onRuntimeFailure(*renderer_, *viewport_, result.error().message);
+        return false;  // this frame goes through the CPU path
+    }
+    framePath_.rendered(plan.sync);
+    const double uploadStart = glfwGetTime();
+    if (plan.present) {
+        if (auto presented = viewport_->presentSharedFrame(
+                plan.present->slot, plan.present->frameNumber, plan.present->gpuSync);
+            !presented) {
+            framePath_.onRuntimeFailure(*renderer_, *viewport_, presented.error().message);
+            return false;
+        }
+    }
+    const double uploadEnd = glfwGetTime();
+    phases_.render += (uploadStart - renderStart) * 1000.0;
+    phases_.upload += (uploadEnd - uploadStart) * 1000.0;
+    phases_.other -= (uploadEnd - renderStart) * 1000.0;
+    if (!plan.sync.pipelined || plan.present) {
+        stats_.addGpuSample(result->gpuTimeMs);
+    }
+    stats_.addFrameTick();
+
+    if (dumpPath_ && pendingPaths_.empty() && switchTestRemaining_ == 0 &&
+        viewportSwitchTestRemaining_ == 0 && plan.present) {
+        // The presented slot is complete once renderDone reached its frame number.
+        if (plan.present->gpuSync) {
+            (void)viewport_->waitRenderDone(plan.present->frameNumber, std::chrono::seconds{1});
+        }
+        if (auto pixels = viewport_->readbackSharedFrame(plan.present->slot); pixels) {
+            dumpFrame(*dumpPath_, render::FrameView{.extent = extent, .pixels = *pixels});
+            core::logInfo("GPU trace time of the dumped frame: {:.3f} ms", result->gpuTimeMs);
+        } else {
+            core::logError("Frame dump readback failed: {}", pixels.error().message);
+        }
+        dumpPath_.reset();
+        if (exitAfterDump_) {
+            viewport_->requestClose();
+        }
+    }
+    return true;
 }
 
 void Application::dumpFrame(const std::filesystem::path& path, const render::FrameView& frame) {
@@ -703,8 +814,13 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
         return;  // collapsed / hidden panel: rendering pauses
     }
 
+    const render::CameraData cameraData = render::makeCameraData(camera_, aspectRatio());
+    if (renderOnGpuPath(cameraData, extent)) {
+        return;
+    }
+
     const double renderStart = glfwGetTime();
-    auto result = renderer_->render(render::makeCameraData(camera_, aspectRatio()), extent);
+    auto result = renderer_->render(cameraData, extent);
     if (!result) {
         messages_.add(std::format("Render failed: {}", result.error().message));
         return;

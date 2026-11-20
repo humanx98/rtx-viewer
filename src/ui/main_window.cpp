@@ -213,6 +213,67 @@ void MainWindow::drawViewportSection(const UiState& state, UiActions& actions) {
     ImGui::PopID();
 }
 
+void MainWindow::drawFramePathSection(const UiState& state, UiActions& actions) {
+    ImGui::SeparatorText("Frame path");
+    ImGui::PushID("frame-path");
+    render::InteropUserState edited = state.interopState;
+    bool changed = false;
+
+    // One row per level: checkbox, then the availability text; a level is enabled only when
+    // the viewer is idle, the level is available and the level above it is in effect.
+    const auto row = [&](const char* label, bool& value, const render::LevelAvailability& avail,
+                         bool lowerLevelOn, bool forced, const std::string& via) {
+        const bool enabled =
+            state.interopControlsEnabled && avail.available && lowerLevelOn && !forced;
+        ImGui::BeginDisabled(!enabled);
+        if (ImGui::Checkbox(label, &value) && enabled) {
+            changed = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        std::string text;
+        if (forced) {
+            text = "(forced by option)";
+        } else if (!avail.available) {
+            text = "unavailable (" + avail.reason + ")";
+        } else if (!lowerLevelOn) {
+            text = "available (needs the level above)";
+        } else {
+            text = via.empty() ? "available" : "available (via " + via + ")";
+        }
+        ImGui::TextDisabled("%s", text.c_str());
+        if (!avail.reason.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", avail.reason.c_str());
+        }
+    };
+    const render::FrameConfiguration& config = state.frameConfig;
+    const bool pathForced = config.pathReason == render::kReasonForcedByOption;
+    const bool syncForced = config.syncReason == render::kReasonForcedByOption;
+    const bool pipelineForced = config.pipelineReason == render::kReasonForcedByOption;
+    row("Shared frame buffer", edited.buffer, state.interop.buffer, true, pathForced,
+        state.interop.bufferVia);
+    row("Shared semaphore", edited.semaphore, state.interop.semaphore, config.onGpu, syncForced,
+        {});
+    row("Frames in flight (2)", edited.pipeline, state.interop.pipeline, config.gpuSync,
+        pipelineForced, {});
+    if (changed) {
+        actions.requestedInteropState = edited;
+    }
+
+    if (config.onGpu) {
+        ImGui::TextUnformatted("Frame path: GPU");
+    } else {
+        ImGui::Text("Frame path: CPU (%s)", config.pathReason.c_str());
+    }
+    if (config.gpuSync) {
+        ImGui::TextUnformatted("Sync: semaphore");
+    } else {
+        ImGui::Text("Sync: CPU wait (%s)", config.syncReason.c_str());
+    }
+    ImGui::Text("Frames in flight: %u", config.framesInFlight);
+    ImGui::PopID();
+}
+
 void MainWindow::drawRendererSection(const UiState& state, UiActions& actions) {
     ImGui::SeparatorText("Renderer");
     ImGui::PushID("renderer");  // device ids repeat between the Renderer and Viewport lists
@@ -255,6 +316,7 @@ void MainWindow::drawStatsPanel(const UiState& state, UiActions& actions, Messag
     if (ImGui::Begin(kStatsTitle, nullptr, ImGuiWindowFlags_NoCollapse)) {
         drawRendererSection(state, actions);
         drawViewportSection(state, actions);
+        drawFramePathSection(state, actions);
         if (state.stats.valid) {
             ImGui::Text("GPU trace time (avg 0.5 s): %.2f ms", state.stats.avgGpuMs);
             ImGui::Text("FPS: %.0f", state.stats.fps);

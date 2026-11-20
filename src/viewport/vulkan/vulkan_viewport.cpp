@@ -101,31 +101,32 @@ public:
     [[nodiscard]] std::uint32_t presentDeviceId() const override { return present_.deviceId(); }
     [[nodiscard]] std::expected<void, SetDeviceError> setDevice(std::uint32_t deviceId) override;
 
-    // GPU frame path (stubs until the shared-frame set is wired in).
+    // GPU frame path: forwarded to the present device (which owns the shared frames).
     [[nodiscard]] InteropSupport interopSupport() const override {
-        return InteropSupport{
-            .exportMemory = false, .exportSemaphores = false, .reason = "not implemented"};
+        return present_.interopSupport();
     }
     [[nodiscard]] std::expected<std::vector<render::SharedFrameHandle>, core::Error>
-    createSharedFrames(render::Extent2D, std::uint32_t, bool, render::HandleKind) override {
-        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    createSharedFrames(render::Extent2D extent, std::uint32_t count, bool exportSemaphores,
+                       render::HandleKind kind) override {
+        return present_.createSharedFrames(extent, count, exportSemaphores, kind);
     }
     [[nodiscard]] std::expected<std::vector<render::SharedFrameHandle>, core::Error>
-    exportSharedFrames(render::HandleKind) override {
-        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    exportSharedFrames(render::HandleKind kind) override {
+        return present_.exportSharedFrames(kind);
     }
-    void destroySharedFrames() override {}
-    [[nodiscard]] std::expected<void, core::Error> presentSharedFrame(std::uint32_t, std::uint64_t,
-                                                                      bool) override {
-        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    void destroySharedFrames() override { present_.destroySharedFrames(); }
+    [[nodiscard]] std::expected<void, core::Error>
+    presentSharedFrame(std::uint32_t slot, std::uint64_t frameNumber, bool gpuSync) override {
+        return present_.presentSharedFrame(slot, frameNumber, gpuSync);
     }
-    void waitForFrameReads() override {}
-    [[nodiscard]] bool waitRenderDone(std::uint64_t, std::chrono::milliseconds) override {
-        return false;
+    void waitForFrameReads() override { present_.waitForFrameReads(); }
+    [[nodiscard]] bool waitRenderDone(std::uint64_t frameNumber,
+                                      std::chrono::milliseconds timeout) override {
+        return present_.waitRenderDone(frameNumber, timeout);
     }
     [[nodiscard]] std::expected<std::vector<glm::vec4>, core::Error>
-    readbackSharedFrame(std::uint32_t) override {
-        return core::makeError(core::ErrorCode::Interop, "not implemented");
+    readbackSharedFrame(std::uint32_t slot) override {
+        return present_.readbackSharedFrame(slot);
     }
 
 private:

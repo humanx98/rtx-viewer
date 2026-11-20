@@ -92,6 +92,8 @@ default is the first available of IMMEDIATE / MAILBOX, i.e. an unlimited frame r
 swapchain format to check the sRGB compensation; `RTX_VIEWER_DUMP_FRAME=<file.ppm>` writes the
 first rendered frame (after the command-line models are loaded) to a PPM file, and
 `RTX_VIEWER_EXIT_AFTER_DUMP=1` closes the window afterwards.
+`RTX_VIEWER_INTEROP_FAIL=buffer|semaphore|runtime` (debug builds) makes a frame-path self-check
+fail or injects a run-time failure on the 100th GPU frame (fallback checks).
 `RTX_VIEWER_SWITCH_TEST=<n>` performs n backend switches (cycling through every supported
 backend in list order) and
 `RTX_VIEWER_VIEWPORT_SWITCH_TEST=<n>` n viewport device changes before the dump;
@@ -120,6 +122,31 @@ recompilation). The first run on a machine takes about half a minute while the v
 `Compiling HIPRT kernels…`; later starts load the cache in about a second. HIPRT lists the HIP
 devices in the Renderer section; its default device is the one with the same PCI address as the
 current Vulkan GPU.
+
+## GPU frame path
+
+By default every rendered frame travels renderer GPU buffer → CPU memory → viewport GPU buffer,
+which costs several milliseconds per frame. When the renderer and the viewport run on the same
+physical GPU, the viewer instead shares the frame on the GPU, in three layered levels shown in
+the **Frame path** section of the Stats panel, each with a checkbox and its availability:
+
+1. **Shared frame buffer**: the renderer writes straight into the viewport's frame memory
+   (Vulkan → Vulkan through an opaque fd, HIPRT → Vulkan through HIP's external memory).
+2. **Shared semaphore**: timeline semaphores order the renderer's write before the viewport's
+   read on the GPU; without it the order is kept by a CPU wait. (ROCm 7.16 cannot import
+   semaphores on Linux, so HIPRT runs with the CPU wait.)
+3. **Frames in flight (2)**: the next frame is traced while the previous one is presented; one
+   frame of latency, off by default.
+
+Before a level can be used, a run-time self-check renders a small frame through the shared
+path and compares it with the CPU path (with a one-second timeout); a level whose check fails is
+shown as unavailable with the reason. A failure at run time drops to the next lower level and is
+logged once. The levels are re-checked after every backend or device change. Startup options
+(environment variables in parentheses): `--frame-path auto|cpu|gpu` (`RTX_VIEWER_FRAME_PATH`),
+`--frame-sync auto|cpu|semaphore` (`RTX_VIEWER_FRAME_SYNC`), `--frames-in-flight 1|2`
+(`RTX_VIEWER_FRAMES_IN_FLIGHT`); `gpu`, `semaphore` and `2` require the level and make startup
+fail with the reason when it is unavailable. The measured GPU trace time keeps its scope (the ray
+dispatch only) on every path; the handover is outside it.
 
 ## Comparing backends
 

@@ -311,18 +311,21 @@ void FramePresenter::drawCallback(const ImDrawList* /*parentList*/, const ImDraw
 
 void FramePresenter::recordDraw(const ImDrawCmd* drawCmd) {
     ImGui_ImplVulkan_RenderState* state = ImGui_ImplVulkan_GetRenderState();
-    if (state == nullptr || !pipeline_ || !frameBuffer_) {
+    const bool external = externalAddress_ != 0;
+    if (state == nullptr || !pipeline_ || (!external && !frameBuffer_)) {
         return;
     }
     const Dispatch& d = *ctx_.dispatch;
     const vk::CommandBuffer cmd{state->CommandBuffer};
     Slot& slot = slots_[currentFrame_];
+    const vk::DeviceAddress frameAddress = external ? externalAddress_ : frameBuffer_.address;
+    const render::Extent2D frameExtent = external ? externalExtent_ : frameExtent_;
 
     // Uniforms for this frame in flight (host-visible, written before the submit).
     const ViewportUniforms uniforms{
-        .frameAddress = frameBuffer_.address,
-        .frameWidth = frameExtent_.width,
-        .frameHeight = frameExtent_.height,
+        .frameAddress = frameAddress,
+        .frameWidth = frameExtent.width,
+        .frameHeight = frameExtent.height,
         .panelOriginX = panelOriginX_,
         .panelOriginY = panelOriginY_,
         .srgbCompensate = isSrgb(pipelineFormat_) ? 1U : 0U,

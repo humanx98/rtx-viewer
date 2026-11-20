@@ -67,7 +67,19 @@ public:
     // `framebufferExtent` is the swapchain size (for the viewport state).
     void draw(std::uint32_t frameIndex, vk::Extent2D framebufferExtent);
 
-    [[nodiscard]] bool hasFrame() const noexcept { return frameExtent_.pixelCount() > 0; }
+    // GPU frame path: draw from a shared slot (by address) instead of the uploaded buffer.
+    void setExternalFrame(vk::DeviceAddress address, render::Extent2D extent) noexcept {
+        externalAddress_ = address;
+        externalExtent_ = extent;
+    }
+    void clearExternalFrame() noexcept {
+        externalAddress_ = 0;
+        externalExtent_ = {};
+    }
+
+    [[nodiscard]] bool hasFrame() const noexcept {
+        return externalAddress_ != 0 || frameExtent_.pixelCount() > 0;
+    }
 
 private:
     static void drawCallback(const ImDrawList* parentList, const ImDrawCmd* cmd);
@@ -93,8 +105,10 @@ private:
     vk::Format pipelineFormat_{vk::Format::eUndefined};
 
     std::vector<Slot> slots_;
-    Buffer frameBuffer_;  // shared RGBA32F frame, device local
+    Buffer frameBuffer_;  // the viewport's own RGBA32F frame (CPU path), device local
     render::Extent2D frameExtent_{};
+    vk::DeviceAddress externalAddress_{0};  // GPU path: the shared slot being drawn
+    render::Extent2D externalExtent_{};
 
     // Per-draw state read by the callback.
     std::uint32_t currentFrame_{0};

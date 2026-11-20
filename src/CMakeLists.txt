@@ -142,6 +142,7 @@ add_executable(rtx-viewer
     app/application.cpp
     app/model_loading.cpp
     app/backends.cpp
+    app/frame_path.cpp
 )
 target_include_directories(rtx-viewer PRIVATE "${RTX_SRC_DIR}")
 target_link_libraries(rtx-viewer PRIVATE

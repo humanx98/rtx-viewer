@@ -2,6 +2,7 @@
 
 #include "render/backend_registry.hpp"
 #include "render/device_info.hpp"
+#include "render/frame_path.hpp"
 #include "render/render_stats.hpp"
 #include "scene/camera.hpp"
 #include "ui/messages.hpp"
@@ -46,6 +47,14 @@ struct UiState {
     std::span<const render::DeviceCandidate> viewportDevices;
     std::optional<std::uint32_t> activeViewportDevice;
     std::optional<std::string> rebuildingViewportName;
+
+    // Frame path section (feature 005): availability from the self-checks, the checkboxes,
+    // the effective configuration; controls are enabled only when idle on the same GPU.
+    render::InteropAvailability interop;
+    render::InteropUserState interopState;
+    render::FrameConfiguration frameConfig;
+    bool interopControlsEnabled{false};
+    bool interopPossible{false};  // renderer and viewport on the same GPU
 };
 
 struct UiActions {
@@ -59,6 +68,7 @@ struct UiActions {
     std::optional<render::BackendId> requestedBackend;     // a supported, non-active entry clicked
     std::optional<std::uint32_t> requestedRendererDevice;  // a selectable, non-active device
     std::optional<std::uint32_t> requestedViewportDevice;  // a presentable, non-active device
+    std::optional<render::InteropUserState> requestedInteropState;  // a checkbox changed
 };
 
 class MainWindow {
@@ -74,6 +84,7 @@ private:
     void drawViewportPanel(const UiState& state, UiActions& actions, const DrawFrameFn& drawFrame);
     void drawRendererSection(const UiState& state, UiActions& actions);
     void drawViewportSection(const UiState& state, UiActions& actions);
+    void drawFramePathSection(const UiState& state, UiActions& actions);
     static void drawDeviceList(std::span<const render::DeviceCandidate> devices,
                                std::optional<std::uint32_t> active, bool enabled,
                                std::optional<std::uint32_t>& requested);

@@ -4,6 +4,7 @@
 #include "render/device_info.hpp"
 #include "render/renderer.hpp"
 #include "render/vulkan_common/frame_targets.hpp"
+#include "render/vulkan_common/imported_frame.hpp"
 #include "render/vulkan_common/scene_accel.hpp"
 #include "render/vulkan_common/vk_internal.hpp"
 #include "render/vulkan_common/vulkan_device.hpp"
@@ -59,6 +60,7 @@ protected:
     [[nodiscard]] virtual vk::PipelineStageFlags2 dispatchStage() const = 0;  // barrier src
 
     [[nodiscard]] VulkanDevice& vulkanDevice() noexcept { return device_; }
+    [[nodiscard]] const ImportedFrame& importedFrame() const noexcept { return imported_; }
     [[nodiscard]] FrameTargets& targets() noexcept { return targets_; }
     [[nodiscard]] SceneAccel& accel() noexcept { return accel_; }
 
@@ -70,6 +72,12 @@ private:
     vk::CommandBuffer frameCommandBuffer_;
     vk::Fence frameFence_;
     bool initialized_{false};
+
+    // GPU frame path state.
+    ImportedFrame imported_;
+    bool submitted_{false};      // a pipelined submit is outstanding on frameFence_
+    double lastGpuTimeMs_{0.0};  // trace time of the last completed frame
+    [[nodiscard]] std::expected<void, core::Error> waitSubmitted();
 };
 
 }  // namespace rtx::render::vulkan_common

@@ -2,6 +2,7 @@
 
 #include "core/error.hpp"
 #include "render/renderer.hpp"
+#include "render/vulkan_common/interop_extensions.hpp"
 #include "render/vulkan_common/vk_internal.hpp"
 #include "viewport/vulkan/frame_presenter.hpp"
 #include "viewport/vulkan/swapchain.hpp"
@@ -55,6 +56,9 @@ public:
     [[nodiscard]] std::uint32_t deviceId() const noexcept { return params_.deviceId; }
     [[nodiscard]] const std::string& deviceName() const noexcept { return deviceName_; }
     [[nodiscard]] vk::Format swapchainFormat() const noexcept { return swapchain_.format(); }
+    [[nodiscard]] const render::vulkan_common::InteropExtensions& interop() const noexcept {
+        return interop_;
+    }
 
 private:
     [[nodiscard]] std::expected<void, core::Error> createDevice();
@@ -85,6 +89,7 @@ private:
 
     bool imguiInitialized_{false};
     FramePresenter presenter_;
+    render::vulkan_common::InteropExtensions interop_;
 };
 
 }  // namespace rtx::viewport::vulkan

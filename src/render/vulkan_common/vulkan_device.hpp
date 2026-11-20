@@ -2,6 +2,7 @@
 
 #include "core/error.hpp"
 #include "render/device_info.hpp"
+#include "render/vulkan_common/interop_extensions.hpp"
 #include "render/vulkan_common/vk_internal.hpp"
 
 #include <cstdint>
@@ -53,6 +54,7 @@ public:
     rayTracingPipelineProperties() const noexcept {
         return rtProps_;
     }
+    [[nodiscard]] const InteropExtensions& interop() const noexcept { return interop_; }
     [[nodiscard]] explicit operator bool() const noexcept { return static_cast<bool>(device_); }
 
 private:
@@ -67,6 +69,7 @@ private:
     std::uint64_t timestampMask_{std::numeric_limits<std::uint64_t>::max()};
     vk::PhysicalDeviceAccelerationStructurePropertiesKHR asProps_;
     vk::PhysicalDeviceRayTracingPipelinePropertiesKHR rtProps_;
+    InteropExtensions interop_;
 };
 
 }  // namespace rtx::render::vulkan_common

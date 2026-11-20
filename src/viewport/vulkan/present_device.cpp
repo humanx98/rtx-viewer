@@ -42,7 +42,8 @@ std::expected<void, core::Error> PresentDevice::createDevice() {
 
     const float priority = 1.0F;
     const vk::DeviceQueueCreateInfo queueInfo{{}, params_.queueFamily, 1, &priority};
-    const std::array extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char*> extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    interop_ = render::vulkan_common::queryInteropExtensions(physicalDevice_, extensions);
 
     vk::PhysicalDeviceVulkan13Features vk13;
     vk13.dynamicRendering = VK_TRUE;
@@ -50,6 +51,7 @@ std::expected<void, core::Error> PresentDevice::createDevice() {
     vk13.shaderDemoteToHelperInvocation = VK_TRUE;  // `discard` in present_frame.frag
     vk::PhysicalDeviceVulkan12Features vk12;
     vk12.bufferDeviceAddress = VK_TRUE;
+    vk12.timelineSemaphore = VK_TRUE;  // GPU frame path handover
     vk12.pNext = &vk13;
     vk::PhysicalDeviceFeatures2 features2;
     features2.features.shaderInt64 = VK_TRUE;

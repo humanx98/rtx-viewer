@@ -53,6 +53,7 @@ add_library(rtx_vulkan_common STATIC
     render/vulkan_common/scene_accel.cpp
     render/vulkan_common/frame_targets.cpp
     render/vulkan_common/vulkan_renderer_base.cpp
+    render/vulkan_common/imported_frame.cpp
 )
 target_include_directories(rtx_vulkan_common PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_vulkan_common
@@ -112,6 +113,7 @@ add_library(rtx_viewport_vulkan STATIC
     viewport/vulkan/swapchain.cpp
     viewport/vulkan/frame_presenter.cpp
     viewport/vulkan/present_device.cpp
+    viewport/vulkan/shared_frame.cpp
 )
 target_include_directories(rtx_viewport_vulkan PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_viewport_vulkan

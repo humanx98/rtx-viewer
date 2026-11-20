@@ -43,14 +43,19 @@ std::expected<void, core::Error> VulkanDevice::create(const VulkanInstance& inst
     vk13.pNext = spec.featureChain;
     vk::PhysicalDeviceVulkan12Features vk12;
     vk12.bufferDeviceAddress = VK_TRUE;
+    vk12.timelineSemaphore = VK_TRUE;  // GPU frame path handover (core 1.2)
     vk12.pNext = &vk13;
     vk::PhysicalDeviceFeatures2 features2;
     features2.features.shaderInt64 = VK_TRUE;
     features2.pNext = &vk12;
 
+    // Optional interop extensions of the GPU frame path (feature 005).
+    std::vector<const char*> extensions = spec.extensions;
+    interop_ = queryInteropExtensions(physicalDevice_, extensions);
+
     const float priority = 1.0F;
     const vk::DeviceQueueCreateInfo queueInfo{{}, queueFamily_, 1, &priority};
-    vk::DeviceCreateInfo createInfo{{}, queueInfo, {}, spec.extensions, nullptr};
+    vk::DeviceCreateInfo createInfo{{}, queueInfo, {}, extensions, nullptr};
     createInfo.pNext = &features2;
     RTX_VK_ASSIGN(device_, unwrap(physicalDevice_.createDevice(createInfo), "vkCreateDevice"));
     dl_.init(static_cast<VkInstance>(instance.impl().instance), instance.impl().getInstanceProcAddr,

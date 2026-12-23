@@ -43,8 +43,8 @@ these back one after the other, newest first, and says each time what it was.
 2. **Given** a change through the chat, **When** it is done, **Then** the Stats panel shows it, and the other way round.
 3. **Given** a value that is not possible, such as the integrated GPU for rendering, **When** it is asked for,
    **Then** nothing changes and the answer has the reason.
-4. **Given** rendering is paused, **When** a setting, the scene or the camera changes, **Then** one new picture is
-   traced and it stays paused.
+4. **Given** rendering is paused, **When** the scene, the camera, the renderer or the viewport GPU changes, **Then** one new
+   picture is traced and it stays paused.
 
 ### User Story 3 - Move the camera by asking (Priority: P1)
 
@@ -119,7 +119,8 @@ these back one after the other, newest first, and says each time what it was.
 - **FR-009**: The result MUST be reported when the change is finished, and a failure with what is in use now.
 - **FR-010**: A GPU MUST be found by a unique part of its name, or as "discrete" or "integrated".
 - **FR-011**: Changing the backend keeps the physical GPU when it can be used, as in the Stats panel.
-- **FR-012**: The settings MUST also work while the window is minimised.
+- **FR-012**: The settings MUST also work while the window is minimised, except the viewport GPU: the window has no area then, so
+  neither the new GPU nor the old one could present. It is refused with this reason; undo keeps the step for later.
 
 ### Camera
 

@@ -6,11 +6,11 @@ They add to [commands of 010](../../010-scene-commands/contracts/commands.md), t
 
 | Command | Effect | Local model | MCP tool |
 |---------|--------|-------------|----------|
-| `/clear` | Remove all meshes and instances | `clear_scene` | `clear_scene` |
+| `/clear` | Remove all meshes and instances | `delete_everything` | `clear_scene` |
 | `/hide <instance>`, `/show <instance>` | Take it out of the image, bring it back | `hide`, `show` | `set_visible` |
 | `/snapshot [name]` | Save the Viewport as PNG in `snapshots/` | `save_snapshot` | `save_snapshot` |
 | `/settings` | All settings, frame rate, trace time | `show_settings` | `get_settings` |
-| `/set <setting> <value>` | Change one | `set_vsync`, `set_backend`, `set_gpu`, `set_frame_path` | `change_setting` |
+| `/set <setting> <value>` | Change one | `set` | `change_setting` |
 | `/pause`, `/resume` | The same as `/set pause on`, `off` | `pause`, `resume` | `change_setting` |
 | `/camera` | Position, target, distance, angles | `show_camera` | `get_camera` |
 | `/camera position <x> <y> <z>` | Put it there; it looks at the same target | `camera_position` | `place_camera` |
@@ -25,8 +25,7 @@ They add to [commands of 010](../../010-scene-commands/contracts/commands.md), t
 - `<setting>` and its values are in [data-model.md](../data-model.md). A GPU is given by a unique part of its name, or as
   `discrete` or `integrated`.
 - Fixed views: front is +Z, right is +X, top is +Y.
-- The names for the local model can still change with the measurements; the schema is
-  `prompts/simple_mode_schema.json`.
+- The schema for the local model is `prompts/simple_mode_schema.json`; the measurements are in [phrases.md](../phrases.md).
 - `take_snapshot` of 012 stays: it lets Claude look and saves nothing.
 
 ## Answers

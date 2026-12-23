@@ -4,7 +4,7 @@ A C++23 desktop viewer for Linux and Windows, for comparing the ray tracing
 performance of several GPU backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a dockable viewport
 rendered as world-space surface normals, lets you orbit (mouse) and move (WASD) the camera, and
 displays the GPU time of the ray dispatch for the active backend. Models are loaded, placed,
-repeated and deleted with text commands or with ordinary Ukrainian sentences, which a language model on
+repeated, hidden and deleted, the camera is moved and the settings are changed with text commands or with ordinary Ukrainian sentences, which a language model on
 your machine or [Claude](#claude) understands. The first backend is the
 Vulkan ray tracing pipeline (`VK_KHR_ray_tracing_pipeline`); Vulkan ray query and HIPRT follow.
 
@@ -91,6 +91,7 @@ under `third_party/` (git submodules) is exempt.
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
 | Assistant → `Enter` or `Send` | Run the command in the input field (`/help`), or put its text into the history (`Shift+Enter`: new line) |
 | Assistant → hold `Hold to talk` | Record speech while the button is held; the text is added to the input field |
+| Assistant → `Send speech at once` | Send the recognised text when the button is released (off at every start); what is in the input field stays there |
 | `Ctrl+Q` | Quit |
 
 `rtx-viewer [--backend vulkan-rt|vulkan-rq|hiprt] [--gpu <text>] [--viewport-gpu <text>] [model.obj ...]`
@@ -116,8 +117,9 @@ MAILBOX), while with vsync the GPU is idle most of the time, may lower its clock
 longer trace times.
 
 **Pause** at the top of the Stats panel stops rendering while you do not need it, so that the GPU is
-almost idle; the button then reads **Resume**. The last frame stays visible, the camera does not move,
-and no trace time or frame rate is shown. Everything else keeps working, including the Assistant.
+almost idle; the button then reads **Resume**. The last frame stays visible, mouse and keys do not move the camera,
+and no trace time or frame rate is shown. Everything else keeps working, including the Assistant: a change of the scene or the camera
+through the chat traces one new picture.
 A single new frame is rendered when the picture has to change: after resizing the Viewport, opening a
 model, changing the scene with a command or choosing another backend or GPU. The viewer always starts unpaused.
 
@@ -174,14 +176,18 @@ FLAC) as if they were spoken and logs the result; the other variables are listed
 ### Sentences
 
 Write or dictate in Ukrainian what should happen, for example «Додай чайник і підніми його на 0,5». A
-language model turns the sentence into scene commands, the viewer checks and runs them, and the chat shows
+language model turns the sentence into commands for scene, camera and settings, the viewer checks and runs them, and the chat shows
 every command with its result. One `/undo` takes back everything one sentence did.
 
 - Every message is understood on its own. Name the object each time: "it" and "a bit more" are known only
   within one sentence.
-- The model knows the names in the scene and in the model list, not positions, sizes or the camera. Right is
+- «Сховай куб і подивись зверху», «Покажи Люсі повністю», «Підійди камерою вдвічі ближче», «Вимкни vsync», «Перемкнись на
+  HIPRT», «Збережи знімок під назвою вежа», «Очисти сцену» work too.
+- The scene is only cleared when the sentence has words for it, such as "очисти" or "видали все"; otherwise the viewer
+  refuses, whatever the model answers.
+- The model knows the names in the scene and in the model list, not positions, sizes or the place of the camera. Right is
   +X, up is +Y, towards you is +Z of the scene.
-- What is not a scene command (colours, light, "on top of the cube") is refused, and then nothing changes,
+- What is not a command (colours, light, "on top of the cube", the angle of view) is refused, and then nothing changes,
   also when another part of the sentence would be possible.
 - When a command fails, the ones before it stay, the ones after it are not tried, and the answer says so.
 - The model can be wrong, in about one of ten new sentences. Look at the shown commands, and use `/undo`.
@@ -226,7 +232,8 @@ when it reports paid usage. **Money could still be charged when you have switche
 in your Claude account**: the first message beyond the limit may be counted before the viewer sees it. Switch that off
 in the settings of your account to be sure.
 
-**What Claude can do**: only use the tools of the viewer. It has no files, no commands, no web, none of your
+**What Claude can do**: only use the tools of the viewer. They can save new pictures into `snapshots/` and nothing else on
+the disk. It has no other files, no commands, no web, none of your
 other MCP servers, and none of your settings, hooks or plugins of Claude Code. The process ends with each
 message, with **Stop** and with the viewer, also when the viewer crashes.
 
@@ -275,7 +282,18 @@ is answered with the correct usage.
 | `/rename <object> <name>` | Rename a mesh or an instance |
 | `/delete instance <instance>` | Delete one instance; its mesh stays loaded, also without instances |
 | `/delete mesh <mesh>` | Delete a mesh with all its instances and free its memory |
-| `/undo` | Take the last change of the scene back (up to 100) |
+| `/clear` | Delete all meshes and instances; camera and settings stay |
+| `/hide <instance>`, `/show <instance>` | Take an instance out of the picture without deleting it, and bring it back |
+| `/camera` | Position, target, distance and angles |
+| `/camera position <x> <y> <z>`, `/camera look <x> <y> <z>` | Put the camera at a point; turn it to a point |
+| `/camera orbit <right> [up]` | Move it around its target, in degrees; negative: left, down |
+| `/camera closer [factor]`, `/camera farther [factor]` | Divide or multiply the distance; 1.5 times without a number |
+| `/camera front`, `back`, `left`, `right`, `top`, `bottom` | Look from this side: front is +Z, right is +X |
+| `/camera frame <object>`, `/camera reset` | Show all of an object from the present direction; the view of the start |
+| `/settings` | All settings with their possible values, frame rate and trace time |
+| `/set <setting> <value>`, `/pause`, `/resume` | Change a setting, see below |
+| `/snapshot [name]` | Save the picture of the Viewport as PNG in `snapshots/` |
+| `/undo` | Take the last change back: scene, camera or setting (up to 100) |
 
 A **mesh** is a loaded model, for example `lucy`; an **instance** is one appearance of it in the scene, for
 example `lucy_1`. All instances of a mesh share its geometry in RAM and in video memory, so another one
@@ -289,10 +307,21 @@ an instance around its centre, around the axes of the scene in the order X, Y, Z
 A model that is loaded already is not loaded again: `/add mesh` points to `/add instance`, and
 `File → Open OBJ…` and the command line add an instance.
 
-`/undo` also takes back a model opened with `File → Open OBJ…`, but not the models of the command line,
-the camera or settings. There is no redo, and the scene is not saved.
+`/set` has the settings of the Stats panel, and both always agree: `pause`, `vsync`, `shared-buffer` and `shared-semaphore`
+are `on` or `off`, `frames-in-flight` is `1` or `2`, `backend` is `vulkan-rt`, `vulkan-rq` or `hiprt`, and `gpu` and
+`viewport-gpu` take a part of the name, or `discrete` or `integrated`. What is not possible is refused with the
+reason. The viewport GPU cannot be changed while the window is minimized.
 
-After `/delete mesh`, `/undo` reads the file again and brings back the mesh with all its instances. If the
+`/undo` takes back the last change, whatever it was. One message is one step, also when it changed scene, camera and
+settings. Movements with mouse and keys with nothing else between them are one step, and so is each click in the
+Stats panel, or a model opened with `File → Open OBJ…`. The models of the command line stay. A setting that cannot be brought back is
+named and skipped. There is no redo, and the scene is not saved.
+
+A snapshot has the size of the Viewport and shows the scene only. Without a name it gets date and time. An existing file is
+never replaced: the new one gets a number. The name cannot contain a folder. `snapshots/` is ignored by git, and `/undo`
+does not delete files.
+
+After `/delete mesh` or `/clear`, `/undo` reads the file again and brings back the mesh with all its instances. If the
 file is missing or damaged, the answer names it and nothing changes: put it back and repeat `/undo`; until
 then, earlier changes cannot be taken back either. If the file has other content by now, the instances come
 back with the new content at the same places, and the answer says so. With HIPRT, the HIP runtime may keep

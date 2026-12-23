@@ -109,3 +109,14 @@ RX 6800M + integrated Radeon, driver 26.10.1, Vulkan SDK 1.4.370, MSVC 14.51.
 - **Rationale**: *measured*: it has the Ukrainian alphabet, `’`, `ʼ`, `« »`, `„ “`, `–`, `—`, `…`, `№`;
   only `₴` is missing. No new file has to be added. Dear ImGui loads glyphs on demand, so no ranges
   have to be listed. If the file cannot be read, the default font stays and a warning is logged.
+
+## R10. No Russian in the recognised text
+
+- *Measured*: with the language set to Ukrainian the model still wrote a Russian letter now and then,
+  for example `выберетеся` instead of `виберетеся`. The language is only a hint to the model.
+- **Decision**: a logits filter forbids every token with `ё ъ ы э` before the model chooses, also when
+  the two bytes of a letter are split over two tokens. The model then takes its next best spelling.
+  Automatic detection compares only the probabilities of Ukrainian and English.
+- **Alternatives**: replacing letters in the finished text (`ы` → `и`) would keep Russian spellings;
+  `suppress_regex` of the library checks the whole vocabulary at every step and does not see split letters.
+- **Limit**: a Russian word written only with letters that both alphabets have is not recognised as Russian.

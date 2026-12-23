@@ -96,6 +96,12 @@ the version before the feature; no speech library is started and no model is loa
   input field.
 - The window stayed for several seconds when it was closed during recognition on the CPU: research R6.
 
+- The owner saw Russian letters in dictated text. Reproduced with a vocabulary of Russian sentences:
+  `выберетеся` in the first Ukrainian file, with the language set to Ukrainian and to detection. After
+  the change of research R10 the five test files have no Russian letter with either setting, the word is
+  `виберетеся`, and the recognition time is the same. `ctest` 113/113 in both presets. Not tested with
+  Russian speech or with the owner's voice.
+
 ## Open
 
 - Live microphone, M1-M5 (T023).

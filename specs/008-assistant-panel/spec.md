@@ -173,6 +173,9 @@ The user picks where recognition runs (a GPU or the CPU) and the language, and c
 - **FR-014**: The user MUST be able to choose a GPU or the CPU. The default is the discrete GPU. If the
   GPU cannot be used, the CPU MUST be used and the reason shown.
 - **FR-015**: The user MUST be able to choose Ukrainian (default), English or automatic detection.
+  Automatic detection MUST choose between these two languages only.
+- **FR-015a**: Russian is not supported. Recognised text MUST NOT contain the letters `ё ъ ы э`, with
+  any language setting.
 - **FR-016**: Terms from a text file that the user edits by hand MUST be given to the recogniser. A
   change MUST take effect with the next phrase. If the list is too long, the panel MUST say so.
 - **FR-017**: Loading and recognition MUST NOT block the window. The model MUST be loaded at the first

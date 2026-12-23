@@ -1,5 +1,6 @@
 #include "speech/audio_clip.hpp"
 #include "speech/model_download.hpp"
+#include "speech/russian_letters.hpp"
 #include "speech/speech_device.hpp"
 #include "speech/speech_model.hpp"
 #include "speech/text.hpp"
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace rtx::speech;
@@ -81,6 +83,21 @@ TEST_CASE("clips that are too short or silent are not usable", "[speech]") {
 TEST_CASE("trimming keeps UTF-8 text intact", "[speech]") {
     CHECK(trimmed("  \t\r\n ").empty());
     CHECK(trimmed(" Привіт, світе \n") == "Привіт, світе");
+}
+
+TEST_CASE("Russian letters are recognised, Ukrainian ones are not", "[speech]") {
+    for (const char* letter : {"ё", "ъ", "ы", "э", "Ё", "Ъ", "Ы", "Э"}) {
+        CAPTURE(letter);
+        CHECK(hasRussianLetter(letter));
+        CHECK(hasRussianLetter(std::string{"ви в"} + letter + "беретеся"));
+        CHECK(hasRussianLetter(std::string_view{letter}.substr(1), letter[0]));
+    }
+    CHECK_FALSE(hasRussianLetter("абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"));
+    CHECK_FALSE(hasRussianLetter("АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ"));
+    CHECK_FALSE(hasRussianLetter("з'їзд, об’єкт — Vulkan swapchain"));
+    CHECK_FALSE(hasRussianLetter(""));
+    CHECK_FALSE(hasRussianLetter("", '\xD1'));
+    CHECK_FALSE(hasRussianLetter("\x8F", '\xD1'));  // я
 }
 
 TEST_CASE("the vocabulary has one term per line", "[speech]") {

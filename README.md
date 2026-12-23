@@ -144,7 +144,8 @@ continues where it stopped. After that no network is needed. Other
 and then stays in the memory of the chosen device; choosing another model or device frees it.
 
 **Voice settings** has the model, the device (the discrete GPU by default, other GPUs, the CPU) and
-the language (Ukrainian by default, English, detection). When the GPU cannot load the model, the CPU
+the language (Ukrainian by default, English, or detection between these two). Russian is not
+supported: recognition cannot write the letters `ё ъ ы э`. When the GPU cannot load the model, the CPU
 is used and the panel says so.
 
 Do not compare backends while speech is being recognised on the same GPU: trace times are then up

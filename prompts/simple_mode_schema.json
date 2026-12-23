@@ -1,0 +1,18 @@
+{"type":"object","properties":{"operations":{"type":"array","minItems":1,"maxItems":16,"items":{"anyOf":[
+  {"type": "object", "properties": {"op": {"const": "add"}, "model": {"type": "string"}, "name": {"type": "string"}}, "required": ["op", "model", "name"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "delete_instance"}, "instance": {"type": "string"}}, "required": ["op", "instance"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "delete_mesh"}, "mesh": {"type": "string"}}, "required": ["op", "mesh"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "rename"}, "object": {"type": "string"}, "name": {"type": "string"}}, "required": ["op", "object", "name"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "move"}, "instance": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}, "required": ["op", "instance", "x", "y", "z"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "set_position"}, "instance": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}, "required": ["op", "instance", "x", "y", "z"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "rotate"}, "instance": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}, "required": ["op", "instance", "x", "y", "z"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "set_rotation"}, "instance": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}, "required": ["op", "instance", "x", "y", "z"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "scale_by"}, "instance": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}, "required": ["op", "instance", "x", "y", "z"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "set_scale"}, "instance": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}, "required": ["op", "instance", "x", "y", "z"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "set_matrix"}, "instance": {"type": "string"}, "rows": {"type": "array", "items": {"type": "number"}, "minItems": 12, "maxItems": 12}}, "required": ["op", "instance", "rows"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "undo"}}, "required": ["op"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "list_scene"}}, "required": ["op"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "list_models"}}, "required": ["op"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "describe"}, "object": {"type": "string"}}, "required": ["op", "object"], "additionalProperties": false},
+  {"type": "object", "properties": {"op": {"const": "cannot"}, "reason": {"enum": ["unknown_object", "unsupported", "unclear"]}}, "required": ["op", "reason"], "additionalProperties": false}
+]}}},"required":["operations"],"additionalProperties":false}

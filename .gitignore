@@ -33,3 +33,4 @@ Thumbs.db
 # Models of the user (feature 010)
 /assets/*
 !/assets/README.md
+__pycache__/

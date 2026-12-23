@@ -162,10 +162,14 @@ disabled explains to the user why they cannot be chosen instead of silently hidi
   optional; `std::print` is the baseline logging facility.
 - The UI font MUST contain the Ukrainian alphabet and MUST have a licence that allows
   redistribution. Approved: Roboto Medium (Apache License 2.0) from the Dear ImGui submodule.
-- Files too large for the repository (speech models) MUST NOT be committed. The application MAY
-  download them, only after the user asks for it in the UI, over HTTPS from a pinned revision, and
-  MUST check the result. The download uses the `curl` command-line tool of the system: part of
-  Windows, an optional run-time tool on Linux. Everything except the download MUST work offline.
+- Files too large for the repository (speech models, language models) MUST NOT be committed. The
+  application MAY download them, only after the user asks for it in the UI, over HTTPS from a pinned
+  revision, and MUST check the result. The download uses the `curl` command-line tool of the system:
+  part of Windows, an optional run-time tool on Linux. Everything except the download MUST work offline.
+- The language model runs in `llama-server` of llama.cpp (MIT licence), a separate program that is not
+  linked and not built here. It is delivered like the models: the official release archive of one pinned
+  build for the platform, downloaded on request, checked by its SHA-256 before it is unpacked with the
+  `tar` tool of the system, and kept outside git. No other downloaded program may be started.
 - System-level dependencies on every platform are: a Vulkan SDK or system Vulkan loader with
   headers, `glslc` (or `glslangValidator`) and the SPIR-V headers with their CMake package (needed
   by whisper.cpp, part of the Vulkan SDK), and HIP for the HIPRT backend (ROCm on Linux, the HIP SDK
@@ -190,8 +194,9 @@ hard-failing configuration beats discovering a missing SDK at link time.
 - All CPU-side logic MUST have Catch2 unit tests, at minimum: bounding-box computation and
   normalization matrix, OBJ parsing through the `MeshLoader` interface, scene add/remove/edit
   operations, undo, text commands, model lookup, device list filtering, and the assistant logic
-  (draft and history, vocabulary, model list, recording rules).
-- Unit tests MUST run without a GPU, a display, a microphone, a speech model or a network, and
+  (draft and history, vocabulary, model lists, recording rules, what the language model is told and how
+  its answer becomes operations).
+- Unit tests MUST run without a GPU, a display, a microphone, a speech or language model or a network, and
   without HIP or Vulkan runtime libraries present, on every supported platform. Tests MUST be runnable via `ctest` from the
   build directory.
 - GPU rendering paths are verified manually in this phase. Automated GPU or image-comparison
@@ -208,18 +213,26 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
   Voice input MUST stay optional: writing works without a microphone and without a speech model.
 - Text commands (messages that start with `/`) MUST work without any AI model. A command is only a
   way to write a scene operation: logic that another caller would need too belongs to the operation.
+- Ordinary sentences MAY be turned into scene operations by a language model on the user's machine; text
+  MUST NOT leave it. The model only proposes: its answer is data that is checked like a command of the
+  user, and it reaches the scene only through the scene operations. The chat MUST show what was
+  understood as text commands, and everything one message did MUST be one step of undo.
+- The process of the language model MUST be started by the viewer without a window, only when a message
+  needs it, MUST listen on the loopback address only and require a key that is new at every start, MUST
+  end after a time without use, and MUST NOT outlive the viewer, however the viewer ends. The operating
+  system has to guarantee the last point (a job object on Windows, a parent-death signal on Linux).
 - Speech MUST be recognised on the user's machine. Recorded audio MUST NOT leave the process and
   MUST NOT be written to disk. The microphone MUST record only while the user holds the record
   button.
 - Recognised text MUST NOT be sent or acted upon before the user confirms it.
-- Loading a model, recognising speech, opening the microphone and downloading MUST NOT block the UI
-  thread. No speech resource (video memory, second `VkInstance`, microphone) is taken before the
+- Loading a model, recognising speech, asking the language model, opening the microphone and downloading
+  MUST NOT block the UI thread. No speech resource (video memory, second `VkInstance`, microphone) is taken before the
   user first uses voice input.
 - Types of the speech and audio libraries MUST NOT appear outside their implementation directories;
   shared code depends on plain project interfaces, as in Principle II.
-- Speech may use any GPU, integrated ones included, or the CPU; Principle VI covers renderers only.
-  Speech on the renderer's GPU changes measured times while it runs, so the UI MUST show when
-  recognition is active.
+- Speech and the language model may use any GPU, integrated ones included, or the CPU; Principle VI
+  covers renderers only. On the renderer's GPU they change measured times while they run, so the UI MUST
+  show when they are active.
 
 Rationale: the assistant is the future way to control the scene. It must not cost anything to a user
 who only compares backends, and a private microphone recording must stay private.
@@ -251,9 +264,11 @@ who only compares backends, and a private microphone recording must stay private
   `VkInstance`, device query and helpers shared by Vulkan implementations only,
   `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `operations` for the scene
   operations, `speech` for the speech and
-  microphone interfaces, `speech/whisper`, `speech/miniaudio`, `assistant`, `ui`, `app`),
-  `shaders/` for GLSL, `config/` for files the user edits, `models/` for downloaded speech models
-  (not in git), `assets/` for the user's own meshes (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
+  microphone interfaces, `speech/whisper`, `speech/miniaudio`, `language` for the language model
+  interface, `language/llama_server` for its process, `assistant`, `ui`, `app`),
+  `shaders/` for GLSL, `prompts/` for the instructions of the language model, `config/` for files the
+  user edits, `models/` for downloaded models and `llama-server` (not in git), `tools/` for developer
+  scripts, `assets/` for the user's own meshes (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
   public headers of `render/vulkan_common` (opaque instance handle) may be included from
   shared code; its internal header is for Vulkan implementation directories.
 
@@ -286,7 +301,13 @@ who only compares backends, and a private microphone recording must stay private
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.3.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+**Version**: 2.4.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+
+Amendment 2.4.0 (2026-12-23): Principle IX allows a local language model that turns sentences into scene
+operations and sets the rules for its process; Principle VII describes how `llama-server` and the model
+files are delivered; Principle VIII and the repository layout name the new parts. Rationale: the owner
+wants to control the scene in ordinary sentences, with everything on the user's machine. A separate process
+can give back all of its memory, and a failure in it cannot end the viewer. Existing code needs no migration.
 
 Amendment 2.3.0 (2026-12-23): Principle V separates meshes from their instances and demands real instancing
 on every backend; "duplicate" is replaced by "add an instance". Rationale: a copy of an object uploaded its

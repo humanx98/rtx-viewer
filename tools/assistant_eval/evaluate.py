@@ -129,9 +129,10 @@ class Server:
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
         self.key = secrets.token_hex(16)
+        self.body = json.loads(args.body)
         command = [str(pathlib.Path(args.server).resolve()), "-m", args.model, "-c", str(args.context), "-np", "1", "--host", "127.0.0.1",
                    "--port", str(self.port), "--api-key", self.key, "--no-ui", "--offline", "--no-mmproj",
-                   "--reasoning", "off", "--fit", "off", "--cache-ram", "0", *args.extra.split()]
+                   "--reasoning", "off", "--reasoning-budget", "0", "--fit", "off", "--cache-ram", "0", *args.extra.split()]
         command += ["-dev", "none", "-ngl", "0"] if args.device == "cpu" else ["-dev", args.device, "-ngl", "all"]
         self.log = open(args.log, "wb")
         start = time.perf_counter()
@@ -149,7 +150,7 @@ class Server:
         self.load_seconds = time.perf_counter() - start
 
     def chat(self, messages, mode):
-        body = {"messages": messages, "temperature": 0, "max_tokens": 700, "cache_prompt": True}
+        body = {"messages": messages, "temperature": 0, "max_tokens": 700, "cache_prompt": True, **self.body}
         if mode == "schema":
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": SCHEMA}}
         else:
@@ -211,12 +212,17 @@ def main():
     p.add_argument("--limit", type=int, default=0, help="only every n-th phrase so that about this many run")
     p.add_argument("--context", type=int, default=4096)
     p.add_argument("--extra", default="", help="more arguments for llama-server")
+    p.add_argument("--body", default="{}", help="more fields of every request, as JSON")
+    p.add_argument("--prompt", help="other instructions than prompts/simple_mode.txt")
     p.add_argument("--log", default="llama-server.log")
     p.add_argument("--out", help="write the results as JSON")
     p.add_argument("--verbose", action="store_true")
     args = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
+    if args.prompt:
+        global PROMPT
+        PROMPT = pathlib.Path(args.prompt).read_text(encoding="utf-8")
     data = json.loads((pathlib.Path(__file__).parent / "phrases.json").read_text(encoding="utf-8"))
     models = data["models"]
     server = Server(args)

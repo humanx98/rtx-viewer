@@ -1,0 +1,176 @@
+{
+ "model": "Qwen3.5-4B-Q4_K_M.gguf",
+ "device": "cpu",
+ "context": 4096,
+ "load_seconds": 3.3,
+ "runs": [
+  {
+   "mode": "schema",
+   "set": "test",
+   "phrases": 7,
+   "ok": 6,
+   "refused": 0,
+   "wrong": 1,
+   "wrong_delete": 0,
+   "wrong_query": 0,
+   "first_request_seconds": 17.74,
+   "prompt_tokens": 1309,
+   "median_seconds": 2.99,
+   "longest_seconds": 9.741,
+   "memory_mb": {
+    "gpu_dedicated": 2.0,
+    "gpu_shared": 1.0,
+    "private": 2165.0,
+    "working_set": 4498.0
+   },
+   "rows": [
+    {
+     "id": "t01",
+     "verdict": "ok",
+     "seconds": 2.923,
+     "commands": [
+      "/add mesh teapot"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "teapot",
+        "name": ""
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t08",
+     "verdict": "ok",
+     "seconds": 4.566,
+     "commands": [
+      "/move cube_1 0 -0.25 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "cube_1",
+        "x": 0,
+        "y": -0.25,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t15",
+     "verdict": "ok",
+     "seconds": 4.424,
+     "commands": [
+      "/rotation cube_1 0 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_rotation",
+        "instance": "cube_1",
+        "x": 0,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t22",
+     "verdict": "ok",
+     "seconds": 2.987,
+     "commands": [
+      "/delete instance lucy_2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "lucy_2"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t29",
+     "verdict": "ok",
+     "seconds": 2.059,
+     "commands": [
+      "/undo"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "undo"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t36",
+     "verdict": "wrong",
+     "seconds": 9.741,
+     "commands": [
+      "/add mesh cube",
+      "/add mesh lucy",
+      "/scale lucy_1 0.5 0.5 0.5",
+      "/move lucy_1 2 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "cube",
+        "name": ""
+       },
+       {
+        "op": "add",
+        "model": "lucy",
+        "name": ""
+       },
+       {
+        "op": "set_scale",
+        "instance": "new",
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.5
+       },
+       {
+        "op": "move",
+        "instance": "new",
+        "x": 2,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t43",
+     "verdict": "ok",
+     "seconds": 2.527,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

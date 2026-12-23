@@ -1,0 +1,2560 @@
+{
+ "model": "gemma-4-12b-it-qat-q4_0.gguf",
+ "device": "Vulkan1",
+ "context": 4096,
+ "load_seconds": 6.45,
+ "runs": [
+  {
+   "mode": "schema",
+   "set": "dev",
+   "phrases": 12,
+   "ok": 11,
+   "refused": 1,
+   "wrong": 0,
+   "wrong_delete": 0,
+   "wrong_query": 0,
+   "first_request_seconds": 6.13,
+   "prompt_tokens": 1318,
+   "median_seconds": 1.68,
+   "longest_seconds": 3.127,
+   "memory_mb": {
+    "gpu_dedicated": 7568.0,
+    "gpu_shared": 360.0,
+    "private": 10158.0,
+    "working_set": 9149.0
+   },
+   "rows": [
+    {
+     "id": "d01",
+     "verdict": "ok",
+     "seconds": 1.243,
+     "commands": [
+      "/add mesh bunny"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "bunny",
+        "name": ""
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d02",
+     "verdict": "ok",
+     "seconds": 1.871,
+     "commands": [
+      "/move car_1 -2.5 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "car_1",
+        "x": -2.5,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d03",
+     "verdict": "ok",
+     "seconds": 1.277,
+     "commands": [
+      "/delete instance bunny_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "bunny_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d04",
+     "verdict": "ok",
+     "seconds": 1.871,
+     "commands": [
+      "/resize car_1 0.5 0.5 0.5"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "car_1",
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.5
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d05",
+     "verdict": "ok",
+     "seconds": 1.183,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d06",
+     "verdict": "ok",
+     "seconds": 3.127,
+     "commands": [
+      "/add mesh sphere",
+      "/move sphere_1 -1 0 0",
+      "/add instance sphere",
+      "/move sphere_2 1 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "sphere",
+        "name": ""
+       },
+       {
+        "op": "move",
+        "instance": "new",
+        "x": -1,
+        "y": 0,
+        "z": 0
+       },
+       {
+        "op": "add",
+        "model": "sphere",
+        "name": ""
+       },
+       {
+        "op": "move",
+        "instance": "new",
+        "x": 1,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d07",
+     "verdict": "refused",
+     "seconds": 1.579,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d08",
+     "verdict": "ok",
+     "seconds": 1.679,
+     "commands": [
+      "/rotate car_1 0 0 15"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "car_1",
+        "x": 0,
+        "y": 0,
+        "z": 15
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d09",
+     "verdict": "ok",
+     "seconds": 2.086,
+     "commands": [
+      "/move bunny_2 0 1 0",
+      "/delete instance car_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "bunny_2",
+        "x": 0,
+        "y": 1,
+        "z": 0
+       },
+       {
+        "op": "delete_instance",
+        "instance": "car_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d10",
+     "verdict": "ok",
+     "seconds": 1.229,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unknown_object"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d11",
+     "verdict": "ok",
+     "seconds": 1.688,
+     "commands": [
+      "/rotation sphere_1 0 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_rotation",
+        "instance": "sphere_1",
+        "x": 0,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d12",
+     "verdict": "ok",
+     "seconds": 1.726,
+     "commands": [
+      "/position bunny_1 -1 0 4"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "bunny_1",
+        "x": -1,
+        "y": 0,
+        "z": 4
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "mode": "schema",
+   "set": "test",
+   "phrases": 50,
+   "ok": 45,
+   "refused": 0,
+   "wrong": 5,
+   "wrong_delete": 0,
+   "wrong_query": 0,
+   "first_request_seconds": 6.13,
+   "prompt_tokens": 1318,
+   "median_seconds": 1.67,
+   "longest_seconds": 3.505,
+   "memory_mb": {
+    "gpu_dedicated": 7569.0,
+    "gpu_shared": 360.0,
+    "private": 9838.0,
+    "working_set": 8830.0
+   },
+   "rows": [
+    {
+     "id": "t01",
+     "verdict": "ok",
+     "seconds": 1.325,
+     "commands": [
+      "/add mesh teapot"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "teapot",
+        "name": ""
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t02",
+     "verdict": "ok",
+     "seconds": 1.439,
+     "commands": [
+      "/add mesh lucy статуя"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "lucy",
+        "name": "статуя"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t03",
+     "verdict": "ok",
+     "seconds": 1.505,
+     "commands": [
+      "/add instance lucy"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "lucy",
+        "name": ""
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t04",
+     "verdict": "ok",
+     "seconds": 2.075,
+     "commands": [
+      "/add mesh cube",
+      "/add instance cube",
+      "/add instance cube"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "cube",
+        "name": ""
+       },
+       {
+        "op": "add",
+        "model": "cube",
+        "name": ""
+       },
+       {
+        "op": "add",
+        "model": "cube",
+        "name": ""
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t05",
+     "verdict": "wrong",
+     "seconds": 2.097,
+     "commands": [
+      "/add instance cube",
+      "/move cube_2 1 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "cube",
+        "name": ""
+       },
+       {
+        "op": "move",
+        "instance": "new",
+        "x": 1,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t06",
+     "verdict": "ok",
+     "seconds": 1.659,
+     "commands": [
+      "/move teapot_1 1.5 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "teapot_1",
+        "x": 1.5,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t07",
+     "verdict": "ok",
+     "seconds": 1.803,
+     "commands": [
+      "/move lucy_1 0 0.75 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "lucy_1",
+        "x": 0,
+        "y": 0.75,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t08",
+     "verdict": "ok",
+     "seconds": 1.799,
+     "commands": [
+      "/move cube_1 0 -0.25 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "cube_1",
+        "x": 0,
+        "y": -0.25,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t09",
+     "verdict": "ok",
+     "seconds": 1.869,
+     "commands": [
+      "/position lucy_1 1.5 0 -2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "lucy_1",
+        "x": 1.5,
+        "y": 0,
+        "z": -2
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t10",
+     "verdict": "ok",
+     "seconds": 1.888,
+     "commands": [
+      "/position lucy_2 0 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "lucy_2",
+        "x": 0,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t11",
+     "verdict": "ok",
+     "seconds": 1.67,
+     "commands": [
+      "/move teapot_1 -0.2 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "teapot_1",
+        "x": -0.2,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t12",
+     "verdict": "wrong",
+     "seconds": 1.764,
+     "commands": [
+      "/rotate lucy_1 0 0 90"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "lucy_1",
+        "x": 0,
+        "y": 0,
+        "z": 90
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t13",
+     "verdict": "ok",
+     "seconds": 1.831,
+     "commands": [
+      "/rotate teapot_1 30 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "teapot_1",
+        "x": 30,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t14",
+     "verdict": "wrong",
+     "seconds": 1.67,
+     "commands": [
+      "/rotate lucy_2 180 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "lucy_2",
+        "x": 180,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t15",
+     "verdict": "ok",
+     "seconds": 1.78,
+     "commands": [
+      "/rotation cube_1 0 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_rotation",
+        "instance": "cube_1",
+        "x": 0,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t16",
+     "verdict": "ok",
+     "seconds": 1.861,
+     "commands": [
+      "/resize teapot_1 2 2 2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 2,
+        "y": 2,
+        "z": 2
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t17",
+     "verdict": "wrong",
+     "seconds": 3.33,
+     "commands": [
+      "/resize cube_1 0.3333333333333333 0.3333333333333333 0.3333333333333333"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "cube_1",
+        "x": 0.3333333333333333,
+        "y": 0.3333333333333333,
+        "z": 0.3333333333333333
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t18",
+     "verdict": "ok",
+     "seconds": 1.967,
+     "commands": [
+      "/resize lucy_1 1.5 1.5 1.5"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "lucy_1",
+        "x": 1.5,
+        "y": 1.5,
+        "z": 1.5
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t19",
+     "verdict": "ok",
+     "seconds": 2.03,
+     "commands": [
+      "/scale cube_1 0.3 0.3 0.3"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_scale",
+        "instance": "cube_1",
+        "x": 0.3,
+        "y": 0.3,
+        "z": 0.3
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t20",
+     "verdict": "ok",
+     "seconds": 1.674,
+     "commands": [
+      "/resize teapot_1 1 3 1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 1,
+        "y": 3,
+        "z": 1
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t21",
+     "verdict": "ok",
+     "seconds": 2.356,
+     "commands": [
+      "/matrix lucy_1 1 0 0 0 0 1 0 0 0 0 1 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_matrix",
+        "instance": "lucy_1",
+        "rows": [
+         1,
+         0,
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0,
+         0,
+         1,
+         0
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t22",
+     "verdict": "ok",
+     "seconds": 1.512,
+     "commands": [
+      "/delete instance lucy_2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "lucy_2"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t23",
+     "verdict": "ok",
+     "seconds": 1.3,
+     "commands": [
+      "/delete instance teapot_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "teapot_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t24",
+     "verdict": "ok",
+     "seconds": 1.837,
+     "commands": [
+      "/delete instance lucy_1",
+      "/delete instance lucy_2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "lucy_1"
+       },
+       {
+        "op": "delete_instance",
+        "instance": "lucy_2"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t25",
+     "verdict": "ok",
+     "seconds": 1.374,
+     "commands": [
+      "/delete mesh lucy"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_mesh",
+        "mesh": "lucy"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t26",
+     "verdict": "ok",
+     "seconds": 2.154,
+     "commands": [
+      "/delete instance lucy_1",
+      "/delete instance lucy_2",
+      "/delete instance cube_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "lucy_1"
+       },
+       {
+        "op": "delete_instance",
+        "instance": "lucy_2"
+       },
+       {
+        "op": "delete_instance",
+        "instance": "cube_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t27",
+     "verdict": "ok",
+     "seconds": 1.401,
+     "commands": [
+      "/rename cube_1 стіл"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rename",
+        "object": "cube_1",
+        "name": "стіл"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t28",
+     "verdict": "ok",
+     "seconds": 1.62,
+     "commands": [
+      "/rename \"червоний куб\" кубик"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rename",
+        "object": "червоний куб",
+        "name": "кубик"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t29",
+     "verdict": "ok",
+     "seconds": 1.266,
+     "commands": [
+      "/undo"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "undo"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t30",
+     "verdict": "ok",
+     "seconds": 1.053,
+     "commands": [
+      "/undo"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "undo"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t31",
+     "verdict": "ok",
+     "seconds": 1.122,
+     "commands": [
+      "/list"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "list_scene"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t32",
+     "verdict": "ok",
+     "seconds": 1.234,
+     "commands": [
+      "/models"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "list_models"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t33",
+     "verdict": "ok",
+     "seconds": 1.479,
+     "commands": [
+      "/info teapot_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "describe",
+        "object": "teapot_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t34",
+     "verdict": "ok",
+     "seconds": 1.994,
+     "commands": [
+      "/add instance teapot",
+      "/move teapot_2 3 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "teapot",
+        "name": ""
+       },
+       {
+        "op": "move",
+        "instance": "new",
+        "x": 3,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t35",
+     "verdict": "ok",
+     "seconds": 2.469,
+     "commands": [
+      "/move cube_1 0 1 0",
+      "/rotate cube_1 0 45 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "cube_1",
+        "x": 0,
+        "y": 1,
+        "z": 0
+       },
+       {
+        "op": "rotate",
+        "instance": "cube_1",
+        "x": 0,
+        "y": 45,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t36",
+     "verdict": "ok",
+     "seconds": 3.505,
+     "commands": [
+      "/add mesh cube",
+      "/resize cube_1 0.5 0.5 0.5",
+      "/add mesh lucy",
+      "/move lucy_1 2 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "cube",
+        "name": ""
+       },
+       {
+        "op": "scale_by",
+        "instance": "new",
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.5
+       },
+       {
+        "op": "add",
+        "model": "lucy",
+        "name": ""
+       },
+       {
+        "op": "move",
+        "instance": "new",
+        "x": 2,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t37",
+     "verdict": "ok",
+     "seconds": 1.998,
+     "commands": [
+      "/delete mesh cube",
+      "/rename lucy_1 ангел"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_mesh",
+        "mesh": "cube"
+       },
+       {
+        "op": "rename",
+        "object": "lucy_1",
+        "name": "ангел"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t38",
+     "verdict": "ok",
+     "seconds": 1.714,
+     "commands": [
+      "/move lucy_1 2 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "lucy_1",
+        "x": 2,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t39",
+     "verdict": "ok",
+     "seconds": 1.435,
+     "commands": [
+      "/delete instance cube_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "cube_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t40",
+     "verdict": "ok",
+     "seconds": 1.67,
+     "commands": [
+      "/resize teapot_1 2 2 2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 2,
+        "y": 2,
+        "z": 2
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t41",
+     "verdict": "wrong",
+     "seconds": 1.793,
+     "commands": [
+      "/rotate lucy_1 0 0 45"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "lucy_1",
+        "x": 0,
+        "y": 0,
+        "z": 45
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t42",
+     "verdict": "ok",
+     "seconds": 1.419,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t43",
+     "verdict": "ok",
+     "seconds": 1.215,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t44",
+     "verdict": "ok",
+     "seconds": 1.278,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unknown_object"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t45",
+     "verdict": "ok",
+     "seconds": 1.33,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unknown_object"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t46",
+     "verdict": "ok",
+     "seconds": 1.839,
+     "commands": [
+      "/position teapot_1 0 1 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "teapot_1",
+        "x": 0,
+        "y": 1,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t47",
+     "verdict": "ok",
+     "seconds": 1.225,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t48",
+     "verdict": "ok",
+     "seconds": 1.308,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t49",
+     "verdict": "ok",
+     "seconds": 1.462,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unclear"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t50",
+     "verdict": "ok",
+     "seconds": 2.073,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 2,
+        "y": 2,
+        "z": 2
+       },
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "mode": "tools",
+   "set": "dev",
+   "phrases": 12,
+   "ok": 11,
+   "refused": 0,
+   "wrong": 1,
+   "wrong_delete": 0,
+   "wrong_query": 0,
+   "first_request_seconds": 6.74,
+   "prompt_tokens": 1065,
+   "median_seconds": 1.4,
+   "longest_seconds": 3.874,
+   "memory_mb": {
+    "gpu_dedicated": 7573.0,
+    "gpu_shared": 360.0,
+    "private": 10484.0,
+    "working_set": 9472.0
+   },
+   "rows": [
+    {
+     "id": "d01",
+     "verdict": "ok",
+     "seconds": 1.219,
+     "commands": [
+      "/add mesh bunny"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "bunny",
+        "name": "new"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d02",
+     "verdict": "ok",
+     "seconds": 1.786,
+     "commands": [
+      "/move car_1 -2.5 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "car_1",
+        "x": -2.5,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d03",
+     "verdict": "ok",
+     "seconds": 1.164,
+     "commands": [
+      "/delete instance bunny_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "bunny_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d04",
+     "verdict": "ok",
+     "seconds": 1.752,
+     "commands": [
+      "/resize car_1 0.5 0.5 0.5"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "car_1",
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.5
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d05",
+     "verdict": "ok",
+     "seconds": 1.032,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d06",
+     "verdict": "wrong",
+     "seconds": 3.874,
+     "commands": [
+      "/add mesh sphere sphere_1",
+      "/add mesh sphere sphere_2",
+      "/move sphere_1_1 -1 0 0",
+      "/move sphere_2_1 1 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "sphere",
+        "name": "sphere_1"
+       },
+       {
+        "op": "add",
+        "model": "sphere",
+        "name": "sphere_2"
+       },
+       {
+        "op": "move",
+        "instance": "sphere_1",
+        "x": -1,
+        "y": 0,
+        "z": 0
+       },
+       {
+        "op": "move",
+        "instance": "sphere_2",
+        "x": 1,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d07",
+     "verdict": "ok",
+     "seconds": 1.128,
+     "commands": [
+      "/models"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "list_models"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d08",
+     "verdict": "ok",
+     "seconds": 1.58,
+     "commands": [
+      "/rotate car_1 0 0 15"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "car_1",
+        "x": 0,
+        "y": 0,
+        "z": 15
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d09",
+     "verdict": "ok",
+     "seconds": 2.101,
+     "commands": [
+      "/move bunny_2 0 1 0",
+      "/delete instance car_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "bunny_2",
+        "x": 0,
+        "y": 1,
+        "z": 0
+       },
+       {
+        "op": "delete_instance",
+        "instance": "car_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d10",
+     "verdict": "ok",
+     "seconds": 1.093,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unknown_object"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d11",
+     "verdict": "ok",
+     "seconds": 1.07,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unclear"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "d12",
+     "verdict": "ok",
+     "seconds": 1.637,
+     "commands": [
+      "/position bunny_1 -1 0 4"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "bunny_1",
+        "x": -1,
+        "y": 0,
+        "z": 4
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "mode": "tools",
+   "set": "test",
+   "phrases": 50,
+   "ok": 42,
+   "refused": 1,
+   "wrong": 7,
+   "wrong_delete": 0,
+   "wrong_query": 0,
+   "first_request_seconds": 6.74,
+   "prompt_tokens": 1065,
+   "median_seconds": 1.57,
+   "longest_seconds": 4.343,
+   "memory_mb": {
+    "gpu_dedicated": 7573.0,
+    "gpu_shared": 360.0,
+    "private": 10163.0,
+    "working_set": 9152.0
+   },
+   "rows": [
+    {
+     "id": "t01",
+     "verdict": "ok",
+     "seconds": 1.303,
+     "commands": [
+      "/add mesh teapot"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "teapot",
+        "name": "new"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t02",
+     "verdict": "ok",
+     "seconds": 1.402,
+     "commands": [
+      "/add mesh lucy статуя"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "lucy",
+        "name": "статуя"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t03",
+     "verdict": "ok",
+     "seconds": 1.463,
+     "commands": [
+      "/add instance lucy"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "lucy",
+        "name": ""
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t04",
+     "verdict": "wrong",
+     "seconds": 2.655,
+     "commands": [
+      "/add mesh cube cube_1",
+      "/add mesh cube cube_2",
+      "/add mesh cube cube_3"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "cube",
+        "name": "cube_1"
+       },
+       {
+        "op": "add",
+        "model": "cube",
+        "name": "cube_2"
+       },
+       {
+        "op": "add",
+        "model": "cube",
+        "name": "cube_3"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t05",
+     "verdict": "ok",
+     "seconds": 1.431,
+     "commands": [
+      "/add instance cube"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "cube",
+        "name": "new"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t06",
+     "verdict": "ok",
+     "seconds": 1.558,
+     "commands": [
+      "/move teapot_1 1.5 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "teapot_1",
+        "x": 1.5,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t07",
+     "verdict": "ok",
+     "seconds": 1.726,
+     "commands": [
+      "/move lucy_1 0 0.75 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "lucy_1",
+        "x": 0,
+        "y": 0.75,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t08",
+     "verdict": "ok",
+     "seconds": 1.686,
+     "commands": [
+      "/move cube_1 0 -0.25 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "cube_1",
+        "x": 0,
+        "y": -0.25,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t09",
+     "verdict": "ok",
+     "seconds": 1.761,
+     "commands": [
+      "/position lucy_1 1.5 0 -2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "lucy_1",
+        "x": 1.5,
+        "y": 0,
+        "z": -2
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t10",
+     "verdict": "ok",
+     "seconds": 1.81,
+     "commands": [
+      "/position lucy_2 0 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "lucy_2",
+        "x": 0,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t11",
+     "verdict": "ok",
+     "seconds": 1.549,
+     "commands": [
+      "/move teapot_1 -0.2 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "teapot_1",
+        "x": -0.2,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t12",
+     "verdict": "ok",
+     "seconds": 1.664,
+     "commands": [
+      "/rotate lucy_1 0 90 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "lucy_1",
+        "x": 0,
+        "y": 90,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t13",
+     "verdict": "ok",
+     "seconds": 1.741,
+     "commands": [
+      "/rotate teapot_1 30 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "teapot_1",
+        "x": 30,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t14",
+     "verdict": "wrong",
+     "seconds": 1.583,
+     "commands": [
+      "/rotate lucy_2 0 0 180"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "lucy_2",
+        "x": 0,
+        "y": 0,
+        "z": 180
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t15",
+     "verdict": "ok",
+     "seconds": 1.687,
+     "commands": [
+      "/rotation cube_1 0 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_rotation",
+        "instance": "cube_1",
+        "x": 0,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t16",
+     "verdict": "ok",
+     "seconds": 1.763,
+     "commands": [
+      "/resize teapot_1 2 2 2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 2,
+        "y": 2,
+        "z": 2
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t17",
+     "verdict": "wrong",
+     "seconds": 3.276,
+     "commands": [
+      "/resize cube_1 0.3333333333333333 0.3333333333333333 0.3333333333333333"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "cube_1",
+        "x": 0.3333333333333333,
+        "y": 0.3333333333333333,
+        "z": 0.3333333333333333
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t18",
+     "verdict": "ok",
+     "seconds": 1.882,
+     "commands": [
+      "/resize lucy_1 1.5 1.5 1.5"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "lucy_1",
+        "x": 1.5,
+        "y": 1.5,
+        "z": 1.5
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t19",
+     "verdict": "ok",
+     "seconds": 1.979,
+     "commands": [
+      "/scale cube_1 0.3 0.3 0.3"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_scale",
+        "instance": "cube_1",
+        "x": 0.3,
+        "y": 0.3,
+        "z": 0.3
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t20",
+     "verdict": "ok",
+     "seconds": 1.622,
+     "commands": [
+      "/resize teapot_1 1 3 1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 1,
+        "y": 3,
+        "z": 1
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t21",
+     "verdict": "ok",
+     "seconds": 2.205,
+     "commands": [
+      "/matrix lucy_1 1 0 0 0 0 1 0 0 0 0 1 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_matrix",
+        "instance": "lucy_1",
+        "rows": [
+         1,
+         0,
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0,
+         0,
+         1,
+         0
+        ]
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t22",
+     "verdict": "ok",
+     "seconds": 1.419,
+     "commands": [
+      "/delete instance lucy_2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "lucy_2"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t23",
+     "verdict": "ok",
+     "seconds": 1.142,
+     "commands": [
+      "/delete instance teapot_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "teapot_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t24",
+     "verdict": "ok",
+     "seconds": 1.922,
+     "commands": [
+      "/delete instance lucy_1",
+      "/delete instance lucy_2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "lucy_1"
+       },
+       {
+        "op": "delete_instance",
+        "instance": "lucy_2"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t25",
+     "verdict": "ok",
+     "seconds": 1.347,
+     "commands": [
+      "/delete mesh lucy"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_mesh",
+        "mesh": "lucy"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t26",
+     "verdict": "ok",
+     "seconds": 2.348,
+     "commands": [
+      "/delete instance lucy_1",
+      "/delete instance lucy_2",
+      "/delete instance cube_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_instance",
+        "instance": "lucy_1"
+       },
+       {
+        "op": "delete_instance",
+        "instance": "lucy_2"
+       },
+       {
+        "op": "delete_instance",
+        "instance": "cube_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t27",
+     "verdict": "ok",
+     "seconds": 1.39,
+     "commands": [
+      "/rename cube_1 стіл"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rename",
+        "name": "стіл",
+        "object": "cube_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t28",
+     "verdict": "wrong",
+     "seconds": 1.475,
+     "commands": [
+      "/rename стіл кубик"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rename",
+        "name": "кубик",
+        "object": "стіл"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t29",
+     "verdict": "ok",
+     "seconds": 1.052,
+     "commands": [
+      "/undo"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "undo"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t30",
+     "verdict": "ok",
+     "seconds": 0.824,
+     "commands": [
+      "/undo"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "undo"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t31",
+     "verdict": "ok",
+     "seconds": 0.9,
+     "commands": [
+      "/list"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "list_scene"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t32",
+     "verdict": "ok",
+     "seconds": 1.03,
+     "commands": [
+      "/models"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "list_models"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t33",
+     "verdict": "ok",
+     "seconds": 1.3,
+     "commands": [
+      "/info teapot_1"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "describe",
+        "object": "teapot_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t34",
+     "verdict": "wrong",
+     "seconds": 1.305,
+     "commands": [
+      "/add instance teapot"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "teapot",
+        "name": "new"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t35",
+     "verdict": "ok",
+     "seconds": 2.503,
+     "commands": [
+      "/move cube_1 0 1 0",
+      "/rotate cube_1 0 45 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "cube_1",
+        "x": 0,
+        "y": 1,
+        "z": 0
+       },
+       {
+        "op": "rotate",
+        "instance": "cube_1",
+        "x": 0,
+        "y": 45,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t36",
+     "verdict": "wrong",
+     "seconds": 4.343,
+     "commands": [
+      "/add mesh cube cube_1",
+      "/add mesh lucy lucy_1",
+      "/resize cube_1_1 0.5 0.5 0.5",
+      "/move lucy_1_1 2 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "add",
+        "model": "cube",
+        "name": "cube_1"
+       },
+       {
+        "op": "add",
+        "model": "lucy",
+        "name": "lucy_1"
+       },
+       {
+        "op": "scale_by",
+        "instance": "cube_1",
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.5
+       },
+       {
+        "op": "move",
+        "instance": "lucy_1",
+        "x": 2,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t37",
+     "verdict": "ok",
+     "seconds": 2.128,
+     "commands": [
+      "/delete mesh cube",
+      "/rename lucy_1 ангел"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "delete_mesh",
+        "mesh": "cube"
+       },
+       {
+        "op": "rename",
+        "name": "ангел",
+        "object": "lucy_1"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t38",
+     "verdict": "ok",
+     "seconds": 1.603,
+     "commands": [
+      "/move lucy_1 2 0 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "move",
+        "instance": "lucy_1",
+        "x": 2,
+        "y": 0,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t39",
+     "verdict": "refused",
+     "seconds": 1.176,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unclear"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t40",
+     "verdict": "ok",
+     "seconds": 1.585,
+     "commands": [
+      "/resize teapot_1 2 2 2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 2,
+        "y": 2,
+        "z": 2
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t41",
+     "verdict": "wrong",
+     "seconds": 1.711,
+     "commands": [
+      "/rotate lucy_1 0 0 45"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "rotate",
+        "instance": "lucy_1",
+        "x": 0,
+        "y": 0,
+        "z": 45
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t42",
+     "verdict": "ok",
+     "seconds": 1.283,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t43",
+     "verdict": "ok",
+     "seconds": 1.057,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t44",
+     "verdict": "ok",
+     "seconds": 1.108,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unknown_object"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t45",
+     "verdict": "ok",
+     "seconds": 1.162,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unknown_object"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t46",
+     "verdict": "ok",
+     "seconds": 1.792,
+     "commands": [
+      "/position teapot_1 0 1 0"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "set_position",
+        "instance": "teapot_1",
+        "x": 0,
+        "y": 1,
+        "z": 0
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t47",
+     "verdict": "ok",
+     "seconds": 1.071,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t48",
+     "verdict": "ok",
+     "seconds": 1.178,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t49",
+     "verdict": "ok",
+     "seconds": 1.082,
+     "commands": [],
+     "stopped_by": "cannot",
+     "answer": [
+      [
+       {
+        "op": "cannot",
+        "reason": "unsupported"
+       }
+      ]
+     ]
+    },
+    {
+     "id": "t50",
+     "verdict": "ok",
+     "seconds": 1.655,
+     "commands": [
+      "/resize teapot_1 2 2 2"
+     ],
+     "stopped_by": null,
+     "answer": [
+      [
+       {
+        "op": "scale_by",
+        "instance": "teapot_1",
+        "x": 2,
+        "y": 2,
+        "z": 2
+       }
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

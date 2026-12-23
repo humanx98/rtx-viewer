@@ -104,7 +104,7 @@ private:
     scene::ModelCatalog catalog_;
     StartLoading startLoading_;
     std::deque<Request> queue_;
-    std::optional<Request> active_;
+    std::unique_ptr<Request> active_;
     std::optional<ChangeUndone> undone_;  // so far, of a batch that is being taken back
     std::optional<Loading> loading_;
 };

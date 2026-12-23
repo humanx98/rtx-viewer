@@ -27,6 +27,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr std::chrono::milliseconds kPoll{50};
+constexpr std::chrono::seconds kEndingTime{1};
 constexpr int kPortAttempts = 3;
 
 [[nodiscard]] double secondsSince(Clock::time_point start) {
@@ -226,7 +227,11 @@ private:
             return std::unexpected(reply.error());
         }
         // A server that hangs, has crashed or breaks its connections is not used again.
-        std::this_thread::sleep_for(kPoll);
+        // A process that crashes closes its connections a little before it is gone.
+        const auto start = Clock::now();
+        while (!running_->process.exitCode() && Clock::now() - start < kEndingTime) {
+            std::this_thread::sleep_for(kPoll);
+        }
         const bool crashed = running_->process.exitCode().has_value();
         end();
         return failure(
@@ -312,7 +317,7 @@ private:
                               .process = std::move(*process)};
             const auto failed = waitUntilReady(candidate, present);
             if (!failed) {
-                running_.emplace(std::move(candidate));
+                running_ = std::make_unique<Running>(std::move(candidate));
                 return std::nullopt;
             }
             problem = *failed;
@@ -363,7 +368,7 @@ private:
     std::deque<Event> events_;
 
     // Only the worker uses these.
-    std::optional<Running> running_;
+    std::unique_ptr<Running> running_;
     Clock::time_point lastUse_;
 
     std::jthread worker_;  // last: ends first

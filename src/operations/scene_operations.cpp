@@ -68,7 +68,7 @@ void SceneOperations::submitBatch(std::vector<Operation> operations, BatchCallba
 void SceneOperations::update() {
     while (!loading() && (active_ || !queue_.empty())) {
         if (!active_) {
-            active_ = std::move(queue_.front());
+            active_ = std::make_unique<Request>(std::move(queue_.front()));
             queue_.pop_front();
             if (active_->batch) {
                 editor_->beginGroup();
@@ -124,9 +124,8 @@ void SceneOperations::finish(Result result) {
     if (active_->batch) {
         editor_->endGroup();
     }
-    const Request finished = std::move(*active_);
-    active_.reset();  // the callback may submit more
-    finished.done(finished.steps);
+    const auto finished = std::move(active_);  // the callback may submit more
+    finished->done(finished->steps);
 }
 
 void SceneOperations::resolveReferences(Operation& operation) const {

@@ -119,7 +119,7 @@ void LanguageSetup::update() {
                 startNext();
             }
         }
-    } else if (state_ == State::Unpacking) {
+    } else if (state_ == State::Unpacking && unpacking_) {
         if (const auto exitCode = unpacking_->exitCode(); exitCode) {
             unpacking_.reset();
             unpacked(*exitCode);

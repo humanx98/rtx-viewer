@@ -11,6 +11,7 @@
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace rtx::core {
 
@@ -78,8 +79,8 @@ public:
     Attributes() {
         SIZE_T size = 0;
         ::InitializeProcThreadAttributeList(nullptr, kCount, 0, &size);
-        storage_ = std::make_unique<std::byte[]>(size);  // NOLINT(modernize-avoid-c-arrays)
-        auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage_.get());
+        storage_.resize(size);
+        auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage_.data());
         if (::InitializeProcThreadAttributeList(list, kCount, 0, &size) != 0) {
             list_ = list;
         }
@@ -96,14 +97,14 @@ public:
 
     [[nodiscard]] bool set(DWORD_PTR attribute, std::span<HANDLE> handles) {
         return list_ != nullptr &&
-               ::UpdateProcThreadAttribute(list_, 0, attribute, handles.data(),
+               ::UpdateProcThreadAttribute(list_, 0, attribute, static_cast<void*>(handles.data()),
                                            handles.size_bytes(), nullptr, nullptr) != 0;
     }
     [[nodiscard]] LPPROC_THREAD_ATTRIBUTE_LIST list() const noexcept { return list_; }
 
 private:
     static constexpr DWORD kCount = 2;
-    std::unique_ptr<std::byte[]> storage_;  // NOLINT(modernize-avoid-c-arrays)
+    std::vector<std::byte> storage_;
     LPPROC_THREAD_ATTRIBUTE_LIST list_{nullptr};
 };
 

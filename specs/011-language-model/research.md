@@ -9,7 +9,7 @@
 **Decision**: one JSON object that follows a schema (`response_format: json_schema`), not tool calls.
 
 - `llama-server` turns the schema into a grammar, so the answer is always valid JSON with known operations.
-- Tool calls use the format of each model family. They were slower, and their quality was no better for most models.
+- Tool calls use the format of each model family. Only one of five models was better with them.
 - Names are free strings and not a list of allowed names. With a list the model is forced to choose an existing
   object for "delete the dragon", which is the worst mistake possible here.
 

@@ -151,13 +151,16 @@ void LocalSocket::close() noexcept {
     }
 }
 
-std::expected<void, Error> LocalSocket::send(std::string_view data, const Patience& patience) {
+std::expected<void, Error> LocalSocket::send(std::string_view data,
+                                             const Patience& patience) const {
     while (!data.empty()) {
         if (auto ready = waitFor(handle_, POLLOUT, patience); !ready) {
             return ready;
         }
+        // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): the size follows
+        const char* const begin = data.data();
         const auto sent =
-            ::send(toSocket(handle_), data.data(),
+            ::send(toSocket(handle_), begin,
                    static_cast<int>(std::min<std::size_t>(data.size(), kLargestPart)), 0);
         if (sent > 0) {
             data.remove_prefix(static_cast<std::size_t>(sent));
@@ -169,7 +172,7 @@ std::expected<void, Error> LocalSocket::send(std::string_view data, const Patien
 }
 
 std::expected<std::size_t, Error> LocalSocket::receive(std::span<char> buffer,
-                                                       const Patience& patience) {
+                                                       const Patience& patience) const {
     while (true) {
         if (auto ready = waitFor(handle_, POLLIN, patience); !ready) {
             return std::unexpected(std::move(ready.error()));

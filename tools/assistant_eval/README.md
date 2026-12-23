@@ -8,6 +8,7 @@ about the scene that results, not about the words of the answer.
 | `dev` (12) | to work on the instructions |
 | `test` (50) | the model comparison; written before any model was run |
 | `holdout` (42) | written after the comparison and before the instructions were changed; checks the change |
+| `final` (45) | never used to change the instructions; run once at the end |
 | `conversations` (12) | several turns; only information for a later mode with history |
 
 | Verdict | Meaning |
@@ -22,7 +23,7 @@ about the scene that results, not about the words of the answer.
 (`scene_sim.py`). It measures load time, time for each sentence and memory (Windows only):
 
 ```bash
-python -I tools/assistant_eval/evaluate.py --server models/llama.cpp/b13368/llama-server.exe --model models/llm/<file>.gguf --device Vulkan1 --set test,holdout
+python -I tools/assistant_eval/evaluate.py --server models/llama.cpp/b13368/llama-server.exe --model models/llm/<file>.gguf --device Vulkan1 --set test,holdout,final
 ```
 
 `--device` is a name from `llama-server --list-devices`, or `cpu`. `--modes` compares answers by schema with tool calls.
@@ -30,7 +31,7 @@ python -I tools/assistant_eval/evaluate.py --server models/llama.cpp/b13368/llam
 `run_viewer.py` sends the same phrases through the chat of the real viewer and scores the commands it shows:
 
 ```bash
-python -I tools/assistant_eval/run_viewer.py --viewer build/release/src/rtx-viewer.exe --set test,holdout
+python -I tools/assistant_eval/run_viewer.py --viewer build/release/src/rtx-viewer.exe --set test,holdout,final
 ```
 
 `results/` has the results that the documents of feature 011 refer to. A few dozen sentences written by one

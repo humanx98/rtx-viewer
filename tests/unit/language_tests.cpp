@@ -1,5 +1,6 @@
 #include "core/json.hpp"
 #include "language/language_file.hpp"
+#include "language/language_setup.hpp"
 #include "language/llama_server/llama_server.hpp"
 #include "language/llama_server/protocol.hpp"
 
@@ -15,6 +16,7 @@
 #include <string_view>
 #include <thread>
 #include <variant>
+#include <vector>
 
 using namespace rtx::language;
 using rtx::core::ComputeDevice;
@@ -67,6 +69,39 @@ TEST_CASE("Known language models are pinned and checked, others are found", "[la
     CHECK(server.url.starts_with("https://github.com/ggml-org/llama.cpp/releases/download/"));
     CHECK(server.sha256.size() == 64);
     CHECK(serverProgram(folder).parent_path() == serverFolder(folder));
+}
+
+// Hidden, because it needs the network (30 MB): rtx_unit_tests [download]
+TEST_CASE("The server is downloaded, checked and unpacked", "[.][download]") {
+    const auto folder = std::filesystem::temp_directory_path() /
+                        ("rtx-viewer-llm-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(folder / "llm");
+    std::ofstream(folder / "llm" / "any.gguf") << "x";
+    LanguageSetup setup({.modelDirectory = folder / "llm",
+                         .serverDirectory = folder / "llama.cpp",
+                         .devices = {kGpu},
+                         .device = 0,
+                         .model = "any"});
+    REQUIRE(setup.missing().size() == 1);
+    CHECK_FALSE(setup.ready());
+    setup.install();
+    for (int i = 0; i < 6000 && setup.busy(); ++i) {
+        setup.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    }
+    INFO(setup.error());
+    CHECK(setup.state() == LanguageSetup::State::Idle);
+    CHECK(setup.ready());
+    CHECK(setup.missing().empty());
+    CHECK_FALSE(std::filesystem::exists(serverArchive(folder / "llama.cpp").path));
+    const std::vector<std::string> arguments{"--version"};
+    auto server = rtx::core::ChildProcess::start(setup.engine().server, arguments);
+    REQUIRE(server);
+    for (int i = 0; i < 1000 && !server->exitCode(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    }
+    CHECK(server->exitCode() == 0);
+    std::filesystem::remove_all(folder);
 }
 
 TEST_CASE("The server listens on this machine only and wants the key", "[language]") {

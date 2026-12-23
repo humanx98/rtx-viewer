@@ -30,7 +30,7 @@ constexpr std::size_t kLongestScene = 3000;
 // Shorter series are written out: the model copies whole names more reliably.
 constexpr std::size_t kShortestSeries = 7;
 // More changes than this were never asked for in one sentence.
-constexpr std::size_t kMostUndos = 5;
+constexpr std::ptrdiff_t kMostUndos = 5;
 
 // "cube_12" -> "cube_" and 12
 struct Numbered {
@@ -277,7 +277,7 @@ std::expected<Understood, std::string> parseUnderstood(std::string_view answer) 
     }
     const auto undos = std::ranges::count_if(
         operations, [](const Operation& o) { return std::holds_alternative<operations::Undo>(o); });
-    if (operations.empty() || static_cast<std::size_t>(undos) > kMostUndos) {
+    if (operations.empty() || undos > kMostUndos) {
         return Refusal::Unclear;
     }
     return operations;

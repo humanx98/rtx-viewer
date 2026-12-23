@@ -183,7 +183,7 @@ every command with its result. One `/undo` takes back everything one sentence di
 - What is not a scene command (colours, light, "on top of the cube") is refused, and then nothing changes,
   also when another part of the sentence would be possible.
 - When a command fails, the ones before it stay, the ones after it are not tried, and the answer says so.
-- The model can be wrong. Look at the shown commands, and use `/undo`.
+- The model can be wrong, in about one of ten new sentences. Look at the shown commands, and use `/undo`.
 
 The model runs in a process of its own, `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp),
 which the viewer starts with the first sentence and ends after five minutes without one, and always when the
@@ -191,7 +191,8 @@ viewer itself ends. It listens on `127.0.0.1` only and wants a key that is new a
 the machine.
 
 The panel offers to download both parts once, with `curl` and `tar` of the system, checked by SHA-256:
-llama.cpp (30 MB, into `models/llama.cpp/`) and the model @MODEL@ into `models/llm/`. Any other
+llama.cpp (30 MB, into `models/llama.cpp/`) and the model Gemma 4 E4B (5.2 GB, Apache-2.0, into
+`models/llm/`), which takes about 3 GB of video memory while it is loaded. Any other
 `*.gguf` file in `models/llm/` can be chosen under **Language model settings**, and so can the device (the discrete
 GPU by default, other GPUs, the CPU). When the GPU cannot load the model, the CPU is used and the panel says
 so. How the model was chosen, with its results and limits, is in the

@@ -37,10 +37,11 @@ public:
     LocalSocket& operator=(LocalSocket&& other) noexcept;
     ~LocalSocket();
 
-    [[nodiscard]] std::expected<void, Error> send(std::string_view data, const Patience& patience);
+    [[nodiscard]] std::expected<void, Error> send(std::string_view data,
+                                                  const Patience& patience) const;
     // Waits for data and returns its size; 0 at the end of the connection.
     [[nodiscard]] std::expected<std::size_t, Error> receive(std::span<char> buffer,
-                                                            const Patience& patience);
+                                                            const Patience& patience) const;
 
 private:
     explicit LocalSocket(std::uintptr_t handle) noexcept : handle_(handle) {}

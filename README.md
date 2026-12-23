@@ -5,7 +5,7 @@ performance of several GPU backends on identical scenes. It loads Wavefront OBJ 
 rendered as world-space surface normals, lets you orbit (mouse) and move (WASD) the camera, and
 displays the GPU time of the ray dispatch for the active backend. Models are loaded, placed,
 repeated and deleted with text commands or with ordinary Ukrainian sentences, which a language model on
-your machine understands. The first backend is the
+your machine or [Claude](#claude) understands. The first backend is the
 Vulkan ray tracing pipeline (`VK_KHR_ray_tracing_pipeline`); Vulkan ray query and HIPRT follow.
 
 The project rules live in [`.specify/memory/constitution.md`](.specify/memory/constitution.md);
@@ -137,7 +137,8 @@ backend in list order) and
 ## Assistant panel
 
 The Assistant panel next to Stats is a text chat with voice input. A message that starts with `/` is a
-[scene command](#scene-commands); every other message is a [sentence](#sentences) for the language model.
+[scene command](#scene-commands); every other message is a [sentence](#sentences) for the language
+model on your machine, or a message to [Claude](#claude).
 The history is not saved.
 
 Hold **Hold to talk** while you speak and release it when you are done. The recording is recognised
@@ -200,6 +201,56 @@ so. How the model was chosen, with its results and limits, is in the
 
 Do not compare backends while the model is thinking on the same GPU: trace times are then longer.
 
+### Claude
+
+Under the input field you choose who answers messages without `/`: the **local model** (the default) or
+**Claude**. Claude sees positions, sizes and snapshots, does several steps, answers questions and remembers the
+conversation:
+
+- "Додай ще один куб, постав його праворуч від першого впритул і поверни на 45 градусів", then "Підніми його ще трохи"
+- "Зроби куб такої ж висоти, як Люсі", "Яка матриця в Люсі?", "Подивись на сцену і скажи, що ти бачиш"
+
+Every change is shown as the command that does the same; one `/undo` takes back everything that one message changed.
+**Stop** ends the work at once and keeps what was done. A message takes about 2 to 6 seconds.
+
+**What you need**: [Claude Code](https://claude.com/claude-code) installed and signed in with your Claude subscription (run
+`claude` in a terminal and use `/login`). The viewer runs this program for each message. It never asks for,
+sees or stores your login or a key.
+
+**What leaves the computer**: with Claude, your messages, the scene data (names, positions, sizes) and the snapshots are
+sent to Anthropic, and Claude Code keeps the conversations in your user folder. With the local model nothing is sent.
+
+**What it costs**: messages count towards the limits of your plan and nothing else. The viewer removes API keys and
+other ways of paying from the environment of Claude Code, accepts only a subscription login, and ends Claude Code
+when it reports paid usage. **Money could still be charged when you have switched on paid usage beyond the limit
+in your Claude account**: the first message beyond the limit may be counted before the viewer sees it. Switch that off
+in the settings of your account to be sure.
+
+**What Claude can do**: only use the tools of the viewer. It has no files, no commands, no web, none of your
+other MCP servers, and none of your settings, hooks or plugins of Claude Code. The process ends with each
+message, with **Stop** and with the viewer, also when the viewer crashes.
+
+**Claude settings** has the model (Haiku is the default; Sonnet and Opus use more of your limits), a new
+conversation, and another check of the login. Environment variables: `RTX_VIEWER_ASSISTANT=claude`,
+`RTX_VIEWER_CLAUDE_MODEL=<name>`, `RTX_VIEWER_CLAUDE=<path of the program>`.
+
+### Other Claude Code sessions
+
+The scene can also be changed from a Claude Code session of your own, in a terminal, through the MCP server of the viewer. It
+is off at every start.
+
+1. Open **Other Claude Code sessions** in the panel and switch on **May change this scene**.
+2. Press **Copy the command**, run it once in a terminal, and start a new session with `claude`.
+3. Write, for example, "Постав Люсі на куб у вʼювері і зроби знімок".
+
+The viewer has to be open with the switch on. The changes appear in the chat, and each is one step for `/undo`. The
+server listens on `127.0.0.1` only, and refuses web pages and everybody without the key. The key is in the copied command and in
+`.cache/mcp_key`, which git ignores; do not share it. For a new one switch the server off, delete the file, switch it
+on, and run `claude mcp remove --scope user rtx-viewer` before the new command. `RTX_VIEWER_MCP=1` switches the server on at
+the start; `RTX_VIEWER_MCP_PORT` changes the port (47391).
+
+The tools are in the [contract](specs/012-claude-assistant/contracts/mcp-tools.md).
+
 ## Scene commands
 
 Type a command into the Assistant panel. No model is behind it: a wrong command changes nothing and
@@ -253,7 +304,8 @@ Put your own OBJ files into `assets/` (ignored by git) and add them by name: `/a
 
 For scripted checks, `RTX_VIEWER_COMMANDS="<command>;<command>…"` runs commands after the command-line
 models are loaded, one per frame, and logs the answers. Sentences are possible too: each waits for
-the message before it, and the message after it waits for the answer. `RTX_VIEWER_LLM_MODEL`, `RTX_VIEWER_LLM_DEVICE` and `RTX_VIEWER_LLM_IDLE_SECONDS` are
+the message before it, and the message after it waits for the answer. `@<seconds> <command>` is sent that long after the one before it, without waiting, and `@<seconds> stop`
+presses **Stop** for Claude. `RTX_VIEWER_LLM_MODEL`, `RTX_VIEWER_LLM_DEVICE` and `RTX_VIEWER_LLM_IDLE_SECONDS` are
 explained in the [contract](specs/011-language-model/contracts/ui.md). A frame dump and the switch tests wait for them.
 
 ## HIPRT backend

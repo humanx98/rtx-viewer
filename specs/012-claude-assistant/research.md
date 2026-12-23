@@ -102,8 +102,18 @@ and is not longer than 6000 characters. This saves the call of `list_scene`, abo
 
 ## R9 Which model
 
-See [validation.md](validation.md). The panel offers Haiku, Sonnet and Opus by their short names, which always mean the newest
-one, with low effort. The model that really answered is shown as Claude Code reports it.
+Low effort. The ten requests of [quickstart.md](quickstart.md) with Haiku: nine right, median 3.8 s; one was wrong because of
+the instructions (place and rotate in the order of the message), which were corrected. The three hardest
+afterwards, once with each model:
+
+| | Two steps, touching boxes | Same height | On top | Result |
+|-|-|-|-|-|
+| Haiku | 6.3 s | 5.0 s | 4.1 s | all right |
+| Sonnet | 6.7 s | 5.0 s | 4.4 s | all right; wrote Markdown in spite of the instructions |
+
+**Decision**: Haiku is the default: as good here, not slower, and it uses the least of the plan. Sonnet and Opus can be
+chosen by their short names, which always mean the newest one. The model that really answered is shown as Claude
+Code reports it. This is a small sample; Opus was not tried.
 
 ## R10 Errors
 

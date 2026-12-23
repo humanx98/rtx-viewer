@@ -1,6 +1,6 @@
 # Feature Specification: Claude Controls the Scene
 
-**Feature Branch**: `012-claude-assistant` | **Created**: 2026-12-23 | **Status**: Draft
+**Feature Branch**: `012-claude-assistant` | **Created**: 2026-12-23 | **Status**: Implemented on Windows
 
 **Input**: The viewer offers its scene operations over MCP. Its own Assistant chat can use Claude, by running the
 user's installed Claude Code, as an alternative to the local model. The same server can be used from an ordinary

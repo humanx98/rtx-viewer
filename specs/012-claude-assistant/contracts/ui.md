@@ -21,3 +21,6 @@
 | `RTX_VIEWER_CLAUDE` | path of the program |
 | `RTX_VIEWER_MCP=1` | the server for other sessions is on at the start |
 | `RTX_VIEWER_MCP_PORT` | its port |
+
+`RTX_VIEWER_COMMANDS`: `@<seconds> <command>` is sent that long after the one before it, also while a message is worked on;
+`@<seconds> stop` presses `Stop` for Claude.

@@ -12,6 +12,8 @@ using rtx::scene::Scene;
 
 namespace {
 
+const rtx::scene::MeshSource kSource = rtx::scene::FileSource{.path = "a.obj"};
+
 std::shared_ptr<const Mesh> triangle(float offset) {
     auto mesh = std::make_shared<Mesh>();
     mesh->positions = {{offset, 0.0F, 0.0F}, {offset + 2.0F, 0.0F, 0.0F}, {offset, 1.0F, 0.0F}};
@@ -31,8 +33,8 @@ TEST_CASE("Scene starts empty", "[scene]") {
 TEST_CASE("Scene::add appends objects in insertion order with unique increasing ids", "[scene]") {
     Scene scene;
     // The returned reference is valid only until the next add; copy the ids.
-    const auto aId = scene.add("a.obj", triangle(0.0F)).id;
-    const auto bId = scene.add("b.obj", triangle(10.0F)).id;
+    const auto aId = scene.add("a.obj", triangle(0.0F), kSource).id;
+    const auto bId = scene.add("b.obj", triangle(10.0F), kSource).id;
 
     REQUIRE(scene.size() == 2);
     CHECK(scene.objects()[0].name == "a.obj");
@@ -46,7 +48,7 @@ TEST_CASE("Scene::add appends objects in insertion order with unique increasing 
 TEST_CASE("Scene::add computes bounds and the normalizing placement", "[scene]") {
     Scene scene;
     auto mesh = triangle(5.0F);
-    const auto& object = scene.add("t.obj", mesh);
+    const auto& object = scene.add("t.obj", mesh, kSource);
 
     const auto expectedBounds = rtx::scene::computeAabb(*mesh);
     CHECK(object.bounds.min == expectedBounds.min);
@@ -57,17 +59,17 @@ TEST_CASE("Scene::add computes bounds and the normalizing placement", "[scene]")
 
 TEST_CASE("Scene keeps every added object", "[scene]") {
     Scene scene;
-    (void)scene.add("one.obj", triangle(0.0F));
-    (void)scene.add("two.obj", triangle(1.0F));
-    (void)scene.add("three.obj", triangle(2.0F));
+    (void)scene.add("one.obj", triangle(0.0F), kSource);
+    (void)scene.add("two.obj", triangle(1.0F), kSource);
+    (void)scene.add("three.obj", triangle(2.0F), kSource);
     CHECK(scene.size() == 3);
     CHECK(scene.objects()[2].name == "three.obj");
 }
 
 TEST_CASE("Objects are kept in the order of their ids", "[scene]") {
     Scene scene;
-    const auto a = scene.add("a", triangle(0.0F)).id;
-    const auto b = scene.add("b", triangle(1.0F)).id;
+    const auto a = scene.add("a", triangle(0.0F), kSource).id;
+    const auto b = scene.add("b", triangle(1.0F), kSource).id;
     auto removed = scene.remove(a);
     REQUIRE(removed.has_value());
     CHECK(scene.size() == 1);
@@ -82,7 +84,7 @@ TEST_CASE("Objects are kept in the order of their ids", "[scene]") {
 
 TEST_CASE("Objects are found by name and replaced by id", "[scene]") {
     Scene scene;
-    auto object = scene.add("Lucy", triangle(0.0F));
+    auto object = scene.add("Lucy", triangle(0.0F), kSource);
     CHECK(scene.find("lucy") != nullptr);
     CHECK(scene.find("luc") == nullptr);
     object.name = "statue";

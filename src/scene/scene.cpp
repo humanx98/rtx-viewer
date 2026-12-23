@@ -8,12 +8,16 @@
 
 namespace rtx::scene {
 
-SceneObject Scene::makeObject(std::string name, std::shared_ptr<const Mesh> mesh) const {
+SceneObject Scene::makeObject(std::string name, std::shared_ptr<const Mesh> mesh,
+                              MeshSource source) const {
     const Aabb bounds = computeAabb(*mesh);
+    const std::uint64_t content = fingerprint(*mesh);
     return SceneObject{
         .id = nextId_,
         .name = std::move(name),
         .mesh = std::move(mesh),
+        .source = std::move(source),
+        .meshFingerprint = content,
         .bounds = bounds,
         .placement = normalizationMatrix(bounds),
         .transform = {},
@@ -21,8 +25,9 @@ SceneObject Scene::makeObject(std::string name, std::shared_ptr<const Mesh> mesh
     };
 }
 
-const SceneObject& Scene::add(std::string name, std::shared_ptr<const Mesh> mesh) {
-    return insert(makeObject(std::move(name), std::move(mesh)));
+const SceneObject& Scene::add(std::string name, std::shared_ptr<const Mesh> mesh,
+                              MeshSource source) {
+    return insert(makeObject(std::move(name), std::move(mesh), std::move(source)));
 }
 
 const SceneObject& Scene::insert(SceneObject object) {

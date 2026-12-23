@@ -23,6 +23,7 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace rtx::app {
@@ -586,8 +587,9 @@ void Application::drawAssistant() {
 
 void Application::setUpOperations() {
     operations_ = std::make_unique<operations::SceneOperations>(
-        editor_, createModelCatalog(loader_),
-        [this](const auto& path) { startLoad(path, LoadPurpose::Operation); });
+        editor_, createModelCatalog(loader_), [this](const scene::MeshSource& source) {
+            startLoad(std::get<scene::FileSource>(source).path, LoadPurpose::Operation);
+        });
     commandChat_ =
         std::make_unique<assistant::CommandChat>(*operations_, [this](assistant::Reply reply) {
             if (commandTest_.active()) {
@@ -876,6 +878,7 @@ void Application::pollLoad() {
     }
     const std::string fileName = load_->fileName();
     const std::string name = scene::nameFromFile(load_->path());
+    const scene::MeshSource source = scene::fileSource(load_->path());
     auto mesh = load_->take();
     load_.reset();
     state_ = renderer_ ? State::Idle : State::NoDevice;
@@ -888,7 +891,7 @@ void Application::pollLoad() {
     const auto undoable =
         loadPurpose_ == LoadPurpose::CommandLine ? scene::Undoable::No : scene::Undoable::Yes;
     const auto object = std::move(mesh).and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
-        return editor_.add(name, std::move(loaded), undoable);
+        return editor_.add(name, std::move(loaded), source, undoable);
     });
     if (!object) {
         messages_.add(std::format("Failed to load {}: {}", fileName, object.error().message));

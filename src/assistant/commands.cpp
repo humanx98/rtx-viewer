@@ -93,7 +93,7 @@ constexpr std::array kCommands = {
     CommandInfo{.name = "undo",
                 .arguments = "",
                 .summary = "Take the last change of the scene back",
-                .details = {}},
+                .details = "A deleted object is read from its file again."},
 };
 
 [[nodiscard]] std::expected<std::vector<std::string>, std::string> split(std::string_view text) {

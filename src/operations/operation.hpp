@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scene/mesh.hpp"
+#include "scene/mesh_source.hpp"
 #include "scene/model_catalog.hpp"
 #include "scene/scene_editor.hpp"
 #include "scene/transform.hpp"
@@ -113,6 +114,8 @@ struct ObjectPlaced {
 struct ChangeUndone {
     std::string what;
     std::size_t stepsLeft{0};
+    // Set when a deleted object came back with new content because its source has changed.
+    std::optional<scene::MeshSource> changedSource;
 };
 
 using Outcome = std::variant<ObjectList, ObjectDescription, ModelList, ObjectAdded, ObjectDeleted,

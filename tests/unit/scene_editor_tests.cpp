@@ -4,8 +4,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
 #include <limits>
+#include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 using namespace rtx::scene;
@@ -18,7 +21,7 @@ struct Fixture {
     FakeMirror mirror;
     SceneEditor editor{scene, mirror};
 
-    ObjectId add(const std::string& name) { return editor.add(name, makeTriangle())->id; }
+    ObjectId add(const std::string& name) { return editor.add(name, makeTriangle(), kSource)->id; }
     [[nodiscard]] const SceneObject& object(ObjectId id) const { return *scene.find(id); }
 };
 
@@ -218,14 +221,14 @@ TEST_CASE("Renaming", "[editor]") {
 
 TEST_CASE("Undo takes every change back in reverse order", "[editor][undo]") {
     Fixture f;
-    (void)f.editor.add("start", makeTriangle(), Undoable::No);
+    (void)f.editor.add("start", makeTriangle(), kSource, Undoable::No);
     std::vector<std::vector<State>> states{snapshot(f.scene)};
     const auto step = [&](const auto& result) {
         REQUIRE(result.has_value());
         states.push_back(snapshot(f.scene));
     };
     const ObjectId id{1};
-    step(f.editor.add("lucy", makeTriangle()));
+    step(f.editor.add("lucy", makeTriangle(), kSource));
     step(f.editor.changePosition(id, {1, 2, 3}, ChangeMode::Set));
     step(f.editor.changeRotation(id, {10, 20, 30}, ChangeMode::Change));
     step(f.editor.duplicate(id));
@@ -234,7 +237,8 @@ TEST_CASE("Undo takes every change back in reverse order", "[editor][undo]") {
     step(f.editor.changeScale(id, {1, 1, 1}, ChangeMode::Set));
     step(f.editor.rename(id, "statue"));
     step(f.editor.remove(id));
-    step(f.editor.add("start", makeTriangle()));  // takes the old name of the deleted object
+    step(f.editor.add("start", makeTriangle(),
+                      kSource));  // takes the old name of the deleted object
     step(f.editor.remove(ObjectId{2}));
 
     while (states.size() > 1) {
@@ -252,13 +256,108 @@ TEST_CASE("A deleted object comes back with its id and its place in the list", "
     (void)f.add("a");
     const ObjectId b = f.add("b");
     (void)f.add("c");
-    const auto mesh = f.object(b).mesh;
     (void)f.editor.remove(b);
     CHECK_FALSE(f.editor.resolve("b").has_value());
     CHECK(f.editor.undo()->what == "delete b (#2)");
     REQUIRE(f.scene.size() == 3);
     CHECK(f.scene.objects()[1].id == b);
-    CHECK(f.scene.objects()[1].mesh == mesh);
+}
+
+TEST_CASE("A mesh is released with the last object that uses it", "[editor][undo]") {
+    Fixture f;
+    const ObjectId id = f.add("a");
+    const std::weak_ptr<const Mesh> mesh = f.object(id).mesh;
+    // Every kind of history entry about the object.
+    (void)f.editor.changePosition(id, {1, 2, 3}, ChangeMode::Set);
+    (void)f.editor.setMatrix(id, skewed(f.object(id)));
+    (void)f.editor.rename(id, "b");
+    const ObjectId copy = f.editor.duplicate(id)->id;
+    (void)f.editor.remove(id);
+    CHECK_FALSE(mesh.expired());
+    (void)f.editor.remove(copy);
+    CHECK(mesh.expired());
+
+    // The first undo needs the mesh again, the second one shares it.
+    CHECK(f.editor.meshToUndo() == kSource);
+    const auto steps = f.editor.undoSteps();
+    CHECK_FALSE(f.editor.undo().has_value());
+    CHECK(f.editor.undoSteps() == steps);
+    CHECK(f.scene.empty());
+    const auto undone = f.editor.undo(makeTriangle());
+    REQUIRE(undone.has_value());
+    CHECK_FALSE(undone->changedSource.has_value());
+    CHECK_FALSE(f.editor.meshToUndo().has_value());
+    REQUIRE(f.editor.undo().has_value());
+    CHECK(f.object(id).mesh == f.object(copy).mesh);
+    CHECK(f.object(id).name == "b");
+    CHECK(f.mirror.matches(f.scene));
+}
+
+TEST_CASE("Undoing an added object releases its mesh", "[editor][undo]") {
+    Fixture f;
+    const std::weak_ptr<const Mesh> mesh = f.object(f.add("a")).mesh;
+    (void)f.editor.undo();
+    CHECK(mesh.expired());
+}
+
+TEST_CASE("A deleted object keeps its place when its file has changed", "[editor][undo]") {
+    Fixture f;
+    const ObjectId id = f.add("a");
+    const Transform placed{.position = {1, 2, 3}, .rotation = {0, 90, 0}, .scale = {2, 2, 2}};
+    (void)f.editor.changePosition(id, placed.position, ChangeMode::Set);
+    (void)f.editor.changeRotation(id, placed.rotation, ChangeMode::Set);
+    (void)f.editor.changeScale(id, placed.scale, ChangeMode::Set);
+    (void)f.editor.setMatrix(id, skewed(f.object(id)));
+    const Transform skew = f.object(id).transform;
+    const ObjectId copy = f.editor.duplicate(id)->id;
+    (void)f.editor.remove(copy);
+    (void)f.editor.remove(id);
+
+    const auto undone = f.editor.undo(makeTriangle(40.0F));
+    REQUIRE(undone.has_value());
+    CHECK(undone->changedSource == kSource);
+    const SplitPlacement split = splitPlacement(f.object(id).placement, f.object(id).bounds);
+    CHECK_FALSE(split.exact);
+    CHECK(glm::length(split.transform.position - skew.position) < 1.0e-4F);
+    CHECK(glm::length(split.transform.scale - skew.scale) < 1.0e-4F);
+
+    // The copy had the old content as well, and shares the new one.
+    CHECK(f.editor.meshToUndo().has_value());
+    CHECK(f.editor.undo(makeTriangle(40.0F))->changedSource.has_value());
+    CHECK(f.object(copy).mesh == f.object(id).mesh);
+    CHECK(f.mirror.matches(f.scene));
+
+    (void)f.editor.undo();  // the copy
+    (void)f.editor.undo();  // the matrix
+    CHECK(f.object(id).transform == placed);
+    CHECK(f.object(id).placement == placementMatrix(placed, f.object(id).bounds));
+    while (f.editor.undoSteps() > 1) {
+        (void)f.editor.undo();
+    }
+    CHECK(f.object(id).placement == placementMatrix(Transform{}, f.object(id).bounds));
+    CHECK(f.mirror.matches(f.scene));
+}
+
+TEST_CASE("When the renderer refuses a deleted object, undo can be repeated", "[editor][undo]") {
+    Fixture f;
+    const ObjectId id = f.add("a");
+    (void)f.editor.changePosition(id, {1, 0, 0}, ChangeMode::Set);
+    (void)f.editor.remove(id);
+    f.mirror.failing = true;
+    CHECK_FALSE(f.editor.undo(makeTriangle(40.0F)).has_value());
+    CHECK(f.scene.empty());
+    CHECK(f.editor.undoSteps() == 3);
+    f.mirror.failing = false;
+    CHECK_FALSE(f.editor.undo(makeTriangle())->changedSource.has_value());
+    CHECK(f.object(id).transform.position == glm::vec3{1, 0, 0});
+    CHECK(f.mirror.matches(f.scene));
+}
+
+TEST_CASE("Meshes with the same content have the same fingerprint", "[mesh]") {
+    CHECK(fingerprint(*makeTriangle()) == fingerprint(*makeTriangle()));
+    CHECK(fingerprint(*makeTriangle()) != fingerprint(*makeTriangle(4.5F)));
+    CHECK(std::get<FileSource>(fileSource("a/../b.obj")).path ==
+          std::filesystem::current_path() / "b.obj");
 }
 
 TEST_CASE("An id is never given to another object, also after undo", "[editor][undo]") {
@@ -286,7 +385,7 @@ TEST_CASE("When the renderer fails, scene and history stay as they were", "[edit
     (void)f.editor.changePosition(id, {1, 0, 0}, ChangeMode::Set);
     const auto before = snapshot(f.scene);
     f.mirror.failing = true;
-    CHECK_FALSE(f.editor.add("b", makeTriangle()).has_value());
+    CHECK_FALSE(f.editor.add("b", makeTriangle(), kSource).has_value());
     CHECK_FALSE(f.editor.duplicate(id).has_value());
     CHECK_FALSE(f.editor.remove(id).has_value());
     CHECK_FALSE(f.editor.changeScale(id, {2, 2, 2}, ChangeMode::Set).has_value());

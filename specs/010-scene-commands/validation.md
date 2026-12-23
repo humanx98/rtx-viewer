@@ -50,6 +50,38 @@ the renderer call on the CPU, including the build of the top level and waiting f
 An earlier run gave 0.46, 0.58 and 1.33 ms for `lucy` and 0.68, 0.66 and 1.34 ms for `cube`: the time does
 not grow with the number of triangles. The debug build needs 3-5 ms with HIPRT, 10.5 ms for the first move.
 
+## Releasing deleted meshes (added later the same day)
+
+After FR-030 to FR-033 were implemented: both builds without warnings, `ctest` 176/176 in both presets,
+clang-format and clang-tidy (all Windows sources) PASS. Checks 1-12 above are from before this change.
+
+| Check | Result |
+|-------|--------|
+| Three objects (one a duplicate, one with skew) deleted and taken back, debug with validation, each backend | bit-identical to never deleting them, also after 3 backend switches; no validation message |
+| Then everything taken back, 2 frames in flight, each backend | bit-identical to no commands |
+| The same scene, Vulkan against HIPRT | 7 pixels outside the tolerance, by up to 57/255; the same before the delete |
+| 14: file missing, then damaged, then back; then replaced by another model (RT pipeline, paused) | two errors with the full path; restored with the same picture; restored with a note; 9 changes, 9 frames |
+
+Memory in RAM (working set) of the release build, in MB, starting with `cube`; `lucy` has 8.1 MB of
+vertices and indices. "Before" is the build of commit 66fcec6.
+
+| | `lucy` added | deleted | 5 times `lucy`, loaded separately | all deleted |
+|-|-------------|---------|-----------------------------------|-------------|
+| Vulkan RT, before | 290.1 | 290.2 | 331.2 | 331.1 |
+| Vulkan RT, now | 318.3 | **310.4** | 351.0 | **310.4** |
+| HIPRT, before | 270.5 | 270.5 | 312.0 | 311.9 |
+| HIPRT, now | 298.1 | **290.0** | 331.5 | **290.8** |
+
+The drop is the size of the mesh each time. The start values differ between the two programs by about 28 MB
+already before a model is added; the reason was not looked for. The committed memory ("private bytes")
+with Vulkan stays 135 MB (5 times: 404 MB) above the start after deleting, in both programs: most likely
+GPU memory that the Vulkan allocator keeps for reuse. It did not grow over 5 deletes and undos. The working set
+was measured with the RT pipeline and HIPRT only.
+
+Time of `/undo` of the deleted `lucy`, from the key press to the object in the renderer, median of 5
+(longest): Vulkan RT 178 ms (189), before 47 (56); HIPRT 258 ms (260), before 125 (129). A second run gave
+210 ms for Vulkan RT, 209 for ray query and 262 for HIPRT.
+
 ## Open
 
 - Linux (T017): build with GCC and Clang, all checks above.

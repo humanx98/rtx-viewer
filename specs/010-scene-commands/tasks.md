@@ -33,3 +33,10 @@
 - [x] T015 `README.md` with the command list
 - [x] T016 Validate on Windows: `validation.md`
 - [ ] T017 Validate on Linux
+
+## Phase 5: Release deleted meshes (FR-030 to FR-033, requested on 2026-12-23)
+
+- [x] T018 `src/scene/mesh_source.*`; source and fingerprint in `SceneObject`
+- [x] T019 History without meshes, undo with a mesh loaded again: `src/scene/scene_editor.*`; tests
+- [x] T020 Loading for undo in `src/operations/`, reply, wiring in `src/app/`; tests
+- [x] T021 Measure memory and undo time, update `validation.md` and `README.md`

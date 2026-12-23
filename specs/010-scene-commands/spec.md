@@ -73,6 +73,7 @@ The user puts OBJ files into `assets/` and adds them with `/add dragon`.
 - A matrix with skew, a mirrored object.
 - Names with spaces, names that differ only in case, a file whose name is a number.
 - The backend fails to take the change (out of memory).
+- The file of a deleted object was moved, damaged or replaced before `/undo`.
 
 ## Requirements
 
@@ -130,6 +131,15 @@ The user puts OBJ files into `assets/` and adds them with `/add dragon`.
   rename and every change of the placement. At least the last 100 changes can be taken back. It does
   not cover the camera, the settings and models given on the command line.
 - **FR-021**: Undoing a delete MUST bring back the object with the same id, name and placement.
+- **FR-030**: When no object of the scene uses a mesh any more, its main memory MUST be released. The undo
+  history MUST keep only the object's own data and where the mesh came from, never the mesh.
+- **FR-031**: Undoing a delete MUST read the model again from where it came from, without blocking the
+  window, unless an object of the scene (such as a duplicate) still uses the same mesh. Operations sent
+  meanwhile wait (FR-008).
+- **FR-032**: When the model cannot be read again, the answer MUST name the full path, the scene stays
+  unchanged and the undo entry is kept, so that `/undo` can be repeated once the file is back.
+- **FR-033**: When the content of the file is no longer what was loaded, the object MUST come back with the
+  new content and the same position, rotation and scale, and the answer MUST say so.
 
 ### Commands
 
@@ -162,6 +172,8 @@ chat, redo, saving the scene.
 - **SC-002**: Moving `lucy` (about 450 000 triangles) takes less than 5 ms on every backend, and the
   same for a small object.
 - **SC-003**: Undoing all changes gives the same picture as before them, bit for bit on one backend.
+- **SC-005**: After deleting `lucy` the memory of the process drops by at least the size of the mesh (8 MB),
+  and the drop repeats for every further copy loaded on its own.
 - **SC-004**: A user who knows only `/help` can add, move and delete an object without other help.
 
 ## Assumptions
@@ -170,5 +182,6 @@ chat, redo, saving the scene.
 - Loaded files: double quotes in a file name become single quotes in the object name. An object whose
   name is a number is found by it (`3`) unless it looks like an id (`#3`); a number that is no name is
   taken as an id.
-- Undo keeps deleted meshes in main memory until they drop out of the history.
+- A deleted object depends on its file: while the file is missing, neither the delete nor any change before
+  it can be taken back. This is the price of FR-030, chosen by the user on 2026-12-23.
 - A duplicate is placed exactly where the original is; the user moves it.

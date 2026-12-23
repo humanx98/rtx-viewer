@@ -1,5 +1,6 @@
 #include "scene/scene_editor.hpp"
 
+#include "scene/bounds.hpp"
 #include "scene/names.hpp"
 #include "scene/transform.hpp"
 
@@ -63,6 +64,20 @@ constexpr double kAngleSnap = 1.0e-5;
         return refuse("The matrix would flatten the object.");
     }
     return {};
+}
+
+// The matrix that gives a mesh with other bounds the same position, rotation, scale and skew.
+[[nodiscard]] glm::mat4 movedPlacement(const glm::mat4& placement, const Transform& transform,
+                                       bool transformExact, const Aabb& from, const Aabb& to) {
+    if (transformExact) {
+        return placementMatrix(transform, to);
+    }
+    glm::mat4 moved{glm::dmat4{placement} * glm::inverse(glm::dmat4{normalizationMatrix(from)}) *
+                    glm::dmat4{normalizationMatrix(to)}};
+    for (int column = 0; column < 4; ++column) {
+        moved[column][3] = column == 3 ? 1.0F : 0.0F;
+    }
+    return moved;
 }
 
 }  // namespace
@@ -138,10 +153,12 @@ std::expected<SceneObject, core::Error> SceneEditor::insert(SceneObject object) 
     return scene_->insert(std::move(object));
 }
 
-std::expected<SceneObject, core::Error>
-SceneEditor::add(const std::string& name, std::shared_ptr<const Mesh> mesh, Undoable undoable) {
+std::expected<SceneObject, core::Error> SceneEditor::add(const std::string& name,
+                                                         std::shared_ptr<const Mesh> mesh,
+                                                         MeshSource source, Undoable undoable) {
     const auto taken = [&](std::string_view n) { return scene_->find(n) != nullptr; };
-    auto added = insert(scene_->makeObject(uniqueName(name, taken), std::move(mesh)));
+    auto added =
+        insert(scene_->makeObject(uniqueName(name, taken), std::move(mesh), std::move(source)));
     if (added && undoable == Undoable::Yes) {
         record({.what = "add " + label(*added), .change = Added{.id = added->id}});
     }
@@ -183,7 +200,11 @@ std::expected<SceneObject, core::Error> SceneEditor::remove(ObjectId id) {
         return std::unexpected(std::move(result.error()));
     }
     (void)scene_->remove(id);
-    record({.what = "delete " + label(*removed), .change = Removed{.object = *removed}});
+    record({.what = "delete " + label(*removed),
+            .change = Removed{.state = stateOf(*removed),
+                              .source = removed->source,
+                              .meshFingerprint = removed->meshFingerprint,
+                              .bounds = removed->bounds}});
     return removed;
 }
 
@@ -200,7 +221,7 @@ std::expected<SceneObject, core::Error> SceneEditor::rename(ObjectId id, std::st
     after.name = std::move(*available);
     (void)scene_->replace(after);
     record({.what = std::format("rename {} to {}", label(*before), after.name),
-            .change = Changed{.before = *before}});
+            .change = Changed{.before = stateOf(*before)}});
     return after;
 }
 
@@ -214,7 +235,7 @@ SceneEditor::place(const SceneObject& before, SceneObject after, std::string_vie
     }
     (void)scene_->replace(after);
     record({.what = std::format("{} of {}", what, label(before)),
-            .change = Changed{.before = before}});
+            .change = Changed{.before = stateOf(before)}});
     const bool skewRemoved = !before.transformExact && after.transformExact;
     return PlacedObject{.object = std::move(after), .skewRemoved = skewRemoved};
 }
@@ -310,36 +331,127 @@ std::expected<PlacedObject, core::Error> SceneEditor::setMatrix(ObjectId id,
     return placed;
 }
 
-std::expected<void, core::Error> SceneEditor::revert(const UndoStep& step) {
-    if (const auto* added = std::get_if<Added>(&step.change); added != nullptr) {
-        if (auto result = mirror_->removeObject(added->id); !result) {
-            return result;
+SceneEditor::State SceneEditor::stateOf(const SceneObject& object) {
+    return {.id = object.id,
+            .name = object.name,
+            .placement = object.placement,
+            .transform = object.transform,
+            .transformExact = object.transformExact};
+}
+
+void SceneEditor::restore(SceneObject& object, const State& state) {
+    object.id = state.id;
+    object.name = state.name;
+    object.placement = state.placement;
+    object.transform = state.transform;
+    object.transformExact = state.transformExact;
+}
+
+std::shared_ptr<const Mesh> SceneEditor::meshInUse(const MeshSource& source,
+                                                   std::uint64_t meshFingerprint) const {
+    for (const SceneObject& object : scene_->objects()) {
+        if (object.meshFingerprint == meshFingerprint && object.source == source) {
+            return object.mesh;
         }
-        (void)scene_->remove(added->id);
-        return {};
     }
-    if (const auto* removed = std::get_if<Removed>(&step.change); removed != nullptr) {
-        return insert(removed->object).transform([](const SceneObject&) {});
+    return nullptr;
+}
+
+std::expected<void, core::Error> SceneEditor::revert(const Added& added) {
+    if (auto result = mirror_->removeObject(added.id); !result) {
+        return result;
     }
-    const SceneObject& before = std::get<Changed>(step.change).before;
-    const SceneObject* now = scene_->find(before.id);
-    if (now != nullptr && now->placement != before.placement) {
-        if (auto result = mirror_->setPlacement(before.id, before.placement); !result) {
-            return result;
-        }
-    }
-    (void)scene_->replace(before);
+    (void)scene_->remove(added.id);
     return {};
 }
 
-std::expected<UndoneChange, core::Error> SceneEditor::undo() {
+std::expected<void, core::Error> SceneEditor::revert(const Changed& changed) {
+    auto now = object(changed.before.id);
+    if (!now) {
+        return std::unexpected(std::move(now.error()));
+    }
+    if (now->placement != changed.before.placement) {
+        if (auto result = mirror_->setPlacement(now->id, changed.before.placement); !result) {
+            return result;
+        }
+    }
+    restore(*now, changed.before);
+    (void)scene_->replace(std::move(*now));
+    return {};
+}
+
+std::expected<bool, core::Error> SceneEditor::revert(const Removed& removed,
+                                                     std::shared_ptr<const Mesh> mesh) {
+    if (auto used = meshInUse(removed.source, removed.meshFingerprint); used != nullptr) {
+        mesh = std::move(used);
+    }
+    if (mesh == nullptr) {
+        return core::makeError(core::ErrorCode::NotFound,
+                               std::format("The model of {} (#{}) has to be loaded again.",
+                                           removed.state.name, removed.state.id.value));
+    }
+    SceneObject object = scene_->makeObject(removed.state.name, std::move(mesh), removed.source);
+    const Aabb bounds = object.bounds;
+    const bool changed = object.meshFingerprint != removed.meshFingerprint;
+    State state = removed.state;
+    if (changed) {
+        state.placement = movedPlacement(state.placement, state.transform, state.transformExact,
+                                         removed.bounds, bounds);
+        // Another deleted copy may already have brought the new content back.
+        if (auto used = meshInUse(removed.source, object.meshFingerprint); used != nullptr) {
+            object.mesh = std::move(used);
+        }
+    }
+    restore(object, state);
+    if (auto inserted = insert(std::move(object)); !inserted) {
+        return std::unexpected(std::move(inserted.error()));
+    }
+    if (changed) {
+        // The older placements of this object were made for the old bounds.
+        for (UndoStep& step : history_) {
+            if (auto* change = std::get_if<Changed>(&step.change);
+                change != nullptr && change->before.id == state.id) {
+                State& before = change->before;
+                before.placement = movedPlacement(before.placement, before.transform,
+                                                  before.transformExact, removed.bounds, bounds);
+            }
+        }
+    }
+    return changed;
+}
+
+std::optional<MeshSource> SceneEditor::meshToUndo() const {
+    if (history_.empty()) {
+        return std::nullopt;
+    }
+    const auto* removed = std::get_if<Removed>(&history_.back().change);
+    if (removed == nullptr || meshInUse(removed->source, removed->meshFingerprint) != nullptr) {
+        return std::nullopt;
+    }
+    return removed->source;
+}
+
+std::expected<UndoneChange, core::Error> SceneEditor::undo(std::shared_ptr<const Mesh> mesh) {
     if (history_.empty()) {
         return refuse("There is nothing to undo.");
     }
-    if (auto reverted = revert(history_.back()); !reverted) {
+    const UndoStep& step = history_.back();
+    UndoneChange undone{.what = step.what, .stepsLeft = history_.size() - 1, .changedSource = {}};
+    std::expected<void, core::Error> reverted;
+    if (const auto* removed = std::get_if<Removed>(&step.change); removed != nullptr) {
+        reverted = revert(*removed, std::move(mesh)).transform([&](bool changed) {
+            if (changed) {
+                undone.changedSource = removed->source;
+            }
+        });
+    } else if (const auto* added = std::get_if<Added>(&step.change); added != nullptr) {
+        reverted = revert(*added);
+    } else {
+        reverted = revert(std::get<Changed>(step.change));
+    }
+    if (!reverted) {
         return std::unexpected(std::move(reverted.error()));
     }
-    UndoneChange undone{.what = std::move(history_.back().what), .stepsLeft = history_.size() - 1};
     history_.pop_back();
     return undone;
 }

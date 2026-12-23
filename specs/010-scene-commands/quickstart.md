@@ -16,5 +16,7 @@
 | 10 | Wrong commands, objects, numbers | helpful answers, nothing changes |
 | 11 | Type commands by hand; File > Open | works; table is readable |
 | 12 | `/add` from `assets/` and from `RTX_VIEWER_ASSETS` | found by name |
+| 13 | Delete `lucy`, watch the memory of the process; `/undo` | memory drops by the mesh; time of the undo from the log |
+| 14 | Delete, then move, damage or replace the file, `/undo` | error with the path, repeatable; or restored with a note |
 
-On Linux: checks 1-12 with GCC and Clang.
+On Linux: checks 1-14 with GCC and Clang.

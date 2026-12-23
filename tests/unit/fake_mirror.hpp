@@ -59,9 +59,11 @@ private:
     }
 };
 
-inline std::shared_ptr<const rtx::scene::Mesh> makeTriangle() {
+inline const rtx::scene::MeshSource kSource = rtx::scene::FileSource{.path = "triangle.obj"};
+
+inline std::shared_ptr<const rtx::scene::Mesh> makeTriangle(float width = 4.0F) {
     auto mesh = std::make_shared<rtx::scene::Mesh>();
-    mesh->positions = {{0.0F, 0.0F, 0.0F}, {4.0F, 0.0F, 0.0F}, {0.0F, 2.0F, 1.0F}};
+    mesh->positions = {{0.0F, 0.0F, 0.0F}, {width, 0.0F, 0.0F}, {0.0F, 2.0F, 1.0F}};
     mesh->indices = {0, 1, 2};
     return mesh;
 }

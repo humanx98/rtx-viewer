@@ -201,6 +201,11 @@ units long. Rotations turn the object around its centre, around the axes of the 
 `/undo` also takes back a model opened with `File → Open OBJ…`, but not the models of the command line,
 the camera or settings. There is no redo, and the scene is not saved.
 
+A deleted model is removed from memory, unless a copy of it is still in the scene. `/undo` then reads its
+file again. If the file is missing or damaged, the answer names it and nothing changes: put it back and
+repeat `/undo`; until then, earlier changes cannot be taken back either. If the file has other content by
+now, the object comes back with the new content at the same place, and the answer says so.
+
 Put your own OBJ files into `assets/` (ignored by git) and add them by name: `/add dragon` loads
 `assets/dragon.obj`. `RTX_VIEWER_ASSETS=<folder>` names another folder. The samples `cube`,
 `cornellpot` and `lucy` are always available.

@@ -3,6 +3,7 @@
 #include "scene/names.hpp"
 #include "scene/transform.hpp"
 
+#include <format>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -45,9 +46,13 @@ void SceneOperations::update() {
             startAdding(*add, std::move(request.done));
             continue;
         }
+        if (std::holds_alternative<Undo>(request.operation)) {
+            startUndo(std::move(request.done));
+            continue;
+        }
         const Result result = std::visit(
             [&]<class T>(const T& operation) -> Result {
-                if constexpr (std::is_same_v<T, AddModel>) {
+                if constexpr (std::is_same_v<T, AddModel> || std::is_same_v<T, Undo>) {
                     std::unreachable();
                 } else {
                     return run(operation);
@@ -74,8 +79,20 @@ void SceneOperations::startAdding(const AddModel& add, Callback done) {
         }
         name = std::move(*available);
     }
-    loading_ = Loading{.name = std::move(name), .done = std::move(done)};
-    startLoading_(model->path);
+    const scene::MeshSource source = scene::fileSource(model->path);
+    loading_ = Loading{.name = std::move(name), .source = source, .done = std::move(done)};
+    startLoading_(source);
+}
+
+void SceneOperations::startUndo(Callback done) {
+    const auto source = editor_->meshToUndo();
+    if (!source) {
+        done(undo(nullptr));
+        return;
+    }
+    // The history cannot change meanwhile: the queue waits.
+    loading_ = Loading{.name = {}, .source = *source, .done = std::move(done)};
+    startLoading_(*source);
 }
 
 void SceneOperations::modelLoaded(
@@ -85,9 +102,21 @@ void SceneOperations::modelLoaded(
     }
     const Loading finished = std::move(*loading_);
     loading_.reset();
+    if (!finished.name) {
+        if (!mesh) {
+            finished.done(core::makeError(
+                mesh.error().code,
+                std::format("The deleted object cannot come back, because its model cannot be read "
+                            "again ({}). File: {}\nNothing was changed; undo can be repeated.",
+                            mesh.error().message, scene::describe(finished.source))));
+            return;
+        }
+        finished.done(undo(std::move(*mesh)));
+        return;
+    }
     finished.done(std::move(mesh)
                       .and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
-                          return editor_->add(finished.name, std::move(loaded));
+                          return editor_->add(*finished.name, std::move(loaded), finished.source);
                       })
                       .transform([](const scene::SceneObject& object) -> Outcome {
                           return ObjectAdded{.object = summarize(object), .original = {}};
@@ -178,9 +207,11 @@ Result SceneOperations::run(const SetMatrix& operation) {
                   PlacementPart::Matrix);
 }
 
-Result SceneOperations::run(const Undo& /*operation*/) {
-    return editor_->undo().transform([](scene::UndoneChange undone) -> Outcome {
-        return ChangeUndone{.what = std::move(undone.what), .stepsLeft = undone.stepsLeft};
+Result SceneOperations::undo(std::shared_ptr<const scene::Mesh> mesh) {
+    return editor_->undo(std::move(mesh)).transform([](scene::UndoneChange undone) -> Outcome {
+        return ChangeUndone{.what = std::move(undone.what),
+                            .stepsLeft = undone.stepsLeft,
+                            .changedSource = std::move(undone.changedSource)};
     });
 }
 

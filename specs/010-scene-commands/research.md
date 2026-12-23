@@ -74,9 +74,24 @@
 ## R8. Undo
 
 - **Decision**: a stack of up to 100 entries. An entry is "added id", "removed object" or "object
-  before the change". Removed objects keep their `shared_ptr` to the mesh; undoing uploads it again.
-- **Rationale**: keeping the GPU copy would hold video memory for objects that are not visible and
-  would have to be repeated for every backend.
+  before the change". No entry has a mesh, not even that of a rename or a move: a mesh lives only as long
+  as an object of the scene uses it. A removed object keeps its own data, the bounds and a fingerprint of
+  its mesh, and the source of the mesh.
+- **Rationale**: the user wants the memory back after a delete (changed on 2026-12-23; before, the entry kept
+  the mesh and undo was immediate). The GPU copy was never kept: it would hold video memory for objects that
+  are not visible and would have to be repeated for every backend.
+- **Source**: `scene::MeshSource` is a variant that today only has `FileSource` (absolute path). Primitives
+  (feature 012) become another alternative; whoever starts the loading decides how to make the mesh.
+- **Undo of a delete**: if an object of the scene has a mesh with the same source and fingerprint, it is
+  shared and nothing is read. Otherwise the operation loads the model like `/add`: on the worker thread, with
+  the queue standing still. File > Open and backend switches are not possible while a model loads, so the
+  newest history entry is still the same when the mesh arrives.
+- **Has the file changed?** A 64-bit fingerprint of the loaded vertices and indices is compared. The time
+  stamp of the file was rejected: copying a file back or saving it unchanged would give false warnings.
+- **After a change of the file** the bounds, and with them `N` (R3), can differ. Position, rotation and scale
+  are kept and the matrices are composed again, also in the older history entries of this object. With skew:
+  `matrix * N_old^-1 * N_new`.
+- **Failure**: the entry stays on the stack. The error names the full path.
 - Models of the command line are added without an entry: they are where the user starts.
 
 ## R9. Matrix as a table

@@ -2,12 +2,12 @@
 
 #include "core/error.hpp"
 #include "operations/operation.hpp"
+#include "scene/mesh_source.hpp"
 #include "scene/model_catalog.hpp"
 #include "scene/scene_editor.hpp"
 
 #include <deque>
 #include <expected>
-#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -22,8 +22,8 @@ using Result = std::expected<Outcome, core::Error>;
 class SceneOperations {
 public:
     using Callback = std::function<void(const Result&)>;
-    // Starts loading a model file; modelLoaded() must be called when it is done.
-    using StartLoading = std::function<void(const std::filesystem::path&)>;
+    // Starts loading a mesh; modelLoaded() must be called when it is done.
+    using StartLoading = std::function<void(const scene::MeshSource&)>;
 
     // `editor` must outlive this object.
     SceneOperations(scene::SceneEditor& editor, scene::ModelCatalog catalog,
@@ -47,11 +47,15 @@ private:
         Callback done;
     };
     struct Loading {
-        std::string name;  // of the new object
+        std::optional<std::string> name;  // of the new object; nothing: for undo
+        scene::MeshSource source;
         Callback done;
     };
 
     void startAdding(const AddModel& add, Callback done);
+    // At once, or after loading the mesh of a deleted object.
+    void startUndo(Callback done);
+    [[nodiscard]] Result undo(std::shared_ptr<const scene::Mesh> mesh);
 
     [[nodiscard]] Result run(const ListObjects& operation) const;
     [[nodiscard]] Result run(const DescribeObject& operation) const;
@@ -63,7 +67,6 @@ private:
     [[nodiscard]] Result run(const ChangeRotation& operation);
     [[nodiscard]] Result run(const ChangeScale& operation);
     [[nodiscard]] Result run(const SetMatrix& operation);
-    [[nodiscard]] Result run(const Undo& operation);
 
     scene::SceneEditor* editor_;
     scene::ModelCatalog catalog_;

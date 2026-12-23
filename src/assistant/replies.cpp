@@ -199,7 +199,15 @@ Reply describe(const operations::Outcome& outcome, View view) {
             },
             [](const operations::ObjectPlaced& placed) { return describePlaced(placed); },
             [](const operations::ChangeUndone& undone) {
-                return text(std::format("Undone: {} ({} more)", undone.what, undone.stepsLeft));
+                std::string line =
+                    std::format("Undone: {} ({} more)", undone.what, undone.stepsLeft);
+                if (undone.changedSource) {
+                    line +=
+                        std::format("\nThe file has changed since it was loaded; the object has "
+                                    "the new content: {}",
+                                    scene::describe(*undone.changedSource));
+                }
+                return text(std::move(line));
             },
         },
         outcome);

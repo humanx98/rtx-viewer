@@ -23,7 +23,7 @@ separated by spaces; an argument with spaces is written in double quotes: `/info
 | `/duplicate <object> [name]` | Copy an object, at the same place |
 | `/rename <object> <name>` | Rename an object |
 | `/delete <object>` | Delete an object |
-| `/undo` | Take the last change back |
+| `/undo` | Take the last change back; a deleted object is read from its file again |
 
 ## Answers
 

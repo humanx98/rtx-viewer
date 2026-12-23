@@ -30,6 +30,7 @@ rtx_set_warnings(rtx_core)
 # --- scene (pure CPU) -------------------------------------------------------------------------
 add_library(rtx_scene STATIC
     scene/bounds.cpp
+    scene/mesh_source.cpp
     scene/obj_mesh_loader.cpp
     scene/obj_parse_${RTX_PLATFORM}.cpp
     scene/scene.cpp

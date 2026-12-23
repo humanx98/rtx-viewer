@@ -27,13 +27,15 @@ struct Fixture {
                                                          .samples = RTX_TEST_DATA_DIR,
                                                          .sampleNames = {"cube", "lucy"},
                                                          .extensions = {"obj"}}},
-                               [this](const std::filesystem::path& p) { loads.push_back(p); }};
+                               [this](const rtx::scene::MeshSource& s) {
+                                   loads.push_back(std::get<rtx::scene::FileSource>(s).path);
+                               }};
     std::vector<Reply> replies;
     CommandChat chat{operations, [this](Reply r) { replies.push_back(std::move(r)); }};
 
     Fixture() {
-        (void)editor.add("lucy", makeTriangle());
-        (void)editor.add("my model", makeTriangle());
+        (void)editor.add("lucy", makeTriangle(), kSource);
+        (void)editor.add("my model", makeTriangle(), kSource);
     }
 
     // The answer to one command.
@@ -115,6 +117,64 @@ TEST_CASE("A model that cannot be loaded is reported and the queue goes on", "[o
     CHECK(f.replies[0].error);
     CHECK(plainText(f.replies[0]) == "cube.obj: broken");
     CHECK_FALSE(f.replies[1].error);
+}
+
+TEST_CASE("Undoing a delete loads the model and everything else waits", "[operations][undo]") {
+    Fixture f;
+    (void)f.ask("/delete #2");  // the other object still has the mesh
+    CHECK(f.ask("/undo") == "Undone: delete my model (#2) (2 more)");
+    CHECK(f.loads.empty());
+
+    (void)f.ask("/delete #2");
+    (void)f.ask("/move lucy 1 0 0");
+    (void)f.ask("/delete lucy");
+    f.replies.clear();
+    for (const char* command : {"/undo", "/undo", "/scale lucy 2", "/undo"}) {
+        f.chat.run(command);
+    }
+    f.operations.update();
+    f.operations.update();
+    REQUIRE(f.loads.size() == 1);
+    CHECK(f.loads[0] == "triangle.obj");
+    CHECK(f.replies.empty());
+    CHECK(f.scene.empty());
+
+    f.operations.modelLoaded(makeTriangle());
+    f.operations.update();
+    REQUIRE(f.replies.size() == 4);
+    CHECK(plainText(f.replies[0]) == "Undone: delete lucy (#1) (4 more)");
+    CHECK(plainText(f.replies[1]) == "Undone: position of lucy (#1) (3 more)");
+    CHECK(plainText(f.replies[2]) == "lucy (#1): scale 2 2 2");
+    CHECK(plainText(f.replies[3]) == "Undone: scale of lucy (#1) (3 more)");
+    CHECK(f.operations.idle());
+    CHECK(f.mirror.matches(f.scene));
+}
+
+TEST_CASE("Undo can be repeated when the model could not be read", "[operations][undo]") {
+    Fixture f;
+    (void)f.ask("/delete #2");
+    (void)f.ask("/delete lucy");
+    const auto steps = f.editor.undoSteps();
+    f.replies.clear();
+    f.chat.run("/undo");
+    f.chat.run("/list");
+    f.operations.update();
+    f.operations.modelLoaded(
+        rtx::core::makeError(rtx::core::ErrorCode::FileNotFound, "file not found"));
+    f.operations.update();
+    REQUIRE(f.replies.size() == 2);
+    CHECK(f.replies[0].error);
+    CHECK(plainText(f.replies[0]).contains("File: triangle.obj"));
+    CHECK(plainText(f.replies[1]).starts_with("The scene is empty."));
+    CHECK(f.editor.undoSteps() == steps);
+
+    f.replies.clear();
+    f.chat.run("/undo");
+    f.operations.update();
+    f.operations.modelLoaded(makeTriangle(5.0F));
+    REQUIRE(f.replies.size() == 1);
+    CHECK(plainText(f.replies[0]).starts_with("Undone: delete lucy (#1) (3 more)\nThe file has"));
+    CHECK(plainText(f.replies[0]).ends_with("triangle.obj"));
 }
 
 TEST_CASE("A model is not read when it cannot be added", "[operations]") {

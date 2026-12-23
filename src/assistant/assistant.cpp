@@ -1,5 +1,6 @@
 #include "assistant/assistant.hpp"
 
+#include "assistant/commands.hpp"
 #include "core/log.hpp"
 #include "speech/audio_clip.hpp"
 #include "speech/text.hpp"
@@ -54,9 +55,13 @@ bool Assistant::send() {
     if (text.empty()) {
         return false;
     }
-    history_.push_back({.text = std::string{text}, .phrases = std::move(draft_.phrases)});
+    const std::string message{text};
+    history_.emplace_back(Message{.text = message, .phrases = std::move(draft_.phrases)});
     draft_.text.clear();
     draft_.phrases.clear();
+    if (commandHandler_ && isCommand(message)) {
+        commandHandler_(message);
+    }
     return true;
 }
 

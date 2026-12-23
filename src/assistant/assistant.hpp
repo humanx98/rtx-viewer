@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assistant/draft.hpp"
+#include "assistant/reply.hpp"
 #include "speech/model_download.hpp"
 #include "speech/speech_device.hpp"
 #include "speech/speech_model.hpp"
@@ -10,10 +11,14 @@
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace rtx::assistant {
@@ -22,6 +27,9 @@ struct Message {
     std::string text;
     std::vector<Phrase> phrases;  // empty for a typed message
 };
+
+// The chat: messages of the user and answers of the viewer.
+using ChatEntry = std::variant<Message, Reply>;
 
 struct AssistantConfig {
     std::filesystem::path modelDirectory;
@@ -53,7 +61,11 @@ public:
     [[nodiscard]] Draft& draft() noexcept { return draft_; }
     // Moves the text of the draft to the history. Returns false when it is empty.
     bool send();
-    [[nodiscard]] std::span<const Message> history() const noexcept { return history_; }
+    [[nodiscard]] std::span<const ChatEntry> history() const noexcept { return history_; }
+    // Receives every sent message that starts with `/` (after it is in the history).
+    using CommandHandler = std::function<void(std::string_view)>;
+    void onCommand(CommandHandler handler) { commandHandler_ = std::move(handler); }
+    void addReply(Reply reply) { history_.emplace_back(std::move(reply)); }
 
     // --- Voice input ---
     [[nodiscard]] bool canRecord() const;
@@ -115,7 +127,8 @@ private:
     std::chrono::steady_clock::time_point lastScan_;
 
     Draft draft_;
-    std::vector<Message> history_;
+    std::vector<ChatEntry> history_;
+    CommandHandler commandHandler_;
     Notice notice_;
 
     bool held_{false};

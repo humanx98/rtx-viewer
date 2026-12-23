@@ -1,31 +1,51 @@
 #pragma once
 
 #include "scene/mesh.hpp"
+#include "scene/transform.hpp"
 
 #include <glm/glm.hpp>
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace rtx::scene {
 
 struct SceneObject {
     ObjectId id;
-    std::string name;                  // source file name (no directory)
+    std::string name;                  // unique in the scene when added through SceneEditor
     std::shared_ptr<const Mesh> mesh;  // immutable after load
-    Aabb bounds;                       // computed once on the CPU at load
+    Aabb bounds;                       // of the mesh, computed once on the CPU at load
     glm::mat4 placement{1.0F};         // initialized to normalizationMatrix(bounds)
+    // The placement as position, rotation and scale; only close to it when `transformExact` is
+    // false (a matrix with skew).
+    Transform transform;
+    bool transformExact{true};
 };
 
-// In-memory list of objects. Starts empty; grows by one object per successfully opened file.
+// In-memory list of objects, in the order of their ids. Changes of the running viewer go through
+// SceneEditor, which also tells the renderer and records undo.
 class Scene {
 public:
-    // Computes bounds and the normalizing placement; ids are unique, monotonically increasing
-    // and never reused. The returned reference is valid until the next call to add().
+    // A new object with the next id, bounds and the normalizing placement; not in the scene yet.
+    [[nodiscard]] SceneObject makeObject(std::string name, std::shared_ptr<const Mesh> mesh) const;
+
+    // Adds makeObject(). Ids are unique, monotonically increasing and never given to another
+    // object. The returned reference is valid until the next change of the scene.
     const SceneObject& add(std::string name, std::shared_ptr<const Mesh> mesh);
+    // Adds an object with its own id, which must not be in the scene.
+    const SceneObject& insert(SceneObject object);
+    // The removed object; nothing when the id is not in the scene.
+    std::optional<SceneObject> remove(ObjectId id);
+    // Replaces the object with the same id. Returns false when there is none.
+    bool replace(SceneObject object);
+
+    [[nodiscard]] const SceneObject* find(ObjectId id) const noexcept;
+    [[nodiscard]] const SceneObject* find(std::string_view name) const noexcept;  // sameName()
 
     // The id the next add() will assign.
     [[nodiscard]] ObjectId nextId() const noexcept { return nextId_; }

@@ -3,7 +3,8 @@
 A C++23 desktop viewer for Linux and Windows, for comparing the ray tracing
 performance of several GPU backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a dockable viewport
 rendered as world-space surface normals, lets you orbit (mouse) and move (WASD) the camera, and
-displays the GPU time of the ray dispatch for the active backend. The first backend is the
+displays the GPU time of the ray dispatch for the active backend. Objects are placed, copied and
+deleted with text commands. The first backend is the
 Vulkan ray tracing pipeline (`VK_KHR_ray_tracing_pipeline`); Vulkan ray query and HIPRT follow.
 
 The project rules live in [`.specify/memory/constitution.md`](.specify/memory/constitution.md);
@@ -87,7 +88,7 @@ under `third_party/` (git submodules) is exempt.
 | Stats → `Pause` / `Resume` | Stop rendering and continue it |
 | Left-drag in the Viewport | Orbit the camera |
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
-| Assistant → `Enter` or `Send` | Put the text of the input field into the history (`Shift+Enter`: new line) |
+| Assistant → `Enter` or `Send` | Run the command in the input field (`/help`), or put its text into the history (`Shift+Enter`: new line) |
 | Assistant → hold `Hold to talk` | Record speech while the button is held; the text is added to the input field |
 | `Ctrl+Q` | Quit |
 
@@ -117,7 +118,7 @@ longer trace times.
 almost idle; the button then reads **Resume**. The last frame stays visible, the camera does not move,
 and no trace time or frame rate is shown. Everything else keeps working, including the Assistant.
 A single new frame is rendered when the picture has to change: after resizing the Viewport, opening a
-model or choosing another backend or GPU. The viewer always starts unpaused.
+model, changing the scene with a command or choosing another backend or GPU. The viewer always starts unpaused.
 
 Environment variables: `RTX_VIEWER_VSYNC=1|0` starts with vsync on or off (default: on);
 `RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation layer on or off
@@ -134,8 +135,9 @@ backend in list order) and
 
 ## Assistant panel
 
-The Assistant panel next to Stats is a text chat with voice input. It does not answer yet: the
-history shows only your own messages and is not saved.
+The Assistant panel next to Stats is a text chat with voice input. It answers messages that start with
+`/`, see [Scene commands](#scene-commands); other messages are not answered yet. The history is not
+saved.
 
 Hold **Hold to talk** while you speak and release it when you are done. The recording is recognised
 on this machine and its text is added to the input field, where you can correct it before sending;
@@ -166,6 +168,45 @@ of words), and the panel warns when the list is longer.
 For scripted checks, `RTX_VIEWER_VOICE_TEST=<file>[;<file>…]` recognises audio files (WAV, MP3,
 FLAC) as if they were spoken and logs the result; the other variables are listed in the
 [contract](specs/008-assistant-panel/contracts/ui.md).
+
+## Scene commands
+
+Type a command into the Assistant panel. There is no AI behind it: a wrong command changes nothing and
+is answered with the correct usage.
+
+| Command | Effect |
+|---------|--------|
+| `/help [command]` | List the commands, or explain one |
+| `/list` | List the objects of the scene |
+| `/info <object>` | Position, rotation, scale, matrix, bounding box, size, triangles |
+| `/bounds <object> [mesh]` | Bounding box and size in the scene, or in the mesh's own coordinates |
+| `/matrix <object> [16 numbers]` | Show the matrix, or set it row by row (12 numbers leave out `0 0 0 1`) |
+| `/position <object> <x> <y> <z>` | Put the centre of the object there |
+| `/move <object> <x> <y> <z>` | Move the object by this distance |
+| `/rotation <object> <x> <y> <z>` | Set the rotation in degrees |
+| `/rotate <object> <x> <y> <z>` | Rotate the object further |
+| `/scale <object> <factor>` or `<x> <y> <z>` | Set the scale; 1 is the size after loading, a negative value mirrors |
+| `/resize <object> <factor>` or `<x> <y> <z>` | Multiply the present scale |
+| `/models` | List the models that can be added |
+| `/add <model> [name]` | Add a model |
+| `/duplicate <object> [name]` | Copy an object; the copy is at the same place |
+| `/rename <object> <name>` | Rename an object |
+| `/delete <object>` | Delete an object |
+| `/undo` | Take the last change of the scene back (up to 100) |
+
+`<object>` is a name or an id such as `#3`; the case of the letters A-Z does not matter. Write names with
+spaces in double quotes. Y is up. A loaded object has its centre at `0 0 0` and its largest side is 2
+units long. Rotations turn the object around its centre, around the axes of the scene in the order X, Y, Z.
+
+`/undo` also takes back a model opened with `File → Open OBJ…`, but not the models of the command line,
+the camera or settings. There is no redo, and the scene is not saved.
+
+Put your own OBJ files into `assets/` (ignored by git) and add them by name: `/add dragon` loads
+`assets/dragon.obj`. `RTX_VIEWER_ASSETS=<folder>` names another folder. The samples `cube`,
+`cornellpot` and `lucy` are always available.
+
+For scripted checks, `RTX_VIEWER_COMMANDS="<command>;<command>…"` runs commands after the command-line
+models are loaded, one per frame, and logs the answers; a frame dump and the switch tests wait for them.
 
 ## HIPRT backend
 

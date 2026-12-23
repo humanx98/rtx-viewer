@@ -27,7 +27,7 @@ Checks: >
   -readability-named-parameter,
   -readability-convert-member-functions-to-static
 WarningsAsErrors: '*'
-HeaderFilterRegex: '[/\\]src[/\\](core|scene|render|viewport|speech|assistant|ui|app)[/\\]'
+HeaderFilterRegex: '[/\\]src[/\\](core|scene|render|viewport|speech|operations|assistant|ui|app)[/\\]'
 FormatStyle: file
 CheckOptions:
   # Out of memory ends the program; the MSVC library declares it in every container.

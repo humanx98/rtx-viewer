@@ -3,7 +3,10 @@
 #include "app/assistant_setup.hpp"
 #include "app/frame_path.hpp"
 #include "app/model_loading.hpp"
+#include "app/scene_setup.hpp"
 #include "assistant/assistant.hpp"
+#include "assistant/command_chat.hpp"
+#include "operations/scene_operations.hpp"
 #include "render/backend_registry.hpp"
 #include "render/render_pause.hpp"
 #include "render/render_stats.hpp"
@@ -12,6 +15,7 @@
 #include "scene/camera.hpp"
 #include "scene/obj_mesh_loader.hpp"
 #include "scene/scene.hpp"
+#include "scene/scene_editor.hpp"
 #include "ui/assistant_panel.hpp"
 #include "ui/main_window.hpp"
 #include "ui/messages.hpp"
@@ -63,12 +67,20 @@ private:
                         const std::string& text, std::string_view useVerb);
     void frame(float dtSeconds);
     void drawAssistant();
+    // Connects the chat with the operations on the scene.
+    void setUpOperations();
+    // Runs waiting scene operations when nothing else is loading or switching.
+    void updateOperations();
+    // Command-line models are loaded and scripted commands are done.
+    [[nodiscard]] bool scriptedSceneReady() const;
     // While paused: waits for window events, so that an unchanged window is not redrawn all the
     // time.
     void waitWhilePaused();
     void setPaused(bool paused);
     void beginLoad();
-    void startLoad(std::filesystem::path path);
+    // Who asked for a model decides what happens when it is loaded.
+    enum class LoadPurpose : std::uint8_t { CommandLine, FileOpen, Operation };
+    void startLoad(std::filesystem::path path, LoadPurpose purpose);
     void pollLoad();
     void performSwitch();
     void performViewportRebuild();
@@ -102,11 +114,16 @@ private:
     bool framePathRequirementsChecked_{false};  // required options apply to startup only
     int exitCode_{0};
 
-    scene::Scene scene_;
+    scene::Scene scene_;  // changed only through editor_
     scene::OrbitCamera camera_;
     scene::ObjMeshLoader loader_;
     render::RollingStats stats_;
     render::RenderPause pause_;
+    RendererMirror mirror_{renderer_, pause_};
+    scene::SceneEditor editor_{scene_, mirror_};
+    std::unique_ptr<operations::SceneOperations> operations_;
+    std::unique_ptr<assistant::CommandChat> commandChat_;
+    CommandTest commandTest_;
     // GPU path: the UI was drawn with a shared frame that no semaphore tells the renderer about.
     bool unsignalledRead_{false};
     ui::MessageLog messages_;
@@ -118,6 +135,7 @@ private:
     State state_{State::Idle};
     std::string noDeviceMessage_;
     std::unique_ptr<ModelLoad> load_;
+    LoadPurpose loadPurpose_{LoadPurpose::FileOpen};
     std::deque<std::filesystem::path> pendingPaths_;  // command-line models not loaded yet
     glm::uvec2 viewportSize_{0};
     double lastTime_{0.0};

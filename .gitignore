@@ -29,3 +29,7 @@ Thumbs.db
 
 # Downloaded speech models (feature 008)
 /models/
+
+# Models of the user (feature 010)
+/assets/*
+!/assets/README.md

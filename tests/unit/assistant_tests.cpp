@@ -9,6 +9,7 @@
 #include <random>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace rtx::assistant;
@@ -144,9 +145,27 @@ TEST_CASE("sending moves the trimmed draft to the history", "[assistant]") {
     f.assistant->draft().text = " Ґанок, її об’єкт \n";
     CHECK(f.assistant->send());
     REQUIRE(f.assistant->history().size() == 1);
-    CHECK(f.assistant->history()[0].text == "Ґанок, її об’єкт");
-    CHECK(f.assistant->history()[0].phrases.empty());
+    CHECK(std::get<Message>(f.assistant->history()[0]).text == "Ґанок, її об’єкт");
+    CHECK(std::get<Message>(f.assistant->history()[0]).phrases.empty());
     CHECK(f.assistant->draft().text.empty());
+}
+
+TEST_CASE("Only messages that start with a slash are commands", "[assistant]") {
+    Fixture f;
+    std::vector<std::string> received;
+    f.assistant->onCommand([&](std::string_view text) {
+        received.emplace_back(text);
+        f.assistant->addReply({.blocks = {"done"}});
+    });
+    for (const char* text : {"hello", "  /list  ", "a/b"}) {
+        f.assistant->draft().text = text;
+        CHECK(f.assistant->send());
+    }
+    CHECK(received == std::vector<std::string>{"/list"});
+    // The answer is below its command; a plain message has none.
+    REQUIRE(f.assistant->history().size() == 4);
+    CHECK(std::get<Message>(f.assistant->history()[1]).text == "/list");
+    CHECK(std::holds_alternative<Reply>(f.assistant->history()[2]));
 }
 
 TEST_CASE("recording runs only while the button is held", "[assistant]") {
@@ -189,8 +208,8 @@ TEST_CASE("transcripts are added to the draft and never sent", "[assistant]") {
     CHECK(f.assistant->history().empty());
 
     CHECK(f.assistant->send());
-    REQUIRE(f.assistant->history()[0].phrases.size() == 2);
-    CHECK(f.assistant->history()[0].phrases[0].recognitionSeconds == 0.5);
+    REQUIRE(std::get<Message>(f.assistant->history()[0]).phrases.size() == 2);
+    CHECK(std::get<Message>(f.assistant->history()[0]).phrases[0].recognitionSeconds == 0.5);
 }
 
 TEST_CASE("a phrase that arrives after sending belongs to the next message", "[assistant]") {
@@ -200,8 +219,8 @@ TEST_CASE("a phrase that arrives after sending belongs to the next message", "[a
     f.transcriber->answer("spoken");
     f.assistant->update(false);
     CHECK(f.assistant->send());  // the user has not seen the transcript yet
-    CHECK(f.assistant->history()[0].text == "typed");
-    CHECK(f.assistant->history()[0].phrases.empty());
+    CHECK(std::get<Message>(f.assistant->history()[0]).text == "typed");
+    CHECK(std::get<Message>(f.assistant->history()[0]).phrases.empty());
     applyPending(f.assistant->draft());
     CHECK(f.assistant->draft().text == "spoken");
     CHECK(f.assistant->draft().phrases.size() == 1);

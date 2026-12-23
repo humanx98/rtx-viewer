@@ -11,14 +11,17 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <system_error>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace rtx::render::hiprt {
@@ -112,11 +115,12 @@ public:
         size_ = bytes;
         return {};
     }
-    [[nodiscard]] std::expected<void, core::Error> upload(const void* data, std::size_t bytes,
-                                                          std::string_view what) {
+    [[nodiscard]] std::expected<void, core::Error>
+    upload(const void* data, std::size_t bytes, std::string_view what, std::size_t offset = 0) {
+        void* const target = static_cast<std::byte*>(ptr_) + offset;
         // The HIP API takes a non-const source pointer; the data is only read.
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-        RTX_HIP_TRY(oroMemcpyHtoD(ptr_, const_cast<void*>(data), bytes), what);
+        RTX_HIP_TRY(oroMemcpyHtoD(target, const_cast<void*>(data), bytes), what);
         return {};
     }
     void free() noexcept {
@@ -144,6 +148,33 @@ struct HiprtObject {
     glm::mat4 placement{1.0F};
 };
 
+// Everything that depends on the list of objects. The sizes depend only on their number.
+struct TopLevel {
+    hiprtScene scene{nullptr};  // null for an empty scene
+    DeviceBuffer instances;
+    DeviceBuffer frames;
+    DeviceBuffer objectTable;
+    DeviceBuffer temp;
+};
+
+[[nodiscard]] hiprtFrameMatrix toFrame(const glm::mat4& placement) noexcept {
+    hiprtFrameMatrix frame{};
+    const auto m = frameMatrix(placement);
+    std::memcpy(&frame.matrix[0][0], m.data(), sizeof(float) * m.size());
+    frame.time = 0.0F;
+    return frame;
+}
+
+[[nodiscard]] hiprtSceneBuildInput sceneInput(const TopLevel& top, std::uint32_t count) noexcept {
+    hiprtSceneBuildInput input{};
+    input.instanceCount = count;
+    input.frameCount = count;
+    input.frameType = hiprtFrameTypeMatrix;
+    input.instances = top.instances.get();
+    input.instanceFrames = top.frames.get();
+    return input;
+}
+
 class HiprtRenderer final : public Renderer {
 public:
     HiprtRenderer() = default;
@@ -160,6 +191,9 @@ public:
     [[nodiscard]] std::expected<void, core::Error>
     addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
               const glm::mat4& placement) override;
+    [[nodiscard]] std::expected<void, core::Error> removeObject(scene::ObjectId id) override;
+    [[nodiscard]] std::expected<void, core::Error>
+    setPlacement(scene::ObjectId id, const glm::mat4& placement) override;
     [[nodiscard]] std::expected<RenderResult, core::Error>
     render(const CameraData& camera, Extent2D extent, const FrameSync* sync) override;
     [[nodiscard]] std::expected<void, core::Error>
@@ -168,9 +202,13 @@ public:
 
 private:
     [[nodiscard]] std::expected<void, core::Error> buildKernel();
-    [[nodiscard]] std::expected<void, core::Error> rebuildScene();
+    // Creates and builds the top level for `objects_`; the present one stays when this fails.
+    [[nodiscard]] std::expected<void, core::Error> replaceTopLevel();
+    [[nodiscard]] std::expected<void, core::Error> createTopLevel(TopLevel& top) const;
+    // Builds the scene from the instance and frame buffers.
+    [[nodiscard]] std::expected<void, core::Error> buildScene(const TopLevel& top) const;
     [[nodiscard]] std::expected<void, core::Error> ensureExtent(Extent2D extent);
-    void destroyScene() noexcept;
+    void destroyTopLevel(TopLevel& top) const noexcept;
     void destroyObject(HiprtObject& object) noexcept;
     void shutdown() noexcept;
 
@@ -186,10 +224,7 @@ private:
     bool stackCreated_{false};
 
     std::vector<HiprtObject> objects_;
-    hiprtScene scene_{nullptr};
-    DeviceBuffer instances_;
-    DeviceBuffer frames_;
-    DeviceBuffer objectTable_;
+    TopLevel top_;
 
     DeviceBuffer params_;
     DeviceBuffer output_;
@@ -381,8 +416,7 @@ std::expected<void, core::Error> HiprtRenderer::init(std::uint32_t deviceId) {
     stackCreated_ = true;
     RTX_EXPECT_TRY(params_.allocate(sizeof(FrameParams), "hipMalloc(params)"));
 
-    RTX_EXPECT_TRY(buildKernel());
-    return rebuildScene();
+    return buildKernel();  // an empty scene needs no top level
 }
 
 std::expected<void, core::Error> HiprtRenderer::buildKernel() {
@@ -414,6 +448,7 @@ std::expected<void, core::Error> HiprtRenderer::buildKernel() {
 std::expected<void, core::Error> HiprtRenderer::addObject(scene::ObjectId id,
                                                           std::shared_ptr<const scene::Mesh> mesh,
                                                           const glm::mat4& placement) {
+    RTX_EXPECT_TRY(waitLaunched());  // the only user of the geometries and the scene
     HiprtObject object;
     object.id = id;
     object.placement = placement;
@@ -455,67 +490,109 @@ std::expected<void, core::Error> HiprtRenderer::addObject(scene::ObjectId id,
     }
     RTX_HIP_TRY(oroStreamSynchronize(stream_), "hipStreamSynchronize");
 
-    objects_.push_back(std::move(object));
-    if (auto rebuilt = rebuildScene(); !rebuilt) {
-        destroyObject(objects_.back());
-        objects_.pop_back();
-        if (auto restored = rebuildScene(); !restored) {  // previous scene stays valid
-            core::logError("HIPRT: scene restore failed: {}", restored.error().message);
-        }
-        return rebuilt;
+    const auto place = objects_.insert(std::ranges::upper_bound(objects_, id, {}, &HiprtObject::id),
+                                       std::move(object));
+    if (auto replaced = replaceTopLevel(); !replaced) {
+        destroyObject(*place);
+        objects_.erase(place);
+        return replaced;
     }
     return {};
 }
 
-std::expected<void, core::Error> HiprtRenderer::rebuildScene() {
-    destroyScene();
+std::expected<void, core::Error> HiprtRenderer::removeObject(scene::ObjectId id) {
+    RTX_EXPECT_TRY(waitLaunched());
+    const auto found = std::ranges::find(objects_, id, &HiprtObject::id);
+    if (found == objects_.end()) {
+        return core::makeError(core::ErrorCode::NotFound,
+                               "the renderer has no object #" + std::to_string(id.value));
+    }
+    HiprtObject object = std::move(*found);
+    const auto place = objects_.erase(found);
+    if (auto replaced = replaceTopLevel(); !replaced) {
+        objects_.insert(place, std::move(object));
+        return replaced;
+    }
+    destroyObject(object);
+    return {};
+}
 
+std::expected<void, core::Error> HiprtRenderer::setPlacement(scene::ObjectId id,
+                                                             const glm::mat4& placement) {
+    RTX_EXPECT_TRY(waitLaunched());
+    const auto found = std::ranges::find(objects_, id, &HiprtObject::id);
+    if (found == objects_.end()) {
+        return core::makeError(core::ErrorCode::NotFound,
+                               "the renderer has no object #" + std::to_string(id.value));
+    }
+    const auto build = [&](const glm::mat4& matrix) -> std::expected<void, core::Error> {
+        const hiprtFrameMatrix frame = toFrame(matrix);
+        const auto offset =
+            static_cast<std::size_t>(found - objects_.begin()) * sizeof(hiprtFrameMatrix);
+        RTX_EXPECT_TRY(top_.frames.upload(&frame, sizeof(frame), "hipMemcpyHtoD(frame)", offset));
+        return buildScene(top_);
+    };
+    if (auto built = build(placement); !built) {
+        std::ignore =
+            build(found->placement);  // the previous placement; the first error is reported
+        return built;
+    }
+    found->placement = placement;
+    return {};
+}
+
+std::expected<void, core::Error> HiprtRenderer::createTopLevel(TopLevel& top) const {
     const auto count = static_cast<std::uint32_t>(objects_.size());
+    if (count == 0) {
+        return {};  // an empty scene: the kernel sees scene == nullptr and misses everything
+    }
     std::vector<hiprtInstance> instances(count);
     std::vector<hiprtFrameMatrix> frames(count);
     std::vector<ObjectGeometry> table(count);
     for (std::uint32_t i = 0; i < count; ++i) {
         instances[i].type = hiprtInstanceTypeGeometry;
         instances[i].geometry = objects_[i].geometry;
-        const auto m = frameMatrix(objects_[i].placement);
-        std::memcpy(&frames[i].matrix[0][0], m.data(), sizeof(float) * m.size());
-        frames[i].time = 0.0F;
+        frames[i] = toFrame(objects_[i].placement);
         table[i] =
             ObjectGeometry{.positions = static_cast<const float*>(objects_[i].positions.get()),
                            .indices = static_cast<const std::uint32_t*>(objects_[i].indices.get())};
     }
+    RTX_EXPECT_TRY(top.instances.allocate(count * sizeof(hiprtInstance), "hipMalloc(instances)"));
+    RTX_EXPECT_TRY(
+        top.instances.upload(instances.data(), top.instances.size(), "hipMemcpyHtoD(instances)"));
+    RTX_EXPECT_TRY(top.frames.allocate(count * sizeof(hiprtFrameMatrix), "hipMalloc(frames)"));
+    RTX_EXPECT_TRY(top.frames.upload(frames.data(), top.frames.size(), "hipMemcpyHtoD(frames)"));
+    RTX_EXPECT_TRY(top.objectTable.allocate(count * sizeof(ObjectGeometry), "hipMalloc(objects)"));
+    RTX_EXPECT_TRY(
+        top.objectTable.upload(table.data(), top.objectTable.size(), "hipMemcpyHtoD(objects)"));
 
-    hiprtSceneBuildInput input{};
-    input.instanceCount = count;
-    input.frameCount = count;
-    input.frameType = hiprtFrameTypeMatrix;
-    if (count > 0) {
-        RTX_EXPECT_TRY(instances_.allocate(count * sizeof(hiprtInstance), "hipMalloc(instances)"));
-        RTX_EXPECT_TRY(
-            instances_.upload(instances.data(), instances_.size(), "hipMemcpyHtoD(instances)"));
-        RTX_EXPECT_TRY(frames_.allocate(count * sizeof(hiprtFrameMatrix), "hipMalloc(frames)"));
-        RTX_EXPECT_TRY(frames_.upload(frames.data(), frames_.size(), "hipMemcpyHtoD(frames)"));
-        RTX_EXPECT_TRY(objectTable_.allocate(count * sizeof(ObjectGeometry), "hipMalloc(objects)"));
-        RTX_EXPECT_TRY(
-            objectTable_.upload(table.data(), objectTable_.size(), "hipMemcpyHtoD(objects)"));
-        input.instances = instances_.get();
-        input.instanceFrames = frames_.get();
-    }
-    if (count == 0) {
-        return {};  // an empty scene: the kernel sees scene == nullptr and misses everything
-    }
-
+    const hiprtSceneBuildInput input = sceneInput(top, count);
     const hiprtBuildOptions options = highQualityBuild();
     std::size_t tempSize = 0;
     RTX_HIPRT_TRY(hiprtGetSceneBuildTemporaryBufferSize(context_, input, options, tempSize),
                   "hiprtGetSceneBuildTemporaryBufferSize");
-    DeviceBuffer temp;
-    RTX_EXPECT_TRY(temp.allocate(tempSize, "hipMalloc(scene temp)"));
-    RTX_HIPRT_TRY(hiprtCreateScene(context_, input, options, scene_), "hiprtCreateScene");
-    RTX_HIPRT_TRY(hiprtBuildScene(context_, hiprtBuildOperationBuild, input, options, temp.get(),
-                                  stream_, scene_),
+    RTX_EXPECT_TRY(top.temp.allocate(tempSize, "hipMalloc(scene temp)"));
+    RTX_HIPRT_TRY(hiprtCreateScene(context_, input, options, top.scene), "hiprtCreateScene");
+    return buildScene(top);
+}
+
+std::expected<void, core::Error> HiprtRenderer::buildScene(const TopLevel& top) const {
+    const hiprtSceneBuildInput input = sceneInput(top, static_cast<std::uint32_t>(objects_.size()));
+    RTX_HIPRT_TRY(hiprtBuildScene(context_, hiprtBuildOperationBuild, input, highQualityBuild(),
+                                  top.temp.get(), stream_, top.scene),
                   "hiprtBuildScene");
     RTX_HIP_TRY(oroStreamSynchronize(stream_), "hipStreamSynchronize");
+    return {};
+}
+
+std::expected<void, core::Error> HiprtRenderer::replaceTopLevel() {
+    TopLevel top;
+    if (auto created = createTopLevel(top); !created) {
+        destroyTopLevel(top);
+        return created;
+    }
+    std::swap(top, top_);
+    destroyTopLevel(top);
     return {};
 }
 
@@ -557,9 +634,9 @@ HiprtRenderer::render(const CameraData& camera, Extent2D extent, const FrameSync
     const FrameParams params{
         .viewInverse = camera.viewInverse,
         .projInverse = camera.projInverse,
-        .scene = scene_,
+        .scene = top_.scene,
         .output = output,
-        .objects = static_cast<const ObjectGeometry*>(objectTable_.get()),
+        .objects = static_cast<const ObjectGeometry*>(top_.objectTable.get()),
         .width = extent.width,
         .height = extent.height,
         .background = kBackground,
@@ -621,14 +698,15 @@ HiprtRenderer::render(const CameraData& camera, Extent2D extent, const FrameSync
                         .frameNumber = 0};
 }
 
-void HiprtRenderer::destroyScene() noexcept {
-    if (scene_ != nullptr) {
-        (void)hiprtDestroyScene(context_, scene_);
-        scene_ = nullptr;
+void HiprtRenderer::destroyTopLevel(TopLevel& top) const noexcept {
+    if (top.scene != nullptr) {
+        (void)hiprtDestroyScene(context_, top.scene);
+        top.scene = nullptr;
     }
-    instances_.free();
-    frames_.free();
-    objectTable_.free();
+    top.instances.free();
+    top.frames.free();
+    top.objectTable.free();
+    top.temp.free();
 }
 
 void HiprtRenderer::destroyObject(HiprtObject& object) noexcept {
@@ -647,7 +725,7 @@ void HiprtRenderer::shutdown() noexcept {
     }
     destroyImports();
     if (context_ != nullptr) {
-        destroyScene();
+        destroyTopLevel(top_);
         for (HiprtObject& object : objects_) {
             destroyObject(object);
         }

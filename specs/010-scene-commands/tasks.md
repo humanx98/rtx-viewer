@@ -8,28 +8,28 @@
 ## Phase 1: Foundation
 
 - [x] T001 Amend `.specify/memory/constitution.md` to 2.2.0
-- [ ] T002 [P] `src/scene/transform.*`: compose, split, box in the scene; `tests/unit/transform_tests.cpp`
-- [ ] T003 [P] `src/scene/names.*`: name rules; tests in `tests/unit/scene_editor_tests.cpp`
-- [ ] T004 `src/scene/scene.*`: insert, remove, replace, find; `tests/unit/scene_tests.cpp`
-- [ ] T005 `removeObject` and `setPlacement` in `src/render/renderer.hpp`
-- [ ] T006 [P] Both in `src/render/vulkan_common/` (RT pipeline and ray query)
-- [ ] T007 [P] Both in `src/render/hiprt/hiprt_renderer.cpp`
+- [x] T002 [P] `src/scene/transform.*`: compose, split, box in the scene; `tests/unit/transform_tests.cpp`
+- [x] T003 [P] `src/scene/names.*`: name rules; tests in `tests/unit/scene_editor_tests.cpp`
+- [x] T004 `src/scene/scene.*`: insert, remove, replace, find; `tests/unit/scene_tests.cpp`
+- [x] T005 `removeObject` and `setPlacement` in `src/render/renderer.hpp`
+- [x] T006 [P] Both in `src/render/vulkan_common/` (RT pipeline and ray query)
+- [x] T007 [P] Both in `src/render/hiprt/hiprt_renderer.cpp`
 
 ## Phase 2: User Story 1 (look and change) and User Story 2 (undo)
 
-- [ ] T008 [US1] [US2] `src/scene/scene_editor.*` with undo; `tests/unit/scene_editor_tests.cpp`
-- [ ] T009 [US1] `src/operations/`; `tests/unit/operations_tests.cpp`
-- [ ] T010 [US1] `src/assistant/commands.*`, `replies.*`, `command_chat.*`; `tests/unit/commands_tests.cpp`
-- [ ] T011 [US1] Replies in `src/assistant/assistant.*` and tables in `src/ui/assistant_panel.cpp`
-- [ ] T012 [US1] Wiring in `src/app/`: mirror, queue, pause, File > Open through the editor, `RTX_VIEWER_COMMANDS`
+- [x] T008 [US1] [US2] `src/scene/scene_editor.*` with undo; `tests/unit/scene_editor_tests.cpp`
+- [x] T009 [US1] `src/operations/`; `tests/unit/operations_tests.cpp`
+- [x] T010 [US1] `src/assistant/commands.*`, `replies.*`, `command_chat.*`; `tests/unit/commands_tests.cpp`
+- [x] T011 [US1] Replies in `src/assistant/assistant.*` and tables in `src/ui/assistant_panel.cpp`
+- [x] T012 [US1] Wiring in `src/app/`: mirror, queue, pause, File > Open through the editor, `RTX_VIEWER_COMMANDS`
 
 ## Phase 3: User Story 3 (models by name)
 
-- [ ] T013 [US3] `src/scene/model_catalog.*`; `tests/unit/model_catalog_tests.cpp`
-- [ ] T014 [US3] `assets/README.md`, `.gitignore`, `RTX_VIEWER_ASSETS`, loading for `/add`
+- [x] T013 [US3] `src/scene/model_catalog.*`; `tests/unit/model_catalog_tests.cpp`
+- [x] T014 [US3] `assets/README.md`, `.gitignore`, `RTX_VIEWER_ASSETS`, loading for `/add`
 
 ## Phase 4: Finish
 
-- [ ] T015 `README.md` with the command list
-- [ ] T016 Validate on Windows: `validation.md`
+- [x] T015 `README.md` with the command list
+- [x] T016 Validate on Windows: `validation.md`
 - [ ] T017 Validate on Linux

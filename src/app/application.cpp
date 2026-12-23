@@ -1,12 +1,13 @@
 #include "app/application.hpp"
 
 #include "app/backends.hpp"
+#include "assistant/reply.hpp"
 #include "core/log.hpp"
 #include "core/process.hpp"
 #include "render/backend_registry.hpp"
 #include "render/device_info.hpp"
 #include "render/device_selection.hpp"
-#include "scene/bounds.hpp"
+#include "scene/names.hpp"
 #include "viewport/vulkan/vulkan_viewport.hpp"
 
 #include <GLFW/glfw3.h>
@@ -18,6 +19,7 @@
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -319,6 +321,7 @@ bool Application::initialize(const StartupOptions& options) {
     }
 
     assistant_ = createAssistant(instance_->devices());
+    setUpOperations();
 
     camera_.reset(kDefaultAspect);
     lastTime_ = glfwGetTime();
@@ -510,7 +513,7 @@ void Application::frame(float dtSeconds) {
     }
     std::optional<render::BackendId> requestedBackend = actions.requestedBackend;
     if (!requestedBackend && switchTestRemaining_ > 0 && state_ == State::Idle && activeBackend_ &&
-        pendingPaths_.empty() && load_ == nullptr) {
+        scriptedSceneReady()) {
         // Next supported backend after the active one in list order, wrapping around.
         const std::size_t count = backends_.size();
         const auto active = static_cast<std::size_t>(*activeBackend_);
@@ -541,8 +544,8 @@ void Application::frame(float dtSeconds) {
     }
     std::optional<std::uint32_t> requestedViewportDevice = actions.requestedViewportDevice;
     if (!requestedViewportDevice && viewportSwitchTestRemaining_ > 0 &&
-        (state_ == State::Idle || state_ == State::NoDevice) && pendingPaths_.empty() &&
-        load_ == nullptr && switchTestRemaining_ == 0) {
+        (state_ == State::Idle || state_ == State::NoDevice) && scriptedSceneReady() &&
+        switchTestRemaining_ == 0) {
         for (const render::DeviceCandidate& c : viewportDevices_) {
             if (c.selectable && c.info.id != viewport_->presentDeviceId()) {
                 requestedViewportDevice = c.info.id;
@@ -562,9 +565,10 @@ void Application::frame(float dtSeconds) {
         state_ = State::RebuildingViewport;
     }
     if ((state_ == State::Idle || state_ == State::NoDevice) && !pendingPaths_.empty()) {
-        startLoad(std::move(pendingPaths_.front()));
+        startLoad(std::move(pendingPaths_.front()), LoadPurpose::CommandLine);
         pendingPaths_.pop_front();
     }
+    updateOperations();
     if (state_ == State::Idle) {
         renderScene(actions, dtSeconds);
     } else {
@@ -580,7 +584,35 @@ void Application::drawAssistant() {
     }
 }
 
-void Application::startLoad(std::filesystem::path path) {
+void Application::setUpOperations() {
+    operations_ = std::make_unique<operations::SceneOperations>(
+        editor_, createModelCatalog(loader_),
+        [this](const auto& path) { startLoad(path, LoadPurpose::Operation); });
+    commandChat_ =
+        std::make_unique<assistant::CommandChat>(*operations_, [this](assistant::Reply reply) {
+            if (commandTest_.active()) {
+                core::logInfo("chat > {}{}", reply.error ? "[error] " : "",
+                              assistant::plainText(reply));
+            }
+            assistant_->addReply(std::move(reply));
+        });
+    assistant_->onCommand([this](std::string_view text) { commandChat_->run(text); });
+}
+
+bool Application::scriptedSceneReady() const {
+    return pendingPaths_.empty() && load_ == nullptr && commandTest_.finished();
+}
+
+void Application::updateOperations() {
+    if ((state_ != State::Idle && state_ != State::NoDevice) || !pendingPaths_.empty()) {
+        return;
+    }
+    commandTest_.update(*assistant_, operations_->idle());
+    operations_->update();
+}
+
+void Application::startLoad(std::filesystem::path path, LoadPurpose purpose) {
+    loadPurpose_ = purpose;
     load_ = std::make_unique<ModelLoad>(std::move(path), loader_);
     state_ = State::Loading;
     core::logInfo("Loading {}", load_->path().string());
@@ -782,7 +814,7 @@ bool Application::renderOnGpuPath(const render::CameraData& camera, render::Exte
     }
     stats_.addFrameTick();
 
-    if (dumpPath_ && pendingPaths_.empty() && switchTestRemaining_ == 0 &&
+    if (dumpPath_ && scriptedSceneReady() && switchTestRemaining_ == 0 &&
         viewportSwitchTestRemaining_ == 0 && plan.present) {
         // The presented slot is complete once renderDone reached its frame number.
         if (plan.present->gpuSync) {
@@ -835,7 +867,7 @@ void Application::beginLoad() {
     if (!chosen->has_value()) {
         return;  // cancelled: nothing changes
     }
-    startLoad(std::move(**chosen));
+    startLoad(std::move(**chosen), LoadPurpose::FileOpen);
 }
 
 void Application::pollLoad() {
@@ -843,29 +875,28 @@ void Application::pollLoad() {
         return;
     }
     const std::string fileName = load_->fileName();
+    const std::string name = scene::nameFromFile(load_->path());
     auto mesh = load_->take();
     load_.reset();
     state_ = renderer_ ? State::Idle : State::NoDevice;
 
-    if (!mesh) {
-        messages_.add(std::format("Failed to load {}: {}", fileName, mesh.error().message));
+    if (loadPurpose_ == LoadPurpose::Operation) {
+        operations_->modelLoaded(std::move(mesh));  // answers in the chat; the camera stays
         return;
     }
-
-    // GPU upload first (with the id the scene will assign), then the scene: a GPU failure
-    // leaves the scene unchanged.
-    if (renderer_) {
-        const auto placement = scene::normalizationMatrix(scene::computeAabb(**mesh));
-        if (auto r = renderer_->addObject(scene_.nextId(), *mesh, placement); !r) {
-            messages_.add(std::format("Failed to load {}: {}", fileName, r.error().message));
-            return;
-        }
+    // Command-line models are where the user starts, so they are not undone.
+    const auto undoable =
+        loadPurpose_ == LoadPurpose::CommandLine ? scene::Undoable::No : scene::Undoable::Yes;
+    const auto object = std::move(mesh).and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
+        return editor_.add(name, std::move(loaded), undoable);
+    });
+    if (!object) {
+        messages_.add(std::format("Failed to load {}: {}", fileName, object.error().message));
+        return;
     }
-    const auto& object = scene_.add(fileName, *mesh);
     core::logInfo("Loaded {}: {} vertices, {} triangles (object {})", fileName,
-                  object.mesh->positions.size(), object.mesh->triangleCount(), object.id.value);
+                  object->mesh->positions.size(), object->mesh->triangleCount(), object->id.value);
     camera_.reset(aspectRatio());
-    pause_.invalidate();
 }
 
 void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
@@ -913,7 +944,7 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     stats_.addGpuSample(result->gpuTimeMs);
     stats_.addFrameTick();
 
-    if (dumpPath_ && pendingPaths_.empty() && switchTestRemaining_ == 0 &&
+    if (dumpPath_ && scriptedSceneReady() && switchTestRemaining_ == 0 &&
         viewportSwitchTestRemaining_ == 0) {
         dumpFrame(*dumpPath_, result->frame);
         core::logInfo("GPU trace time of the dumped frame: {:.3f} ms", result->gpuTimeMs);

@@ -27,6 +27,9 @@ public:
     [[nodiscard]] std::expected<void, core::Error>
     addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
               const glm::mat4& placement) final;
+    [[nodiscard]] std::expected<void, core::Error> removeObject(scene::ObjectId id) final;
+    [[nodiscard]] std::expected<void, core::Error> setPlacement(scene::ObjectId id,
+                                                                const glm::mat4& placement) final;
 
     [[nodiscard]] std::expected<RenderResult, core::Error>
     render(const CameraData& camera, Extent2D extent, const FrameSync* sync) final;

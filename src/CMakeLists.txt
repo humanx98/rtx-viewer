@@ -33,6 +33,10 @@ add_library(rtx_scene STATIC
     scene/obj_mesh_loader.cpp
     scene/obj_parse_${RTX_PLATFORM}.cpp
     scene/scene.cpp
+    scene/scene_editor.cpp
+    scene/names.cpp
+    scene/transform.cpp
+    scene/model_catalog.cpp
     scene/camera.cpp
 )
 target_include_directories(rtx_scene PUBLIC "${RTX_SRC_DIR}")
@@ -182,13 +186,22 @@ add_library(rtx_speech_miniaudio STATIC speech/miniaudio/microphone.cpp)
 target_link_libraries(rtx_speech_miniaudio PUBLIC rtx_speech PRIVATE miniaudio::miniaudio)
 rtx_set_warnings(rtx_speech_miniaudio)
 
-# --- assistant (draft, history, voice control; pure CPU) --------------------------------------
+# --- scene operations (pure CPU; independent of who asks for them) ----------------------------
+add_library(rtx_operations STATIC operations/scene_operations.cpp)
+target_include_directories(rtx_operations PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_operations PUBLIC rtx_scene)
+rtx_set_warnings(rtx_operations)
+
+# --- assistant (draft, history, text commands, voice control; pure CPU) -----------------------
 add_library(rtx_assistant STATIC
     assistant/draft.cpp
     assistant/assistant.cpp
+    assistant/commands.cpp
+    assistant/replies.cpp
+    assistant/command_chat.cpp
 )
 target_include_directories(rtx_assistant PUBLIC "${RTX_SRC_DIR}")
-target_link_libraries(rtx_assistant PUBLIC rtx_speech)
+target_link_libraries(rtx_assistant PUBLIC rtx_speech rtx_operations)
 rtx_set_warnings(rtx_assistant)
 
 # --- UI (Dear ImGui panels) -------------------------------------------------------------------
@@ -208,6 +221,7 @@ add_executable(rtx-viewer
     app/main.cpp
     app/application.cpp
     app/assistant_setup.cpp
+    app/scene_setup.cpp
     app/model_loading.cpp
     app/backends.cpp
     app/frame_path.cpp
@@ -215,7 +229,7 @@ add_executable(rtx-viewer
 target_include_directories(rtx-viewer PRIVATE "${RTX_SRC_DIR}")
 target_link_libraries(rtx-viewer PRIVATE
     rtx_core rtx_scene rtx_render_api rtx_vulkan_common rtx_vulkan_rt rtx_vulkan_rq
-    rtx_viewport_vulkan rtx_ui rtx_assistant rtx_speech_whisper rtx_speech_miniaudio nfd glfw)
+    rtx_viewport_vulkan rtx_ui rtx_operations rtx_assistant rtx_speech_whisper rtx_speech_miniaudio nfd glfw)
 # The viewer runs from its build tree: the files the user edits and the speech models are in the
 # repository folder and shared by all builds.
 target_compile_definitions(rtx-viewer PRIVATE "RTX_PROJECT_DIR=\"${CMAKE_SOURCE_DIR}\"")

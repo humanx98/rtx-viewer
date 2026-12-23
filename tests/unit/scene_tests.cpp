@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <utility>
 
 using rtx::scene::Mesh;
 using rtx::scene::Scene;
@@ -61,4 +62,32 @@ TEST_CASE("Scene keeps every added object", "[scene]") {
     (void)scene.add("three.obj", triangle(2.0F));
     CHECK(scene.size() == 3);
     CHECK(scene.objects()[2].name == "three.obj");
+}
+
+TEST_CASE("Objects are kept in the order of their ids", "[scene]") {
+    Scene scene;
+    const auto a = scene.add("a", triangle(0.0F)).id;
+    const auto b = scene.add("b", triangle(1.0F)).id;
+    auto removed = scene.remove(a);
+    REQUIRE(removed.has_value());
+    CHECK(scene.size() == 1);
+    CHECK(scene.find(a) == nullptr);
+    CHECK_FALSE(scene.remove(a).has_value());
+
+    CHECK(scene.insert(std::move(*removed)).id == a);
+    CHECK(scene.objects()[0].id == a);
+    CHECK(scene.objects()[1].id == b);
+    CHECK(scene.nextId() > b);
+}
+
+TEST_CASE("Objects are found by name and replaced by id", "[scene]") {
+    Scene scene;
+    auto object = scene.add("Lucy", triangle(0.0F));
+    CHECK(scene.find("lucy") != nullptr);
+    CHECK(scene.find("luc") == nullptr);
+    object.name = "statue";
+    CHECK(scene.replace(object));
+    CHECK(scene.find("statue")->id == object.id);
+    object.id.value = 99;
+    CHECK_FALSE(scene.replace(object));
 }

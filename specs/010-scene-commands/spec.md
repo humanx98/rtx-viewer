@@ -1,6 +1,6 @@
 # Feature Specification: Scene Operations and Text Commands
 
-**Feature Branch**: `010-scene-commands` | **Created**: 2026-12-23 | **Status**: Draft
+**Feature Branch**: `010-scene-commands` | **Created**: 2026-12-23 | **Status**: Implemented
 
 **Input**: An editable scene, controlled by text commands in the Assistant chat. No object list
 panel, no numeric fields: everything about the scene is asked and changed through the chat.
@@ -159,7 +159,7 @@ chat, redo, saving the scene.
 
 - **SC-001**: Every command works on all three backends without validation messages, and the pictures
   after the same commands agree within the tolerance used so far (99.9 % of pixels within 2/255).
-- **SC-002**: Moving `lucy` (about 1 million triangles) takes less than 5 ms on every backend, and the
+- **SC-002**: Moving `lucy` (about 450 000 triangles) takes less than 5 ms on every backend, and the
   same for a small object.
 - **SC-003**: Undoing all changes gives the same picture as before them, bit for bit on one backend.
 - **SC-004**: A user who knows only `/help` can add, move and delete an object without other help.

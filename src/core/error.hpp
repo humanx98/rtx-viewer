@@ -20,11 +20,13 @@ enum class ErrorCode {
     NoCapableDevice,
     Vulkan,
     Dialog,
-    Hip,      // HIP / HIPRT runtime failure: "<api call> failed: <error name>"
-    Interop,  // external memory / semaphore handover failure (GPU frame path)
-    Process,  // a child process could not be started
-    Audio,    // microphone or audio file failure
-    Speech,   // speech model or recognition failure
+    Hip,              // HIP / HIPRT runtime failure: "<api call> failed: <error name>"
+    Interop,          // external memory / semaphore handover failure (GPU frame path)
+    Process,          // a child process could not be started
+    Audio,            // microphone or audio file failure
+    Speech,           // speech model or recognition failure
+    InvalidArgument,  // a value the user gave cannot be used
+    NotFound,         // no object or model with the given name
 };
 
 struct Error {
@@ -62,6 +64,10 @@ struct Error {
         return "audio error";
     case ErrorCode::Speech:
         return "speech error";
+    case ErrorCode::InvalidArgument:
+        return "invalid argument";
+    case ErrorCode::NotFound:
+        return "not found";
     }
     return "unknown error";
 }

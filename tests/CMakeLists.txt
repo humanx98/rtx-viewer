@@ -8,6 +8,11 @@ add_executable(rtx_unit_tests
     unit/bounds_tests.cpp
     unit/obj_mesh_loader_tests.cpp
     unit/scene_tests.cpp
+    unit/transform_tests.cpp
+    unit/scene_editor_tests.cpp
+    unit/model_catalog_tests.cpp
+    unit/operations_tests.cpp
+    unit/commands_tests.cpp
     unit/camera_tests.cpp
     unit/device_selection_tests.cpp
     unit/render_stats_tests.cpp
@@ -26,6 +31,7 @@ target_link_libraries(rtx_unit_tests PRIVATE
     rtx_render_api
     rtx_hiprt_support
     rtx_speech
+    rtx_operations
     rtx_assistant
     Catch2::Catch2WithMain
 )

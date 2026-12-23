@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 
 namespace rtx::ui {
 
@@ -21,6 +22,7 @@ using speech::ModelDownload;
 using speech::VoiceRecorder;
 
 constexpr ImU32 kErrorColor = IM_COL32(255, 153, 102, 255);
+constexpr ImU32 kReplyColor = IM_COL32(153, 204, 255, 255);
 constexpr ImU32 kRecordingColor = IM_COL32(191, 38, 38, 255);
 
 constexpr std::array kLanguages = {
@@ -50,6 +52,73 @@ void textErrorWrapped(const std::string& text) {
     ImGui::PushStyleColor(ImGuiCol_Text, kErrorColor);
     ImGui::TextWrapped("%s", text.c_str());
     ImGui::PopStyleColor();
+}
+
+// Numbers line up at the right, the other cells at the left.
+[[nodiscard]] bool isNumber(std::string_view text) {
+    return !text.empty() && text.find_first_not_of("+-.0123456789e") == std::string_view::npos;
+}
+
+void drawTable(const assistant::Table& table) {
+    constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_ScrollX |
+                                       ImGuiTableFlags_NoSavedSettings |
+                                       ImGuiTableFlags_NoHostExtendY;
+    // A table that scrolls sideways needs its height: rows and, when it is wide, the scrollbar.
+    const auto rows = static_cast<float>(table.rows());
+    const float height =
+        (rows * (ImGui::GetTextLineHeight() + (ImGui::GetStyle().CellPadding.y * 2.0F))) +
+        ImGui::GetStyle().ScrollbarSize;
+    if (!ImGui::BeginTable("##table", static_cast<int>(table.columns), kFlags,
+                           ImVec2(0.0F, height))) {
+        return;
+    }
+    for (std::size_t i = 0; i < table.cells.size(); ++i) {
+        ImGui::TableNextColumn();
+        const std::string& cell = table.cells[i];
+        if (isNumber(cell)) {
+            const float space = ImGui::GetContentRegionAvail().x;
+            const float width = ImGui::CalcTextSize(cell.c_str()).x;
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, space - width));
+        }
+        if (table.header && i < table.columns) {
+            ImGui::TextDisabled("%s", cell.c_str());
+        } else {
+            ImGui::TextUnformatted(cell.c_str());
+        }
+    }
+    ImGui::EndTable();
+}
+
+void drawMessage(const assistant::Message& message) {
+    ImGui::PushTextWrapPos(0.0F);
+    ImGui::TextUnformatted(message.text.c_str());
+    ImGui::PopTextWrapPos();
+    for (const assistant::Phrase& phrase : message.phrases) {
+        textDisabledWrapped(assistant::describe(phrase));
+    }
+}
+
+// Answers are indented below the command.
+void drawReply(const assistant::Reply& reply) {
+    ImGui::Indent();
+    for (std::size_t i = 0; i < reply.blocks.size(); ++i) {
+        if (const auto* text = std::get_if<std::string>(&reply.blocks[i]); text != nullptr) {
+            if (reply.error) {
+                textErrorWrapped(*text);
+            } else {
+                ImGui::PushStyleColor(ImGuiCol_Text, kReplyColor);
+                ImGui::TextWrapped("%s", text->c_str());
+                ImGui::PopStyleColor();
+            }
+        } else {
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::PushStyleColor(ImGuiCol_Text, kReplyColor);
+            drawTable(std::get<assistant::Table>(reply.blocks[i]));
+            ImGui::PopStyleColor();
+            ImGui::PopID();
+        }
+    }
+    ImGui::Unindent();
 }
 
 // Adds waiting transcripts while the field is being edited: only the callback may change the text
@@ -248,16 +317,21 @@ void AssistantPanel::draw(Assistant& assistant) {
                           ImGuiChildFlags_Borders);
         const auto history = assistant.history();
         if (history.empty()) {
-            textDisabledWrapped("Messages appear here. There are no replies yet.");
+            textDisabledWrapped("Type /help for the commands. Messages without / are not answered "
+                                "yet.");
         }
-        for (const assistant::Message& message : history) {
-            ImGui::PushTextWrapPos(0.0F);
-            ImGui::TextUnformatted(message.text.c_str());
-            ImGui::PopTextWrapPos();
-            for (const assistant::Phrase& phrase : message.phrases) {
-                textDisabledWrapped(assistant::describe(phrase));
+        for (std::size_t i = 0; i < history.size(); ++i) {
+            if (const auto* message = std::get_if<assistant::Message>(&history[i]);
+                message != nullptr) {
+                if (i > 0) {
+                    ImGui::Separator();
+                }
+                drawMessage(*message);
+            } else {
+                ImGui::PushID(static_cast<int>(i));
+                drawReply(std::get<assistant::Reply>(history[i]));
+                ImGui::PopID();
             }
-            ImGui::Separator();
         }
         if (history.size() != shownMessages_) {
             shownMessages_ = history.size();

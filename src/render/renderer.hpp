@@ -40,8 +40,8 @@ struct CameraData {
 }
 
 // The RGBA32F frame: width * height texels, row-major, top row first; RGB in [0, 1] for hits,
-// (0.1, 0.1, 0.1) background; alpha = 1.0. Valid until the next render / addObject / destruction
-// of the renderer that produced it.
+// (0.1, 0.1, 0.1) background; alpha = 1.0. Valid until the next render, change of an object or
+// destruction of the renderer that produced it.
 struct FrameView {
     Extent2D extent;
     std::span<const glm::vec4> pixels;
@@ -99,6 +99,15 @@ public:
     [[nodiscard]] virtual std::expected<void, core::Error>
     addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
               const glm::mat4& placement) = 0;
+
+    // Changes of the scene (specs/010-scene-commands/contracts/renderer.md). Like addObject they
+    // wait for the outstanding frame first, invalidate any previous FrameView and are not part of
+    // gpuTimeMs. Objects are kept in the order of their ids. When a call fails, the objects are as
+    // before it; an unknown id is a failure.
+    [[nodiscard]] virtual std::expected<void, core::Error> removeObject(scene::ObjectId id) = 0;
+    // Builds only the top-level acceleration structure; never touches geometry.
+    [[nodiscard]] virtual std::expected<void, core::Error>
+    setPlacement(scene::ObjectId id, const glm::mat4& placement) = 0;
 
     // Renders one frame of `extent` pixels from `camera`. With `sync == nullptr` (CPU path):
     // waits until the RGBA32F result is in CPU-visible memory and returns a view of it. With

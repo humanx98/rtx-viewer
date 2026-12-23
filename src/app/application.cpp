@@ -412,6 +412,7 @@ ui::UiState Application::uiState() const {
     state.viewportBackendName = "Vulkan";
     state.viewportDevices = viewportDevices_;
     state.activeViewportDevice = viewport_->presentDeviceId();
+    state.vsync = viewport_->vsync();
     if (state_ == State::RebuildingViewport && pendingViewportDevice_) {
         for (const render::DeviceCandidate& c : state.viewportDevices) {
             if (c.info.id == *pendingViewportDevice_) {
@@ -456,6 +457,9 @@ void Application::frame(float dtSeconds) {
 
     if (actions.quitRequested) {
         viewport_->requestClose();
+    }
+    if (actions.requestedVsync) {
+        viewport_->setVsync(*actions.requestedVsync);
     }
     if (actions.requestedInteropState && state_ == State::Idle) {
         framePath_.setUserState(*actions.requestedInteropState);

@@ -30,7 +30,7 @@ public:
         const Dispatch* dispatch{nullptr};
         vk::SurfaceKHR surface;
         bool preferSrgb{false};
-        bool vsync{false};
+        bool vsync{true};
     };
 
     enum class AcquireStatus { Ok, OutOfDate };

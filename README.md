@@ -81,6 +81,7 @@ under `third_party/` (git submodules) is exempt.
 | `File → Open OBJ…` (`Ctrl+O`) | Add an OBJ model to the scene |
 | Stats → Renderer | Pick the renderer backend (Vulkan RT pipeline / Vulkan ray query / HIPRT) and the GPU it runs on |
 | Stats → Viewport | Pick the GPU the window is presented from (the viewport backend is Vulkan only, for now) |
+| Stats → Viewport → VSync | Limit the frame rate to the display refresh (on by default) |
 | Left-drag in the Viewport | Orbit the camera |
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
 | `Ctrl+Q` | Quit |
@@ -101,8 +102,13 @@ window; choosing one rebuilds the presentation side (device, swapchain, UI backe
 scene, camera and renderer stay. The renderer and the viewport may run on different GPUs; frames
 then travel through the CPU.
 
-Environment variables: `RTX_VIEWER_VSYNC=1` presents with vertical synchronisation (FIFO; the
-default is the first available of IMMEDIATE / MAILBOX, i.e. an unlimited frame rate);
+The **VSync** checkbox of the Viewport section limits the frame rate to the refresh rate of the
+display (present mode FIFO). It is on by default and can be switched at any time. **Switch it off
+when you compare backends**: the frame rate is then unlimited (the first available of IMMEDIATE /
+MAILBOX), while with vsync the GPU is idle most of the time, may lower its clocks and then reports
+longer trace times.
+
+Environment variables: `RTX_VIEWER_VSYNC=1|0` starts with vsync on or off (default: on);
 `RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation layer on or off
 (default: on in debug builds); `RTX_VIEWER_PREFER_SRGB=1` (debug builds) prefers an sRGB
 swapchain format to check the sRGB compensation; `RTX_VIEWER_DUMP_FRAME=<file.ppm>` writes the
@@ -170,6 +176,10 @@ fail with the reason when it is unavailable. The measured GPU trace time keeps i
 dispatch only) on every path; the handover is outside it.
 
 ## Comparing backends
+
+Measure trace times with vsync off (the VSync checkbox or `RTX_VIEWER_VSYNC=0`): a mostly idle
+GPU may lower its clocks and report longer times (0.30 ms instead of 0.07 ms for the cube on an
+RX 6800M).
 
 Dump one frame per backend from the same model and compare them (tolerance from the feature
 spec: 99.9 % of pixels within 2/255, no pixel beyond 8/255):

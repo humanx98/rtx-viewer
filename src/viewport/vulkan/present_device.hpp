@@ -37,7 +37,7 @@ public:
         vk::SurfaceKHR surface;
         vk::Extent2D framebufferSize;
         bool preferSrgb{false};
-        bool vsync{false};  // FIFO present mode; default: unlimited frame rate
+        bool vsync{true};  // FIFO present mode; false: unlimited frame rate
     };
 
     PresentDevice() = default;
@@ -56,6 +56,13 @@ public:
     [[nodiscard]] std::expected<void, core::Error> uploadFrame(const render::FrameView& frame);
     void drawFrame();
     [[nodiscard]] std::expected<void, core::Error> endFrame();
+
+    // Requests a present mode; the swapchain is recreated at the next beginFrame.
+    void setVsync(bool enabled);
+    // The present mode in use is FIFO (also when the surface offers nothing else).
+    [[nodiscard]] bool vsync() const noexcept {
+        return swapchain_.presentMode() == vk::PresentModeKHR::eFifo;
+    }
 
     [[nodiscard]] std::uint32_t deviceId() const noexcept { return params_.deviceId; }
     [[nodiscard]] const std::string& deviceName() const noexcept { return deviceName_; }

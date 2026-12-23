@@ -203,6 +203,14 @@ void MainWindow::drawViewportSection(const UiState& state, UiActions& actions) {
     ImGui::EndDisabled();
     drawDeviceList(state.viewportDevices, state.activeViewportDevice, enabled,
                    actions.requestedViewportDevice);
+    bool vsync = state.vsync;
+    if (ImGui::Checkbox("VSync", &vsync)) {
+        actions.requestedVsync = vsync;
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Limits the frame rate to the display refresh.\n"
+                          "Switch it off to compare backend performance.");
+    }
     std::string device = "none";
     for (const render::DeviceCandidate& d : state.viewportDevices) {
         if (state.activeViewportDevice && d.info.id == *state.activeViewportDevice) {

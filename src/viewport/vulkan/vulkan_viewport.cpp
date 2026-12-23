@@ -39,12 +39,10 @@ constexpr int kDefaultWidth = 1600;
 constexpr int kDefaultHeight = 900;
 constexpr const char* kCannotPresent = "Cannot present to the window";
 
-// RTX_VIEWER_VSYNC=1 keeps the FIFO present mode (frame rate capped by the display).
+// Vsync at startup: on unless RTX_VIEWER_VSYNC=0.
 [[nodiscard]] bool vsyncRequested() {
-    if (const char* env = std::getenv("RTX_VIEWER_VSYNC"); env != nullptr) {
-        return std::string_view{env} == "1";
-    }
-    return false;
+    const char* env = std::getenv("RTX_VIEWER_VSYNC");
+    return env == nullptr || std::string_view{env} != "0";
 }
 
 [[nodiscard]] bool preferSrgbRequested() {
@@ -100,6 +98,11 @@ public:
     }
     [[nodiscard]] std::uint32_t presentDeviceId() const override { return present_.deviceId(); }
     [[nodiscard]] std::expected<void, SetDeviceError> setDevice(std::uint32_t deviceId) override;
+    [[nodiscard]] bool vsync() const override { return present_.vsync(); }
+    void setVsync(bool enabled) override {
+        vsync_ = enabled;
+        present_.setVsync(enabled);
+    }
 
     // GPU frame path: forwarded to the present device (which owns the shared frames).
     [[nodiscard]] InteropSupport interopSupport() const override {
@@ -139,7 +142,7 @@ private:
     GLFWwindow* window_{nullptr};
     vk::SurfaceKHR surface_;
     bool preferSrgb_{false};
-    bool vsync_{false};
+    bool vsync_{true};  // the user's choice; kept when the device changes
     bool imguiContext_{false};
     bool frameBegun_{false};
 

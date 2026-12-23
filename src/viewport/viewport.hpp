@@ -72,6 +72,14 @@ public:
     };
     [[nodiscard]] virtual std::expected<void, SetDeviceError> setDevice(std::uint32_t deviceId) = 0;
 
+    // Whether presentation is synchronised with the display refresh. This is the mode in use:
+    // it stays true after setVsync(false) when the surface offers no unsynchronised mode.
+    [[nodiscard]] virtual bool vsync() const = 0;
+
+    // Requests synchronised or unlimited presentation. May be called inside a frame; takes
+    // effect at the next beginFrame. Only the swapchain is recreated.
+    virtual void setVsync(bool enabled) = 0;
+
     // --- GPU frame path (feature 005; specs/005-gpu-frame-path/contracts/frame-path-api.md) ---
 
     struct InteropSupport {

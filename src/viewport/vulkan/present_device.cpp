@@ -103,6 +103,7 @@ std::expected<void, core::Error> PresentDevice::createSyncObjects() {
 
 std::expected<void, core::Error> PresentDevice::recreateSwapchain(vk::Extent2D size) {
     (void)device_.waitIdle(dl_);
+    const vk::PresentModeKHR previousMode = swapchain_.presentMode();
     RTX_VK_TRY(swapchain_.create(Swapchain::Params{.physicalDevice = physicalDevice_,
                                                    .device = device_,
                                                    .dispatch = &dl_,
@@ -127,6 +128,9 @@ std::expected<void, core::Error> PresentDevice::recreateSwapchain(vk::Extent2D s
     }
     if (imguiInitialized_) {
         ImGui_ImplVulkan_SetMinImageCount(std::max(2U, swapchain_.minImageCount()));
+        if (swapchain_.presentMode() != previousMode) {
+            core::logInfo("Viewport: present mode {}", vk::to_string(swapchain_.presentMode()));
+        }
     }
     needsRecreate_ = false;
     return {};
@@ -235,6 +239,13 @@ void PresentDevice::destroy() {
     imageIndex_ = 0;
     frameBegun_ = false;
     needsRecreate_ = false;
+}
+
+void PresentDevice::setVsync(bool enabled) {
+    if (params_.vsync != enabled) {
+        params_.vsync = enabled;
+        needsRecreate_ = true;
+    }
 }
 
 bool PresentDevice::beginFrame(vk::Extent2D size) {

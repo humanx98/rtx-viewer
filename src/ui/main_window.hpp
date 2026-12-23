@@ -47,6 +47,7 @@ struct UiState {
     std::span<const render::DeviceCandidate> viewportDevices;
     std::optional<std::uint32_t> activeViewportDevice;
     std::optional<std::string> rebuildingViewportName;
+    bool vsync{true};  // the presentation mode in use
 
     // Frame path section (feature 005): availability from the self-checks, the checkboxes,
     // the effective configuration; controls are enabled only when idle on the same GPU.
@@ -68,6 +69,7 @@ struct UiActions {
     std::optional<render::BackendId> requestedBackend;     // a supported, non-active entry clicked
     std::optional<std::uint32_t> requestedRendererDevice;  // a selectable, non-active device
     std::optional<std::uint32_t> requestedViewportDevice;  // a presentable, non-active device
+    std::optional<bool> requestedVsync;                    // the VSync checkbox changed
     std::optional<render::InteropUserState> requestedInteropState;  // a checkbox changed
 };
 

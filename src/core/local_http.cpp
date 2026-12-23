@@ -143,4 +143,94 @@ std::expected<HttpResponse, Error> sendHttp(const HttpRequest& request, const Pa
     }
 }
 
+std::expected<HttpCall, HttpResponse> parseHttpHead(std::string_view head, std::size_t& bodySize) {
+    const auto refuse = [](int status) {
+        return std::unexpected(HttpResponse{.status = status, .body = {}});
+    };
+    const std::size_t lineEnd = std::min(head.find(kLineEnd), head.size());
+    const std::string_view line = head.substr(0, lineEnd);
+    const std::size_t methodEnd = line.find(' ');
+    const std::size_t pathEnd = line.rfind(' ');
+    if (methodEnd == std::string_view::npos || pathEnd == methodEnd ||
+        !line.substr(pathEnd + 1).starts_with("HTTP/1.")) {
+        return refuse(400);
+    }
+    head.remove_prefix(std::min(lineEnd + kLineEnd.size(), head.size()));
+    HttpCall call{.method = std::string{line.substr(0, methodEnd)},
+                  .path = std::string{line.substr(methodEnd + 1, pathEnd - methodEnd - 1)},
+                  .host = std::string{header(head, "host").value_or("")},
+                  .origin = {},
+                  .key = {},
+                  .body = {}};
+    if (const auto origin = header(head, "origin"); origin) {
+        call.origin = std::string{*origin};
+    }
+    constexpr std::string_view kBearer = "Bearer ";
+    if (const auto key = header(head, "authorization"); key && key->starts_with(kBearer)) {
+        call.key = key->substr(kBearer.size());
+    }
+    bodySize = 0;
+    if (const auto length = header(head, "content-length"); length) {
+        const auto size = number(*length, 10);
+        if (!size) {
+            return refuse(400);
+        }
+        bodySize = *size;
+    } else if (header(head, "transfer-encoding")) {
+        return refuse(411);
+    }
+    return call;
+}
+
+std::expected<HttpCall, HttpResponse> receiveHttp(const LocalSocket& socket,
+                                                  const Patience& patience) {
+    constexpr std::size_t kLargestHead = std::size_t{16} * 1024;
+    constexpr std::size_t kLargestBody = std::size_t{1024} * 1024;
+    constexpr std::string_view kHeadEnd = "\r\n\r\n";
+    const auto refuse = [](int status) {
+        return std::unexpected(HttpResponse{.status = status, .body = {}});
+    };
+    std::string text;
+    std::array<char, 16384> buffer{};
+    std::expected<HttpCall, HttpResponse> call;
+    std::size_t headEnd = std::string::npos;
+    std::size_t bodySize = 0;
+    while (true) {
+        if (headEnd == std::string::npos) {
+            headEnd = text.find(kHeadEnd);
+            if (headEnd == std::string::npos && text.size() > kLargestHead) {
+                return refuse(431);
+            }
+            if (headEnd != std::string::npos) {
+                call = parseHttpHead(std::string_view{text}.substr(0, headEnd), bodySize);
+                if (!call) {
+                    return call;
+                }
+                if (bodySize > kLargestBody) {
+                    return refuse(413);
+                }
+            }
+        }
+        if (headEnd != std::string::npos && text.size() - headEnd - kHeadEnd.size() >= bodySize) {
+            call->body = text.substr(headEnd + kHeadEnd.size(), bodySize);
+            return call;
+        }
+        const auto size = socket.receive(buffer, patience);
+        if (!size || *size == 0) {
+            return refuse(0);
+        }
+        text.append(buffer.data(), *size);
+    }
+}
+
+std::string formatHttpResponse(const HttpResponse& response) {
+    std::string text =
+        std::format("HTTP/1.1 {} {}\r\nConnection: close\r\nContent-Length: {}\r\n",
+                    response.status, response.status < 400 ? "OK" : "Error", response.body.size());
+    if (!response.body.empty()) {
+        text += "Content-Type: application/json\r\n";
+    }
+    return text + "\r\n" + response.body;
+}
+
 }  // namespace rtx::core

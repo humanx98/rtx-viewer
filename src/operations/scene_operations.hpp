@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace rtx::operations {
@@ -45,7 +46,12 @@ public:
     // between them, end at the first failure and are one step for undo. References are more lenient
     // than in submit(): a mesh stands for its instance that the batch added last, or for its only
     // one.
-    void submitBatch(std::vector<Operation> operations, BatchCallback done);
+    void submitBatch(std::vector<Operation> operations, BatchCallback done) {
+        submitBatch(std::move(operations), editor_->newGroup(), std::move(done));
+    }
+    // For several batches that are one step for undo.
+    void submitBatch(std::vector<Operation> operations, scene::UndoGroup group, BatchCallback done);
+    [[nodiscard]] scene::UndoGroup newGroup() noexcept { return editor_->newGroup(); }
 
     // Runs the queue until it is empty or a model has to be loaded. Call it only when the scene
     // may change (no other loading, no switch of the backend).
@@ -62,7 +68,7 @@ public:
 private:
     struct Request {
         std::vector<Operation> operations;
-        bool batch{false};
+        std::optional<scene::UndoGroup> batch;  // nothing: a single operation
         BatchCallback done;
         std::vector<Step> steps;               // finished
         std::vector<scene::InstanceId> added;  // by a batch, the last one at the end

@@ -1,8 +1,10 @@
 #include "app/application.hpp"
 
 #include "app/backends.hpp"
+#include "assistant/replies.hpp"
 #include "assistant/reply.hpp"
 #include "core/log.hpp"
+#include "core/png.hpp"
 #include "core/process.hpp"
 #include "render/backend_registry.hpp"
 #include "render/device_info.hpp"
@@ -45,6 +47,8 @@ Application::~Application() {
     // The assistant follows the window: speech recognition on the CPU can be stopped only between
     // its steps, which take seconds.
     load_.reset();
+    claudeChat_.reset();  // ends its process
+    externalAccess_.reset();
     if (viewport_) {
         framePath_.detach(renderer_.get(), *viewport_);
     }
@@ -375,8 +379,9 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         waitWhilePaused();
         if (!viewport_->beginFrame()) {
             assistant_->update(false);  // a minimised window ends the recording
-            languageSetup_->update();
-            sentenceChat_->update();
+            pollLoad();
+            updateAssistants();
+            updateOperations();
             continue;
         }
         const double now = glfwGetTime();
@@ -402,7 +407,7 @@ void Application::waitWhilePaused() {
     if (state_ == State::Switching || state_ == State::RebuildingViewport) {
         activity = render::UiActivity::Busy;
     } else if (state_ == State::Loading || assistant_->busy() || assistant_->download().busy() ||
-               languageSetup_->busy() || sentenceChat_->busy()) {
+               languageSetup_->busy() || sentenceChat_->busy() || claudeChat_->busy()) {
         activity = render::UiActivity::Progress;
     }
     const auto timeout = pause_.nextWait(activity);
@@ -588,13 +593,24 @@ void Application::frame(float dtSeconds) {
 }
 
 void Application::drawAssistant() {
-    assistantPanel_.draw(*assistant_, *languageSetup_, *sentenceChat_);
-    languageSetup_->update();
-    sentenceChat_->update();
+    assistantPanel_.draw({.assistant = assistant_.get(),
+                          .responder = &responder_,
+                          .setup = languageSetup_.get(),
+                          .sentences = sentenceChat_.get(),
+                          .claude = claudeChat_.get(),
+                          .external = externalAccess_.get()});
+    updateAssistants();
     if (state_ == State::Idle && pendingPaths_.empty() &&
         voiceTest_.update(*assistant_, glfwGetTime())) {
         viewport_->requestClose();
     }
+}
+
+void Application::updateAssistants() {
+    languageSetup_->update();
+    sentenceChat_->update();
+    claudeChat_->update();
+    externalAccess_->update();
 }
 
 void Application::setUpOperations() {
@@ -615,7 +631,31 @@ void Application::setUpOperations() {
     languageSetup_ = createLanguageSetup(instance_->devices());
     sentenceChat_ =
         std::make_unique<assistant::SentenceChat>(*operations_, createLanguageModel(), answer);
+    sceneTools_ =
+        std::make_unique<mcp::SceneTools>(*operations_, [this] { return takeSnapshot(); });
+    claudeChat_ =
+        std::make_unique<assistant::ClaudeChat>(*operations_, *sceneTools_, createClaude(), answer);
+    responder_ = startResponder();
+    externalAccess_ = std::make_unique<mcp::ExternalAccess>(
+        *operations_, *sceneTools_, externalAccessConfig(), [answer](const operations::Step& step) {
+            assistant::Reply reply = assistant::describe(step);
+            reply.blocks.insert(reply.blocks.begin(), "From another Claude Code session:");
+            answer(std::move(reply));
+        });
+    if (externalAccessWanted()) {
+        externalAccess_->setEnabled(true);
+        if (!externalAccess_->problem().empty()) {
+            addStartupMessage(externalAccess_->problem());
+        }
+    }
     assistant_->onSentence([this](std::string_view text) -> std::optional<std::string> {
+        if (responder_.claude) {
+            auto refusal = claudeChat_->refusal(text);
+            if (!refusal) {
+                claudeChat_->run(text, responder_.model());
+            }
+            return refusal;
+        }
         if (!languageSetup_->ready()) {
             return "Sentences need a language model; it can be downloaded below. Commands with / "
                    "work without it";
@@ -636,8 +676,49 @@ void Application::updateOperations() {
     if ((state_ != State::Idle && state_ != State::NoDevice) || !pendingPaths_.empty()) {
         return;
     }
-    commandTest_.update(*assistant_, operations_->idle() && !sentenceChat_->busy());
+    commandTest_.update(*assistant_,
+                        operations_->idle() && !sentenceChat_->busy() && !claudeChat_->busy(),
+                        [this] { claudeChat_->stop(); });
     operations_->update();
+    sceneTools_->update();
+}
+
+std::expected<mcp::ToolResult, core::Error> Application::takeSnapshot() {
+    if (renderer_ == nullptr) {
+        return core::makeError(core::ErrorCode::NoCapableDevice,
+                               "There is no picture: no GPU can render the scene");
+    }
+    constexpr float kLongestSide = 768.0F;
+    const float aspect = aspectRatio();
+    const auto side = [](float length) {
+        return static_cast<std::uint32_t>(std::max(1L, std::lround(length)));
+    };
+    const render::Extent2D extent{.width = side(kLongestSide * std::min(1.0F, aspect)),
+                                  .height = side(kLongestSide / std::max(1.0F, aspect))};
+    // Through the CPU path whatever the window uses. Not part of the statistics.
+    auto result = renderer_->render(render::makeCameraData(camera_, aspect), extent);
+    if (!result) {
+        return std::unexpected(std::move(result.error()));
+    }
+    std::vector<std::uint8_t> rgb;
+    rgb.reserve(extent.pixelCount() * 3);
+    for (const glm::vec4& pixel : result->frame.pixels) {
+        for (int c = 0; c < 3; ++c) {
+            rgb.push_back(
+                static_cast<std::uint8_t>(std::lround(std::clamp(pixel[c], 0.0F, 1.0F) * 255.0F)));
+        }
+    }
+    const auto text = [](const glm::vec3& v) {
+        return std::format("[{:.2f}, {:.2f}, {:.2f}]", v.x, v.y, v.z);
+    };
+    return mcp::ToolResult{
+        .text =
+            std::format("The scene as the user sees it now, {}x{} pixels. Camera at {}, looking "
+                        "at {}. Directions in the scene: right in the picture is {}, away from "
+                        "the camera is {}. Colours show the direction of the surface.",
+                        extent.width, extent.height, text(camera_.eye()), text(camera_.target),
+                        text(camera_.right()), text(camera_.forward())),
+        .png = core::encodePng(extent.width, extent.height, rgb)};
 }
 
 void Application::openModel(std::filesystem::path path, LoadPurpose purpose) {

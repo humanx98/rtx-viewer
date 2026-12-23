@@ -48,6 +48,9 @@ enum class ChangeMode : std::uint8_t {
 
 enum class Undoable : bool { No, Yes };
 
+// Changes with the same group are taken back together, as far as no other change is between them.
+using UndoGroup = std::uint64_t;
+
 struct AddedMesh {
     SceneMesh mesh;
     SceneInstance instance;  // the first one
@@ -138,11 +141,14 @@ public:
 
     // The changes between these two calls belong together. undo() still takes back one change and
     // tells whether the group goes on.
-    void beginGroup() noexcept { group_ = ++lastGroup_; }
+    void beginGroup() noexcept { beginGroup(newGroup()); }
+    // The same group can be begun again later.
+    void beginGroup(UndoGroup group) noexcept { group_ = group; }
+    [[nodiscard]] UndoGroup newGroup() noexcept { return ++lastGroup_; }
     void endGroup() noexcept { group_ = kNoGroup; }
 
 private:
-    static constexpr std::uint64_t kNoGroup = 0;
+    static constexpr UndoGroup kNoGroup = 0;
 
     struct MeshAdded {
         MeshId id;
@@ -169,7 +175,7 @@ private:
         std::variant<MeshAdded, InstanceAdded, MeshRemoved, InstanceRemoved, InstanceChanged,
                      MeshRenamed>
             change;
-        std::uint64_t group{kNoGroup};
+        UndoGroup group{kNoGroup};
     };
     using Status = SceneMirror::Status;
 
@@ -200,9 +206,9 @@ private:
 
     Scene* scene_;
     SceneMirror* mirror_;
-    std::deque<UndoStep> history_;   // newest last
-    std::uint64_t group_{kNoGroup};  // of the changes made now
-    std::uint64_t lastGroup_{kNoGroup};
+    std::deque<UndoStep> history_;  // newest last
+    UndoGroup group_{kNoGroup};     // of the changes made now
+    UndoGroup lastGroup_{kNoGroup};
 };
 
 // "lucy (#1)"

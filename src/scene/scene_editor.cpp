@@ -248,7 +248,7 @@ void SceneEditor::record(UndoStep step) {
         return;
     }
     // A group is never taken back in part.
-    const std::uint64_t oldest = history_.front().group;
+    const UndoGroup oldest = history_.front().group;
     do {
         history_.pop_front();
     } while (oldest != kNoGroup && !history_.empty() && history_.front().group == oldest);
@@ -256,7 +256,7 @@ void SceneEditor::record(UndoStep step) {
 
 std::size_t SceneEditor::undoSteps() const noexcept {
     std::size_t steps = 0;
-    std::uint64_t previous = kNoGroup;
+    UndoGroup previous = kNoGroup;
     for (const UndoStep& step : history_) {
         if (step.group == kNoGroup || step.group != previous) {
             ++steps;
@@ -589,7 +589,7 @@ std::expected<UndoneChange, core::Error> SceneEditor::undo(std::shared_ptr<const
         return refuse("There is nothing to undo.");
     }
     const UndoStep& step = history_.back();
-    const std::uint64_t group = step.group;
+    const UndoGroup group = step.group;
     UndoneChange undone{
         .what = step.what, .stepsLeft = 0, .changedSource = {}, .groupContinues = false};
     const Status reverted = std::visit(

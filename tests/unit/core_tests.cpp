@@ -1,3 +1,4 @@
+#include "core/base64.hpp"
 #include "core/json.hpp"
 #include "core/local_http.hpp"
 #include "core/sha256.hpp"
@@ -7,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <random>
 #include <span>
 #include <stop_token>
@@ -137,4 +139,48 @@ TEST_CASE("Nobody listens on a free port", "[http]") {
                                 {.deadline = start + std::chrono::milliseconds{500}, .stop = {}});
     CHECK_FALSE(reply);
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds{5});
+}
+
+TEST_CASE("JSON is written as it was read", "[json]") {
+    const std::string text = R"({"a":[1,0.5,-3e-07,true,null,"ї\"\n"],"b":{},"c":[]})";
+    const auto value = json::parse(text);
+    REQUIRE(value);
+    const std::string written = json::format(*value);
+    CHECK(written.starts_with(R"({"a":[1,0.5,-3e-07,true,null,)"));
+    const auto again = json::parse(written);
+    REQUIRE(again);
+    CHECK(json::format(*again) == written);
+    CHECK(json::format(json::Value{std::numeric_limits<double>::infinity()}) == "null");
+    CHECK(json::format(json::Value{-0.0}) == "0");
+}
+
+TEST_CASE("Base64 gives the published results", "[base64]") {
+    CHECK(rtx::core::base64("").empty());
+    CHECK(rtx::core::base64("f") == "Zg==");
+    CHECK(rtx::core::base64("fo") == "Zm8=");
+    CHECK(rtx::core::base64("foo") == "Zm9v");
+    CHECK(rtx::core::base64("foobar") == "Zm9vYmFy");
+    CHECK(rtx::core::base64("\xFF\xFE") == "//4=");
+}
+
+TEST_CASE("Requests to the viewer are read", "[http]") {
+    std::size_t size = 0;
+    const auto call = parseHttpHead("POST /mcp HTTP/1.1\r\nHOST: 127.0.0.1:5\r\n"
+                                    "Authorization: Bearer abc\r\nContent-Length: 7",
+                                    size);
+    REQUIRE(call);
+    CHECK(call->method == "POST");
+    CHECK(call->path == "/mcp");
+    CHECK(call->host == "127.0.0.1:5");
+    CHECK(call->key == "abc");
+    CHECK_FALSE(call->origin);
+    CHECK(size == 7);
+
+    CHECK(parseHttpHead("GET / HTTP/1.1\r\nOrigin: null", size)->origin == "null");
+    CHECK(size == 0);
+    CHECK(parseHttpHead("", size).error().status == 400);
+    CHECK(parseHttpHead("GET /", size).error().status == 400);
+    CHECK(parseHttpHead("POST / HTTP/1.1\r\nContent-Length: x", size).error().status == 400);
+    CHECK(parseHttpHead("POST / HTTP/1.1\r\nTransfer-Encoding: chunked", size).error().status ==
+          411);
 }

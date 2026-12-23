@@ -3,6 +3,7 @@
 #include "assistant/commands.hpp"
 #include "core/log.hpp"
 
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -119,23 +120,44 @@ CommandTest::CommandTest() {
     std::string_view rest = list;
     while (!rest.empty()) {
         const std::size_t end = rest.find(';');
-        commands_.emplace_back(rest.substr(0, end));
+        Entry entry{.text = std::string{rest.substr(0, end)}, .delay = {}};
+        if (const std::size_t space = entry.text.find(' ');
+            entry.text.starts_with('@') && space != std::string::npos) {
+            double seconds = 0.0;
+            std::from_chars(entry.text.data() + 1, entry.text.data() + space, seconds);
+            entry = {.text = entry.text.substr(space + 1), .delay = seconds};
+        }
+        commands_.push_back(std::move(entry));
         rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
     }
 }
 
-void CommandTest::update(assistant::Assistant& assistant, bool idle) {
+void CommandTest::update(assistant::Assistant& assistant, bool idle,
+                         const std::function<void()>& stop) {
+    const auto now = std::chrono::steady_clock::now();
     // Around a sentence everything happens in order, as if the user waited for the answers.
     const auto isSentence = [&](std::size_t i) {
-        return i < commands_.size() && !assistant::isCommand(commands_[i]);
+        return i < commands_.size() && !assistant::isCommand(commands_[i].text);
     };
-    if (!idle && (isSentence(next_) || (next_ > 0 && isSentence(next_ - 1)))) {
+    if (next_ < commands_.size() && commands_[next_].delay) {
+        if (std::chrono::duration<double>(now - lastSent_).count() < *commands_[next_].delay) {
+            return;
+        }
+        if (commands_[next_].text == "stop") {
+            core::logInfo("chat < (stop)");
+            ++next_;
+            lastSent_ = now;
+            stop();
+            return;
+        }
+    } else if (!idle && (isSentence(next_) || (next_ > 0 && isSentence(next_ - 1)))) {
         return;
     }
     if (next_ < commands_.size()) {
-        core::logInfo("chat < {}", commands_[next_]);
-        assistant.draft().text = commands_[next_++];
+        core::logInfo("chat < {}", commands_[next_].text);
+        assistant.draft().text = commands_[next_++].text;
         assistant.send();
+        lastSent_ = now;
         framesAfter_ = 0;
     } else if (idle && framesAfter_ < kFramesUntilVisible) {
         ++framesAfter_;

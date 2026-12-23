@@ -7,9 +7,12 @@
 #include "scene/model_catalog.hpp"
 #include "scene/scene_editor.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -44,19 +47,26 @@ renderInstances(std::span<const scene::SceneInstance> instances);
 [[nodiscard]] scene::ModelCatalog createModelCatalog(const scene::MeshLoader& loader);
 
 // Debug aid: RTX_VIEWER_COMMANDS=<command>[;<command>...] sends messages through the chat, one per
-// frame, as if they had been typed; the answers are logged.
+// frame, as if they had been typed; the answers are logged. "@<seconds> <command>" is sent that
+// long after the one before it, also while a message is being worked on; "@<seconds> stop" is the
+// button.
 class CommandTest {
 public:
     CommandTest();
 
     [[nodiscard]] bool active() const noexcept { return !commands_.empty(); }
     // Call once per frame when the scene may change. `idle`: no message is being worked on.
-    void update(assistant::Assistant& assistant, bool idle);
+    void update(assistant::Assistant& assistant, bool idle, const std::function<void()>& stop);
     // All commands are answered and their result has reached the screen.
     [[nodiscard]] bool finished() const noexcept;
 
 private:
-    std::vector<std::string> commands_;
+    struct Entry {
+        std::string text;
+        std::optional<double> delay;  // seconds
+    };
+    std::vector<Entry> commands_;
+    std::chrono::steady_clock::time_point lastSent_;
     std::size_t next_{0};
     int framesAfter_{0};
 };

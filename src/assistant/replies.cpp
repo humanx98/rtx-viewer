@@ -320,15 +320,22 @@ Reply describe(const HelpCommand& help) {
     return text(std::move(list));
 }
 
+Reply describe(const operations::Step& step) {
+    Reply reply{.blocks = {formatCommand(step.operation)}, .error = false};
+    // A loaded model is no failure here: AddObject never asks for it again.
+    Reply result =
+        step.result ? describe(*step.result, View::All) : failure(step.result.error().message);
+    reply.error = result.error;
+    std::ranges::move(result.blocks, std::back_inserter(reply.blocks));
+    return reply;
+}
+
 Reply describe(const std::vector<operations::Step>& steps,
                std::span<const operations::Operation> skipped) {
     Reply reply;
     std::size_t changes = 0;
     for (const operations::Step& step : steps) {
-        reply.blocks.emplace_back(formatCommand(step.operation));
-        // A loaded model is no failure here: AddObject never asks for it again.
-        Reply result =
-            step.result ? describe(*step.result, View::All) : failure(step.result.error().message);
+        Reply result = describe(step);
         reply.error = reply.error || result.error;
         std::ranges::move(result.blocks, std::back_inserter(reply.blocks));
         changes += step.result && isChange(*step.result) ? 1 : 0;

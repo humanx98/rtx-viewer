@@ -17,6 +17,8 @@ namespace rtx::ui {
 namespace {
 
 using assistant::Assistant;
+using assistant::ClaudeChat;
+using assistant::Responder;
 using assistant::SentenceChat;
 using core::FileDownload;
 using language::LanguageSetup;
@@ -211,6 +213,59 @@ void drawSentenceStatus(SentenceChat& sentences) {
     }
 }
 
+void drawClaudeStatus(ClaudeChat& claude) {
+    const char* what = nullptr;
+    switch (claude.state()) {
+    case ClaudeChat::State::Idle:
+        return;
+    case ClaudeChat::State::Waiting:
+        what = "Waiting for earlier commands…";
+        break;
+    case ClaudeChat::State::Starting:
+        what = "Starting Claude…";
+        break;
+    case ClaudeChat::State::Thinking:
+        what =
+            claude.retrying() ? "Claude cannot be reached, trying again…" : "Claude is thinking…";
+        break;
+    case ClaudeChat::State::Working:
+        what = "Claude is working in the scene…";
+        break;
+    }
+    ImGui::Text("%s %.0f s", what, claude.seconds());
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Stop")) {
+        claude.stop();
+    }
+}
+
+// Who answers, and where the messages go.
+void drawResponder(const AssistantParts& parts) {
+    Responder& responder = *parts.responder;
+    ImGui::BeginDisabled(parts.sentences->busy() || parts.claude->busy());
+    if (ImGui::RadioButton("Local model", !responder.claude) && responder.claude) {
+        responder.claude = false;
+        parts.claude->close();
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Claude", responder.claude) && !responder.claude) {
+        responder.claude = true;
+        parts.sentences->release();  // its video memory
+    }
+    ImGui::EndDisabled();
+    if (!responder.claude) {
+        textDisabledWrapped("Messages stay on this computer.");
+        return;
+    }
+    textDisabledWrapped(
+        "Messages, scene data and snapshots are sent to Anthropic. Claude Code runs "
+        "with your own login and uses the limits of your plan.");
+    if (!parts.claude->plan().empty()) {
+        textDisabledWrapped(std::format("Plan: {}. Last answer: {}", parts.claude->plan(),
+                                        parts.claude->answeredBy()));
+    }
+}
+
 void drawInstallation(LanguageSetup& setup) {
     if (setup.busy()) {
         ImGui::PushID("installation");
@@ -367,6 +422,55 @@ void drawLanguageSettings(LanguageSetup& setup, SentenceChat& sentences) {
     ImGui::PopID();
 }
 
+void drawClaudeSettings(Responder& responder, ClaudeChat& claude) {
+    if (!ImGui::CollapsingHeader("Claude settings")) {
+        return;
+    }
+    ImGui::PushID("claude");
+    ImGui::BeginDisabled(claude.busy());
+    if (ImGui::BeginCombo("Model", responder.model().c_str())) {
+        for (std::size_t i = 0; i < responder.claudeModels.size(); ++i) {
+            if (ImGui::Selectable(responder.claudeModels[i].c_str(), i == responder.claudeModel)) {
+                responder.claudeModel = i;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::Button("New conversation")) {
+        claude.newConversation();
+    }
+    ImGui::SetItemTooltip("Claude forgets the earlier messages");
+    ImGui::SameLine();
+    if (ImGui::Button("Check the login again")) {
+        claude.forgetLogin();
+    }
+    ImGui::SetItemTooltip("With the next message, after you changed the login of Claude Code");
+    ImGui::EndDisabled();
+    ImGui::PopID();
+}
+
+void drawExternalAccess(mcp::ExternalAccess& external) {
+    if (!ImGui::CollapsingHeader("Other Claude Code sessions")) {
+        return;
+    }
+    bool enabled = external.enabled();
+    if (ImGui::Checkbox("May change this scene", &enabled)) {
+        external.setEnabled(enabled);
+    }
+    if (!external.problem().empty()) {
+        textErrorWrapped(external.problem());
+    }
+    if (!external.enabled()) {
+        textDisabledWrapped("Offers the scene as an MCP server, on this computer only.");
+        return;
+    }
+    textDisabledWrapped(external.address());
+    if (ImGui::Button("Copy the command")) {
+        ImGui::SetClipboardText(external.command().c_str());
+    }
+    ImGui::SetItemTooltip("Run it once in a terminal. It contains the key: do not share it.");
+}
+
 }  // namespace
 
 void AssistantPanel::drawInput(Assistant& assistant) {
@@ -426,7 +530,8 @@ bool AssistantPanel::drawButtons(Assistant& assistant) {
     return held;
 }
 
-void AssistantPanel::draw(Assistant& assistant, LanguageSetup& setup, SentenceChat& sentences) {
+void AssistantPanel::draw(const AssistantParts& parts) {
+    Assistant& assistant = *parts.assistant;
     bool held = false;
     if (ImGui::Begin(kAssistantTitle, nullptr, ImGuiWindowFlags_NoCollapse)) {
         const float available = ImGui::GetContentRegionAvail().y;
@@ -436,9 +541,9 @@ void AssistantPanel::draw(Assistant& assistant, LanguageSetup& setup, SentenceCh
         const auto history = assistant.history();
         if (history.empty()) {
             textDisabledWrapped("Say or write what should happen to the scene, for example "
-                                "\u201cДодай чайник і підніми його на 0,5\u201d. Every message is "
-                                "understood on its own. /help shows the commands that work without "
-                                "the language model.");
+                                "\u201cДодай чайник і підніми його на 0,5\u201d. The local model "
+                                "understands every message on its own; Claude remembers the "
+                                "conversation. /help shows the commands that work without both.");
         }
         for (std::size_t i = 0; i < history.size(); ++i) {
             if (const auto* message = std::get_if<assistant::Message>(&history[i]);
@@ -453,8 +558,15 @@ void AssistantPanel::draw(Assistant& assistant, LanguageSetup& setup, SentenceCh
                 ImGui::PopID();
             }
         }
-        if (history.size() != shownMessages_) {
+        const std::string& writing = parts.claude->text();
+        if (!writing.empty()) {
+            ImGui::Indent();
+            textDisabledWrapped(writing);
+            ImGui::Unindent();
+        }
+        if (history.size() != shownMessages_ || writing.size() != shownText_) {
             shownMessages_ = history.size();
+            shownText_ = writing.size();
             ImGui::SetScrollHereY(1.0F);
         }
         ImGui::EndChild();
@@ -462,13 +574,19 @@ void AssistantPanel::draw(Assistant& assistant, LanguageSetup& setup, SentenceCh
         const float footerStart = ImGui::GetCursorPosY();
         // Lines that come and go are above the input field, so that the buttons stay in place.
         drawStatus(assistant);
-        drawSentenceStatus(sentences);
+        drawSentenceStatus(*parts.sentences);
+        drawClaudeStatus(*parts.claude);
         drawDownload(assistant);
-        drawInstallation(setup);
+        if (!parts.responder->claude) {
+            drawInstallation(*parts.setup);
+        }
         drawInput(assistant);
         held = drawButtons(assistant);
+        drawResponder(parts);
         drawSettings(assistant);
-        drawLanguageSettings(setup, sentences);
+        drawLanguageSettings(*parts.setup, *parts.sentences);
+        drawClaudeSettings(*parts.responder, *parts.claude);
+        drawExternalAccess(*parts.external);
         footerHeight_ = ImGui::GetCursorPosY() - footerStart + ImGui::GetStyle().ItemSpacing.y;
     }
     ImGui::End();

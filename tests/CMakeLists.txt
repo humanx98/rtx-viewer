@@ -27,6 +27,9 @@ add_executable(rtx_unit_tests
     unit/assistant_tests.cpp
     unit/language_tests.cpp
     unit/sentence_tests.cpp
+    unit/mcp_tests.cpp
+    unit/claude_tests.cpp
+    unit/claude_chat_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core
@@ -36,10 +39,19 @@ target_link_libraries(rtx_unit_tests PRIVATE
     rtx_speech
     rtx_language
     rtx_operations
+    rtx_mcp
+    rtx_claude
     rtx_assistant
     Catch2::Catch2WithMain
 )
+# Stands in for Claude Code: needs neither an account nor the network.
+add_executable(rtx_fake_claude fake_claude.cpp)
+target_link_libraries(rtx_fake_claude PRIVATE rtx_project_options)
+rtx_set_warnings(rtx_fake_claude)
+add_dependencies(rtx_unit_tests rtx_fake_claude)
+
 target_compile_definitions(rtx_unit_tests PRIVATE
+    RTX_FAKE_CLAUDE="$<TARGET_FILE:rtx_fake_claude>"
     RTX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     RTX_TEST_CMAKE="${CMAKE_COMMAND}")
 rtx_set_warnings(rtx_unit_tests)

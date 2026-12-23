@@ -50,16 +50,17 @@ SceneOperations::SceneOperations(scene::SceneEditor& editor, scene::ModelCatalog
 
 void SceneOperations::submit(Operation operation, Callback done) {
     queue_.push_back({.operations = {std::move(operation)},
-                      .batch = false,
+                      .batch = std::nullopt,
                       .done = [done = std::move(done)](
                                   const std::vector<Step>& steps) { done(steps.front().result); },
                       .steps = {},
                       .added = {}});
 }
 
-void SceneOperations::submitBatch(std::vector<Operation> operations, BatchCallback done) {
+void SceneOperations::submitBatch(std::vector<Operation> operations, scene::UndoGroup group,
+                                  BatchCallback done) {
     queue_.push_back({.operations = std::move(operations),
-                      .batch = true,
+                      .batch = group,
                       .done = std::move(done),
                       .steps = {},
                       .added = {}});
@@ -71,7 +72,7 @@ void SceneOperations::update() {
             active_ = std::make_unique<Request>(std::move(queue_.front()));
             queue_.pop_front();
             if (active_->batch) {
-                editor_->beginGroup();
+                editor_->beginGroup(*active_->batch);
             }
         }
         startNext();

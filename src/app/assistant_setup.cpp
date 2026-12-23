@@ -1,12 +1,15 @@
 #include "app/assistant_setup.hpp"
 
+#include "claude/claude_code.hpp"
 #include "core/log.hpp"
 #include "language/llama_server/llama_server.hpp"
 #include "speech/miniaudio/microphone.hpp"
 #include "speech/whisper/whisper_transcriber.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -106,6 +109,47 @@ std::unique_ptr<language::LanguageModel> createLanguageModel() {
         }
     }
     return language::createLlamaServer(times);
+}
+
+std::unique_ptr<claude::Agent> createClaude() {
+    return claude::createClaudeCode({.program = environment("RTX_VIEWER_CLAUDE"),
+                                     .workingDirectory = projectFolder() / ".cache" / "claude"});
+}
+
+assistant::Responder startResponder() {
+    assistant::Responder responder;
+    if (const std::string name = environment("RTX_VIEWER_ASSISTANT"); name == "claude") {
+        responder.claude = true;
+    } else if (!name.empty() && name != "local") {
+        core::logWarn("RTX_VIEWER_ASSISTANT: '{}' is not local or claude", name);
+    }
+    if (const std::string model = environment("RTX_VIEWER_CLAUDE_MODEL"); !model.empty()) {
+        auto& models = responder.claudeModels;
+        const auto found = std::ranges::find(models, model);
+        responder.claudeModel = static_cast<std::size_t>(found - models.begin());
+        if (found == models.end()) {
+            models.push_back(model);  // a full name
+        }
+    }
+    return responder;
+}
+
+mcp::ExternalAccess::Config externalAccessConfig() {
+    mcp::ExternalAccess::Config config{.keyFile = projectFolder() / ".cache" / "mcp_key"};
+    if (const std::string text = environment("RTX_VIEWER_MCP_PORT"); !text.empty()) {
+        std::uint16_t port = 0;
+        const char* end = text.data() + text.size();
+        if (std::from_chars(text.data(), end, port).ptr == end && port > 0) {
+            config.port = port;
+        } else {
+            core::logWarn("RTX_VIEWER_MCP_PORT: '{}' is not a port", text);
+        }
+    }
+    return config;
+}
+
+bool externalAccessWanted() {
+    return environment("RTX_VIEWER_MCP") == "1";
 }
 
 VoiceTest::VoiceTest() : exit_(environment("RTX_VIEWER_VOICE_TEST_EXIT") == "1") {

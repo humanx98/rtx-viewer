@@ -10,7 +10,7 @@
 #include <variant>
 #include <vector>
 
-// The part of JSON (RFC 8259) that talking to a local server needs.
+// The part of JSON (RFC 8259) that talking to local programs needs.
 namespace rtx::core::json {
 
 class Value;
@@ -46,6 +46,9 @@ private:
 
 // Parses one document. Refuses anything after it and more than 64 levels.
 [[nodiscard]] std::expected<Value, Error> parse(std::string_view text);
+
+// The text of a value, in one line. Numbers that are not finite become null.
+[[nodiscard]] std::string format(const Value& value);
 
 // `text` as a JSON string with its quotes. Bytes that are not UTF-8 become U+FFFD.
 [[nodiscard]] std::string quote(std::string_view text);

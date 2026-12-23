@@ -189,4 +189,48 @@ std::expected<std::size_t, Error> LocalSocket::receive(std::span<char> buffer,
     }
 }
 
+std::expected<LocalListener, Error> LocalListener::open(std::uint16_t port) {
+    if (const int error = startWinsock(); error != 0) {
+        return makeError(ErrorCode::Network, std::format("Winsock error {}", error));
+    }
+    LocalSocket socket{fromSocket(::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP))};
+    if (socket.handle_ == LocalSocket::kNone) {
+        return failed("Cannot create a socket");
+    }
+    // Without this another program could listen on the same port and read the keys.
+    const BOOL exclusive = TRUE;
+    u_long nonBlocking = 1;
+    sockaddr_in address = loopback(port);
+    int size = sizeof(address);
+    const SOCKET handle = toSocket(socket.handle_);
+    if (::setsockopt(handle, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                     reinterpret_cast<const char*>(&exclusive), sizeof(exclusive)) != 0 ||
+        ::ioctlsocket(handle, FIONBIO, &nonBlocking) != 0 ||
+        ::bind(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 ||
+        ::listen(handle, SOMAXCONN) != 0 ||
+        ::getsockname(handle, reinterpret_cast<sockaddr*>(&address), &size) != 0) {
+        return failed(std::format("Cannot listen on port {}", port));
+    }
+    return LocalListener{std::move(socket), ntohs(address.sin_port)};
+}
+
+std::expected<LocalSocket, Error> LocalListener::accept(const Patience& patience) const {
+    while (true) {
+        if (auto ready = waitFor(socket_.handle_, POLLIN, patience); !ready) {
+            return std::unexpected(std::move(ready.error()));
+        }
+        LocalSocket accepted{fromSocket(::accept(toSocket(socket_.handle_), nullptr, nullptr))};
+        if (accepted.handle_ != LocalSocket::kNone) {
+            u_long nonBlocking = 1;
+            if (::ioctlsocket(toSocket(accepted.handle_), FIONBIO, &nonBlocking) != 0) {
+                return failed("Cannot set up a connection");
+            }
+            return accepted;
+        }
+        if (!wouldBlock()) {
+            return failed("Cannot accept a connection");
+        }
+    }
+}
+
 }  // namespace rtx::core

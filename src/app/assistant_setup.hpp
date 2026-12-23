@@ -1,8 +1,11 @@
 #pragma once
 
 #include "assistant/assistant.hpp"
+#include "assistant/responder.hpp"
+#include "claude/agent.hpp"
 #include "language/language_model.hpp"
 #include "language/language_setup.hpp"
+#include "mcp/external_access.hpp"
 #include "render/device_info.hpp"
 
 #include <filesystem>
@@ -24,6 +27,16 @@ createLanguageSetup(std::span<const render::DeviceInfo> gpus);
 
 // The language model in its own process. Reads RTX_VIEWER_LLM_IDLE_SECONDS.
 [[nodiscard]] std::unique_ptr<language::LanguageModel> createLanguageModel();
+
+// The Claude Code of the user. Reads RTX_VIEWER_CLAUDE.
+[[nodiscard]] std::unique_ptr<claude::Agent> createClaude();
+
+// Who answers at the start. Reads RTX_VIEWER_ASSISTANT and RTX_VIEWER_CLAUDE_MODEL.
+[[nodiscard]] assistant::Responder startResponder();
+
+// The server for other sessions. Reads RTX_VIEWER_MCP_PORT; RTX_VIEWER_MCP=1 switches it on.
+[[nodiscard]] mcp::ExternalAccess::Config externalAccessConfig();
+[[nodiscard]] bool externalAccessWanted();
 
 // Debug aid: RTX_VIEWER_VOICE_TEST=<file>[;<file>...] recognises audio files one after the other as
 // if they had been spoken and logs the results; RTX_VIEWER_VOICE_TEST_EXIT=1 then closes the

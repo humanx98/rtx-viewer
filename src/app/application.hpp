@@ -5,9 +5,13 @@
 #include "app/model_loading.hpp"
 #include "app/scene_setup.hpp"
 #include "assistant/assistant.hpp"
+#include "assistant/claude_chat.hpp"
 #include "assistant/command_chat.hpp"
+#include "assistant/responder.hpp"
 #include "assistant/sentence_chat.hpp"
 #include "language/language_setup.hpp"
+#include "mcp/external_access.hpp"
+#include "mcp/scene_tools.hpp"
 #include "operations/scene_operations.hpp"
 #include "render/backend_registry.hpp"
 #include "render/render_pause.hpp"
@@ -71,6 +75,10 @@ private:
     void drawAssistant();
     // Connects the chat with the operations on the scene.
     void setUpOperations();
+    // Lets everybody who answers in the chat go on.
+    void updateAssistants();
+    // The scene from the camera of the user as a picture, also while paused or minimised.
+    [[nodiscard]] std::expected<mcp::ToolResult, core::Error> takeSnapshot();
     // Runs waiting scene operations when nothing else is loading or switching.
     void updateOperations();
     // Command-line models are loaded and scripted commands are done.
@@ -133,6 +141,10 @@ private:
     std::unique_ptr<assistant::CommandChat> commandChat_;
     std::unique_ptr<assistant::SentenceChat> sentenceChat_;
     std::unique_ptr<language::LanguageSetup> languageSetup_;
+    std::unique_ptr<mcp::SceneTools> sceneTools_;
+    std::unique_ptr<assistant::ClaudeChat> claudeChat_;
+    std::unique_ptr<mcp::ExternalAccess> externalAccess_;
+    assistant::Responder responder_;
     CommandTest commandTest_;
     // GPU path: the UI was drawn with a shared frame that no semaphore tells the renderer about.
     bool unsignalledRead_{false};

@@ -17,6 +17,8 @@ namespace rtx::assistant {
 [[nodiscard]] Reply describe(const HelpCommand& help);
 [[nodiscard]] Reply failure(std::string problem);
 
+// The command with its result.
+[[nodiscard]] Reply describe(const operations::Step& step);
 // What a sentence did: every command with its result. `skipped`: not tried after a failure.
 [[nodiscard]] Reply describe(const std::vector<operations::Step>& steps,
                              std::span<const operations::Operation> skipped);

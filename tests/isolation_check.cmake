@@ -29,6 +29,8 @@ file(GLOB _shared_headers
     "${_src}/language/*.hpp"
     "${_src}/language/llama_server/*.hpp"
     "${_src}/operations/*.hpp"
+    "${_src}/mcp/*.hpp"
+    "${_src}/claude/*.hpp"
     "${_src}/assistant/*.hpp"
     "${_src}/ui/*.hpp"
     "${_src}/app/*.hpp"

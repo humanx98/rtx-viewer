@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -264,7 +265,41 @@ private:
     std::size_t at_{0};
 };
 
+// NOLINTNEXTLINE(misc-no-recursion): as deep as the value
+void append(std::string& out, const Value& value) {
+    if (const auto* text = value.string(); text != nullptr) {
+        out += quote(*text);
+    } else if (const auto* number = value.number(); number != nullptr) {
+        out += std::isfinite(*number) ? std::format("{}", *number == 0.0 ? 0.0 : *number) : "null";
+    } else if (const auto* boolean = value.boolean(); boolean != nullptr) {
+        out += *boolean ? "true" : "false";
+    } else if (const auto* items = value.array(); items != nullptr) {
+        out += '[';
+        for (std::size_t i = 0; i < items->size(); ++i) {
+            out += i == 0 ? "" : ",";
+            append(out, (*items)[i]);
+        }
+        out += ']';
+    } else if (const auto* members = value.object(); members != nullptr) {
+        out += '{';
+        for (std::size_t i = 0; i < members->size(); ++i) {
+            out += i == 0 ? "" : ",";
+            out += quote((*members)[i].first) + ":";
+            append(out, (*members)[i].second);
+        }
+        out += '}';
+    } else {
+        out += "null";
+    }
+}
+
 }  // namespace
+
+std::string format(const Value& value) {
+    std::string out;
+    append(out, value);
+    return out;
+}
 
 const Value* Value::find(std::string_view name) const noexcept {
     if (const Object* members = object(); members != nullptr) {

@@ -3,6 +3,8 @@
 #include "core/child_process.hpp"
 #include "core/local_http.hpp"
 #include "core/log.hpp"
+#include "core/output_file.hpp"
+#include "core/random_key.hpp"
 #include "language/llama_server/protocol.hpp"
 
 #include <algorithm>
@@ -10,13 +12,9 @@
 #include <cstdint>
 #include <deque>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <mutex>
-#include <random>
 #include <stop_token>
 #include <string>
-#include <system_error>
 #include <thread>
 #include <utility>
 
@@ -38,44 +36,13 @@ constexpr int kPortAttempts = 3;
     return core::makeError(core::ErrorCode::Language, std::move(message));
 }
 
-// 128 random bits, so that no other program or web page can use the server.
-[[nodiscard]] std::string randomKey() {
-    std::random_device random;
-    return std::format("{:08x}{:08x}{:08x}{:08x}", random(), random(), random(), random());
-}
-
-// A file for what a program prints; it is removed with this object.
-class OutputFile {
-public:
-    explicit OutputFile(std::string_view kind)
-        : path_(std::filesystem::temp_directory_path() /
-                std::format("rtx-viewer-{}-{}.log", kind, randomKey())) {}
-    OutputFile(const OutputFile&) = delete;
-    OutputFile& operator=(const OutputFile&) = delete;
-    OutputFile(OutputFile&&) = delete;
-    OutputFile& operator=(OutputFile&&) = delete;
-    ~OutputFile() {
-        std::error_code ec;
-        std::filesystem::remove(path_, ec);
-    }
-
-    [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
-    [[nodiscard]] std::string text() const {
-        std::ifstream in(path_, std::ios::binary);
-        return {std::istreambuf_iterator<char>{in}, {}};
-    }
-
-private:
-    std::filesystem::path path_;
-};
-
 // A started server. The members end in reverse order: the program before its output file.
 struct Running {
     Engine engine;
     std::string deviceName;
     std::uint16_t port{0};
     std::string key;
-    std::unique_ptr<OutputFile> output;
+    std::unique_ptr<core::OutputFile> output;
     core::ChildProcess process;
 };
 
@@ -272,7 +239,7 @@ private:
     // The server numbers the GPUs in its own way.
     [[nodiscard]] static std::optional<std::string> serverDevice(const Engine& engine,
                                                                  const std::stop_token& present) {
-        const OutputFile output("devices");
+        const core::OutputFile output("devices");
         const std::vector<std::string> arguments{"--list-devices"};
         auto process = core::ChildProcess::start(engine.server, arguments, output.path());
         if (!process) {
@@ -301,8 +268,8 @@ private:
             if (!port) {
                 return StartProblem{.message = port.error().message};
             }
-            const std::string key = randomKey();
-            auto output = std::make_unique<OutputFile>("llama-server");
+            const std::string key = core::randomKey();
+            auto output = std::make_unique<core::OutputFile>("llama-server");
             auto process = core::ChildProcess::start(
                 engine.server, llama_server::serverArguments(engine.modelFile, device, *port, key),
                 output->path());

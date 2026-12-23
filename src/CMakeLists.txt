@@ -25,6 +25,7 @@ add_library(rtx_core STATIC
     core/local_socket_${RTX_PLATFORM}.cpp
     core/local_http.cpp
     core/json.cpp
+    core/png.cpp
     core/sha256.cpp
     core/file_download.cpp
     core/compute_device.cpp
@@ -211,6 +212,30 @@ target_include_directories(rtx_operations PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_operations PUBLIC rtx_scene)
 rtx_set_warnings(rtx_operations)
 
+# --- MCP server: protocol, HTTP and the scene operations as tools (pure CPU) --------------------
+add_library(rtx_mcp STATIC
+    mcp/protocol.cpp
+    mcp/server.cpp
+    mcp/scene_tools.cpp
+    mcp/external_access.cpp
+)
+rtx_embed_text(TARGET rtx_mcp FILE "${CMAKE_SOURCE_DIR}/prompts/scene_tools.txt"
+    SYMBOL kSceneToolsPrompt NAMESPACE rtx::embedded)
+target_include_directories(rtx_mcp PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_mcp PUBLIC rtx_core rtx_operations)
+rtx_set_warnings(rtx_mcp)
+
+# --- Claude Code of the user as a process: command line, output, login (no library of it) --------
+add_library(rtx_claude STATIC
+    claude/protocol.cpp
+    claude/claude_code.cpp
+)
+rtx_embed_text(TARGET rtx_claude FILE "${CMAKE_SOURCE_DIR}/prompts/claude.txt"
+    SYMBOL kClaudePrompt NAMESPACE rtx::embedded)
+target_include_directories(rtx_claude PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_claude PUBLIC rtx_core)
+rtx_set_warnings(rtx_claude)
+
 # --- assistant (draft, history, text commands, voice control; pure CPU) -----------------------
 add_library(rtx_assistant STATIC
     assistant/draft.cpp
@@ -220,13 +245,15 @@ add_library(rtx_assistant STATIC
     assistant/command_chat.cpp
     assistant/simple_mode.cpp
     assistant/sentence_chat.cpp
+    assistant/claude_chat.cpp
 )
 rtx_embed_text(TARGET rtx_assistant FILE "${CMAKE_SOURCE_DIR}/prompts/simple_mode.txt"
     SYMBOL kSimpleModePrompt NAMESPACE rtx::embedded)
 rtx_embed_text(TARGET rtx_assistant FILE "${CMAKE_SOURCE_DIR}/prompts/simple_mode_schema.json"
     SYMBOL kSimpleModeSchema NAMESPACE rtx::embedded)
 target_include_directories(rtx_assistant PUBLIC "${RTX_SRC_DIR}")
-target_link_libraries(rtx_assistant PUBLIC rtx_speech rtx_language rtx_operations)
+target_link_libraries(rtx_assistant PUBLIC
+    rtx_speech rtx_language rtx_operations rtx_mcp rtx_claude)
 rtx_set_warnings(rtx_assistant)
 
 # --- UI (Dear ImGui panels) -------------------------------------------------------------------

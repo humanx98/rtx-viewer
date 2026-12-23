@@ -1,0 +1,74 @@
+# Research: Windows Support
+
+Facts marked *measured* were checked on the development machine on 2026-12-23: Windows 11,
+Radeon RX 6800M + integrated Radeon, AMD driver 26.10.1, Vulkan SDK 1.4.370, Visual Studio 2026
+(MSVC 14.51), CMake 4.3, HIP 7.15 (TheRock distribution).
+
+## R1. Compiler on Windows
+
+- **Decision**: MSVC 19.50+ for x64. Configuration fails with a hint when another compiler is found.
+- **Rationale**: HIPRT and Orochi support MSVC in their own builds. The HIP compiler is not needed:
+  kernels are compiled at run time by hiprtc, and the host code only loads the HIP libraries. Without
+  a developer prompt CMake picks another compiler from `PATH` (here LLVM), which would be an untested
+  combination, so this case needs an explicit message.
+- **Alternatives considered**: clang-cl (GCC-like warnings, but a second toolchain to support);
+  MinGW (not supported by the HIP headers and SDK libraries).
+
+## R2. Warnings
+
+- **Decision**: `/W4 /WX /permissive- /w14365 …` (sign conversion, lossy conversion, virtual
+  destructor) for project targets; `/external:W0` for third-party headers; `/W0` for third-party
+  sources.
+- **Rationale**: `/W4` already covers shadowing and most of `-Wall -Wextra`. The rest of the GCC set is
+  off by default and is enabled one by one. MSVC has no counterpart of `-Wold-style-cast`; Linux
+  builds and clang-tidy still find those.
+
+## R3. Text encoding
+
+- **Decision**: compile with `/utf-8` and embed a manifest that sets the UTF-8 active code page in
+  the viewer and in the unit tests.
+- **Rationale**: with this manifest `argv`, `getenv`, `std::filesystem::path(const char*)`,
+  `path::string()`, `LoadLibraryA` and the paths HIPRT receives are all UTF-8, as on Linux. No shared
+  source line has to change. It needs Windows 10 1903 or later; the target is Windows 11.
+- **Alternatives considered**: `wmain` and `path::u8string()` everywhere (touches every call site and
+  still fails inside HIPRT, which uses narrow strings).
+
+## R4. Handles for the GPU frame path
+
+- **Decision**: opaque Win32 NT handles (`OPAQUE_WIN32`) for memory and timeline semaphores.
+- **Rationale**: *measured*: the driver offers `VK_KHR_external_memory_win32` and
+  `VK_KHR_external_semaphore_win32`; HIP has matching types (`OpaqueWin32`,
+  `TimelineSemaphoreWin32`). The self-checks of feature 005 decide at run time what works.
+- **Ownership differs**: importing a file descriptor transfers it to the driver; importing an NT
+  handle does not, and the application must still close it. One function, `releaseImportedHandle`,
+  covers this: it forgets the descriptor on Linux and closes the handle on Windows.
+- **Alternatives considered**: KMT handles (no ownership, but legacy and without timeline
+  semaphores); D3D12 resources (a new API without a benefit here).
+
+## R5. Matching devices between APIs
+
+- **Decision**: add the LUID to the device identity and compare it first, before the PCI address.
+- **Rationale**: *measured*: the AMD driver on Windows does not offer `VK_EXT_pci_bus_info`, so
+  Vulkan devices have no PCI address there, and the UUIDs of Vulkan and HIP use different formats.
+  Both APIs report the same LUID (`000d0100 00000000` for the RX 6800M). On Linux Vulkan reports no
+  valid LUID, so the comparison continues with the PCI address as before.
+
+## R6. HIP on Windows
+
+- **Decision**: look for `bin/amdhip64_<n>.dll` and `bin/hiprtc<version>.dll` under `HIP_PATH`, take
+  the highest version, and store the full paths in the build. At run time load these files with a
+  search path that includes their own directory.
+- **Rationale**: the library names carry versions on Windows and the libraries depend on others in
+  the same directory (`amd_comgr.dll`), which a plain load by path does not search. The driver also
+  installs a HIP runtime in `System32`; the one the build was configured with is preferred, so that
+  the runtime and hiprtc come from the same release.
+
+## R7. Smaller differences
+
+| Topic | Decision |
+|-------|----------|
+| Executable directory, memory use | `/proc` on Linux; `GetModuleFileNameW`, `K32GetProcessMemoryInfo` on Windows |
+| String literal length limit of MSVC | the embedding script splits the text into several literals |
+| Line endings | `.gitattributes`: LF in the repository; shell scripts always LF in the working tree |
+| Python for the comparison self-test | `python` on Windows (`python3` may be the Store placeholder), `python3` on Linux |
+| Developer prompt | needed to configure and build, not to run |

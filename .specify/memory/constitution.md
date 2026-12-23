@@ -1,6 +1,6 @@
 # rtx-viewer Constitution
 
-rtx-viewer is a Linux-only, C++23 desktop viewer whose primary purpose is to compare the
+rtx-viewer is a C++23 desktop viewer for Linux and Windows whose primary purpose is to compare the
 ray tracing performance of several GPU backends on identical scenes. The viewer loads meshes
 from the filesystem, lets the user navigate the scene with mouse and keyboard, edit or remove
 objects, switch the rendering backend and GPU device at runtime, and shows the measured render
@@ -12,8 +12,10 @@ easy to extend with new backends.
 ### I. Modern C++ Toolchain
 
 - All project code MUST be C++23. The build MUST use CMake 3.28 or newer with the Ninja
-  generator and MUST compile with GCC 14+ or Clang 18+.
-- Warnings MUST be treated as errors on all project targets. Third-party code under
+  generator. Linux builds MUST compile with GCC 14+ or Clang 18+; Windows builds MUST compile
+  with MSVC 19.50+ (Visual Studio 2026) for x64.
+- Warnings MUST be treated as errors on all project targets with every supported compiler, each
+  at a comparably strict level. Third-party code under
   `third_party/` is exempt and MUST be compiled with warnings suppressed rather than lowering
   the project-wide warning level.
 - Code MUST be formatted with clang-format and MUST pass clang-tidy with the repository
@@ -24,7 +26,7 @@ easy to extend with new backends.
   (out of memory, lost device, internal invariant violated) and MUST log the cause before
   exiting.
 
-Rationale: a single modern toolchain keeps the codebase small and consistent, and explicit
+Rationale: a short list of modern compilers keeps the codebase small and consistent, and explicit
 error values keep "backend not available on this machine" a normal, visible condition rather
 than a crash.
 
@@ -78,6 +80,11 @@ to add.
   fallback whenever it is unavailable or fails, MUST be verified by a run-time self-check
   before use, and MUST NOT be included in the measured render time (Principle IV). Memory
   imported from the other side MAY be bound directly (the allocator cannot import it).
+- The GPU frame path MUST use the native handle type of the platform: POSIX file descriptors on
+  Linux, Win32 handles on Windows. Shared interfaces MUST carry these handles in a plain project
+  type without operating system headers, and exactly one owner MUST release each handle. A level
+  of the path that a platform, driver or runtime does not support MUST be reported as unavailable
+  with the reason, like any other failed self-check.
 
 Rationale: the CPU round-trip is slower but makes every backend presentable through the same
 path, including HIPRT, which has no native Vulkan presentation. Keeping the two sides
@@ -141,15 +148,19 @@ disabled explains to the user why they cannot be chosen instead of silently hidi
 - Approved submodules: glm, Dear ImGui (docking branch), ImGuizmo, GLFW,
   VulkanMemoryAllocator, HIPRT, rapidobj, nativefiledialog-extended, Catch2. spdlog is
   approved as optional; `std::print` is the baseline logging facility.
-- System-level dependencies are: a Vulkan SDK or system Vulkan loader with headers and `glslc`
-  (or `glslangValidator`), and ROCm/HIP for the HIPRT backend. The approved submodules also
-  need these system development packages: GTK3 (nativefiledialog-extended) and the X11,
-  Wayland and xkbcommon headers (GLFW). CMake MUST detect each of these and fail
-  configuration with a clear, actionable message when a required one is missing.
+- System-level dependencies on every platform are: a Vulkan SDK or system Vulkan loader with
+  headers and `glslc` (or `glslangValidator`), and HIP for the HIPRT backend (ROCm on Linux, the
+  HIP SDK or an equivalent HIP distribution on Windows).
+- The approved submodules also need platform packages. Linux: GTK3 (nativefiledialog-extended)
+  and the X11, Wayland and xkbcommon headers (GLFW). Windows: the Windows SDK that is installed
+  with the MSVC toolchain, and nothing else.
+- CMake MUST detect the dependencies of the platform it configures for, MUST NOT ask for those of
+  the other platform, and MUST fail configuration with a clear, actionable message for that
+  platform when a required one is missing.
 - Shaders MUST be compiled from GLSL to SPIR-V at build time through CMake custom commands.
   Runtime shader compilation is not permitted for Vulkan backends.
 - The HIPRT backend MUST be gated behind a CMake option (default ON) so the project configures
-  and builds on machines without ROCm with that backend absent from the UI's backend list.
+  and builds on machines without HIP with that backend absent from the UI's backend list.
 - Adding a new submodule or system dependency requires a constitution amendment listing it.
 
 Rationale: submodules make the exact dependency revision part of the repository, and
@@ -160,8 +171,9 @@ hard-failing configuration beats discovering a missing SDK at link time.
 - All CPU-side logic MUST have Catch2 unit tests, at minimum: bounding-box computation and
   normalization matrix, OBJ parsing through the `MeshLoader` interface, scene add/remove/edit
   operations, and device list filtering.
-- Unit tests MUST run without a GPU, without a display, and without ROCm or Vulkan runtime
-  libraries present. Tests MUST be runnable via `ctest` from the build directory.
+- Unit tests MUST run without a GPU, without a display, and without HIP or Vulkan runtime
+  libraries present, on every supported platform. Tests MUST be runnable via `ctest` from the
+  build directory.
 - GPU rendering paths are verified manually in this phase. Automated GPU or image-comparison
   tests are out of scope and MAY be added later without an amendment, provided the unit test
   rule above still holds.
@@ -171,8 +183,13 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 
 ## Technology Stack & Platform Constraints
 
-- Platform: Linux only. Windows and macOS support are out of scope; code MUST NOT include
-  speculative platform branches for them.
+- Platforms: Linux and Windows (x64) are both first-class. A feature MUST be specified, planned
+  and implemented for both; a capability that one platform cannot offer MUST be stated in the
+  specification and be visible to the user as unavailable, never silently missing. macOS is out
+  of scope; code MUST NOT include speculative platform branches for it.
+- Platform-specific code MUST be limited to what the platforms really do differently. It MUST be
+  kept in small, dedicated places (a source file or CMake module per concern) behind a common
+  interface, and operating system headers MUST NOT be included from shared headers.
 - Window and input: GLFW. UI: Dear ImGui docking branch with `imgui_impl_glfw` and
   `imgui_impl_vulkan`. The Viewport image is presented as an ImGui texture inside a dockable
   panel; camera input is processed only while the viewport panel is hovered or focused.
@@ -183,8 +200,8 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
   `VK_KHR_ray_tracing_pipeline`, `VK_KHR_buffer_device_address`,
   `VK_KHR_deferred_host_operations`. The ray query backend requires `VK_KHR_ray_query` in
   place of `VK_KHR_ray_tracing_pipeline`.
-- HIPRT: consumed as a submodule, using its bundled Orochi loader; requires ROCm/HIP present
-  on the system at configure time.
+- HIPRT: consumed as a submodule, using its bundled Orochi loader; requires HIP (ROCm on
+  Linux, a HIP SDK on Windows) present on the system at configure time.
 - File dialogs: nativefiledialog-extended.
 - Repository layout: `src/` for project code organized by module (`core` for the shared
   `Error` type and logging, `scene`, `render`, `render/vulkan_common` for the single
@@ -200,6 +217,9 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
   Plans MUST include a "Constitution Check" that cites each principle the feature touches.
 - A change is mergeable only when: it configures and builds with warnings as errors, passes
   clang-format and clang-tidy, and all unit tests pass under `ctest`.
+- A change MUST keep both platforms working. Its validation record MUST name the platforms it was
+  built and run on; when one of them could not be tested, the record MUST say so and list what
+  remains to be verified there.
 - Changes that touch a backend MUST state in their description how the same behaviour is
   preserved (or intentionally changed) across all backends, with reference to Principles II
   and IV.
@@ -220,7 +240,20 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 1.3.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-11-20
+**Version**: 2.0.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+
+Amendment 2.0.0 (2026-12-23): Linux and Windows are both first-class platforms; the Linux-only
+constraint and the ban on Windows branches are removed. Principle I names a toolchain per platform,
+Principle III the native handle type of the GPU frame path, Principle VII the system dependencies
+per platform; the workflow requires a validation record per platform. Rationale: the project owner
+decided that both systems must be supported equally; a rule that forbids one of them, or treats it
+as an afterthought, contradicts that.
+
+Migration for existing code: Linux behaviour, dependencies and commands do not change. Code and
+CMake modules that assume Linux (POSIX file descriptors, `/proc`, `.so` names, GCC-style flags,
+pkg-config checks) are to be moved behind the platform rules above by feature 006. Until that
+feature is complete, the missing Windows support is a known, tracked deviation. The specifications
+of features 001-005 remain as the historical record and are not rewritten.
 
 Amendment 1.3.0 (2026-11-20): Principle III names the two resources the optional GPU frame path
 shares (frame memory, handover semaphores) and its obligations (optional, CPU fallback, run-time

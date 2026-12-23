@@ -170,6 +170,8 @@ disabled explains to the user why they cannot be chosen instead of silently hidi
   linked and not built here. It is delivered like the models: the official release archive of one pinned
   build for the platform, downloaded on request, checked by its SHA-256 before it is unpacked with the
   `tar` tool of the system, and kept outside git. No other downloaded program may be started.
+- Claude Code is an optional run-time tool that the user installs; nothing of it is part of this project
+  (Principle X).
 - System-level dependencies on every platform are: a Vulkan SDK or system Vulkan loader with
   headers, `glslc` (or `glslangValidator`) and the SPIR-V headers with their CMake package (needed
   by whisper.cpp, part of the Vulkan SDK), and HIP for the HIPRT backend (ROCm on Linux, the HIP SDK
@@ -195,8 +197,9 @@ hard-failing configuration beats discovering a missing SDK at link time.
   normalization matrix, OBJ parsing through the `MeshLoader` interface, scene add/remove/edit
   operations, undo, text commands, model lookup, device list filtering, and the assistant logic
   (draft and history, vocabulary, model lists, recording rules, what the language model is told and how
-  its answer becomes operations).
-- Unit tests MUST run without a GPU, a display, a microphone, a speech or language model or a network, and
+  its answer becomes operations), the MCP server (protocol, access checks, tools) and what is said to and
+  read from Claude Code.
+- Unit tests MUST run without a GPU, a display, a microphone, a speech or language model, Claude Code or a network, and
   without HIP or Vulkan runtime libraries present, on every supported platform. Tests MUST be runnable via `ctest` from the
   build directory.
 - GPU rendering paths are verified manually in this phase. Automated GPU or image-comparison
@@ -213,8 +216,9 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
   Voice input MUST stay optional: writing works without a microphone and without a speech model.
 - Text commands (messages that start with `/`) MUST work without any AI model. A command is only a
   way to write a scene operation: logic that another caller would need too belongs to the operation.
-- Ordinary sentences MAY be turned into scene operations by a language model on the user's machine; text
-  MUST NOT leave it. The model only proposes: its answer is data that is checked like a command of the
+- Ordinary sentences MAY be turned into scene operations by a language model on the user's machine, which
+  is the default; their text then MUST NOT leave it. Claude is an alternative under the rules of Principle
+  X. The local model only proposes: its answer is data that is checked like a command of the
   user, and it reaches the scene only through the scene operations. The chat MUST show what was
   understood as text commands, and everything one message did MUST be one step of undo.
 - The process of the language model MUST be started by the viewer without a window, only when a message
@@ -236,6 +240,34 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 
 Rationale: the assistant is the future way to control the scene. It must not cost anything to a user
 who only compares backends, and a private microphone recording must stay private.
+
+### X. Claude and the MCP Server
+
+- The viewer MAY offer its scene operations to other programs through a server for the Model Context
+  Protocol (MCP). Its tools MUST be the scene operations and a picture of the viewport, and nothing else: no
+  files except the models that the scene operations can load by name, no settings, no commands of the system.
+- The server MUST be off until the user switches it on or chooses Claude. It MUST listen on the loopback
+  address only, MUST require a random key, and MUST refuse requests from web pages (`Origin`) and for
+  another `Host`. Keys MUST NOT be written to a file under version control or to the log.
+- Claude MAY answer the Assistant, only after the user has chosen it. The panel MUST then say that messages,
+  scene data and pictures leave the computer. Everything else MUST keep working without Claude, without
+  Claude Code and without a network.
+- Claude MUST be reached only by running the Claude Code that the user has installed and signed in to,
+  unmodified. The viewer MUST NOT install it, perform or imitate its sign-in, read or store its credentials,
+  or ask for an API key. It MUST NOT cause costs beyond the subscription: variables and settings that
+  select another way of payment MUST NOT reach the process, and a login that is not a subscription, or
+  paid usage beyond its limit, MUST end the request with an explanation.
+- Claude started by the viewer MUST have the tools of the viewer and no others. The viewer MUST check the
+  list of tools that the process reports and end it when there is another one. Modes that skip permission
+  checks MUST NOT be used.
+- For the process, the rules of Principle IX for the process of the language model apply: no window, only
+  when a message needs it, an end after a time without use, and never longer than the viewer.
+- Everything one message to Claude changed MUST be one step of undo, and the chat MUST show the changes as
+  text commands, as with the local model.
+
+Rationale: a small local model understands single commands; requests with context need a stronger one. The
+owner pays for Claude already, so it must not cost anything more, and a model that reads untrusted names and
+pictures must not be able to do anything but change the scene.
 
 ## Technology Stack & Platform Constraints
 
@@ -265,8 +297,9 @@ who only compares backends, and a private microphone recording must stay private
   `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `operations` for the scene
   operations, `speech` for the speech and
   microphone interfaces, `speech/whisper`, `speech/miniaudio`, `language` for the language model
-  interface, `language/llama_server` for its process, `assistant`, `ui`, `app`),
-  `shaders/` for GLSL, `prompts/` for the instructions of the language model, `config/` for files the
+  interface, `language/llama_server` for its process, `mcp` for the MCP server and its tools, `claude`
+  for the process of Claude Code, `assistant`, `ui`, `app`),
+  `shaders/` for GLSL, `prompts/` for the instructions of the language model and of Claude, `config/` for files the
   user edits, `models/` for downloaded models and `llama-server` (not in git), `tools/` for developer
   scripts, `assets/` for the user's own meshes (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
   public headers of `render/vulkan_common` (opaque instance handle) may be included from
@@ -301,7 +334,12 @@ who only compares backends, and a private microphone recording must stay private
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.4.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+**Version**: 2.5.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+
+Amendment 2.5.0 (2026-12-23): adds Principle X for the MCP server and for Claude as an alternative to the
+local model; Principles VII, VIII and IX and the repository layout refer to it. Rationale: the owner wants to
+ask for things that need context, such as "raise it a little more", and to control the viewer from an
+ordinary Claude Code session. The default stays local. Existing code needs no migration.
 
 Amendment 2.4.0 (2026-12-23): Principle IX allows a local language model that turns sentences into scene
 operations and sets the rules for its process; Principle VII describes how `llama-server` and the model

@@ -8,7 +8,10 @@ about the scene that results, not about the words of the answer.
 | `dev` (12) | to work on the instructions |
 | `test` (50) | the model comparison; written before any model was run |
 | `holdout` (42) | written after the comparison and before the instructions were changed; checks the change |
-| `final` (45) | never used to change the instructions; run once at the end |
+| `final` (45) | not used to change the instructions of feature 011; feature 013 did use `test`, `holdout` and `final` to repair what its new operations broke |
+| `viewer_dev` (24) | camera, settings, hiding, clearing, snapshots: to work on the instructions |
+| `viewer_test` (50) | the same; its one wrong clear led to the check of the words (`canMeanClear`) |
+| `viewer_final` (45) | the same; never used to change anything |
 | `conversations` (12) | several turns; only information for a later mode with history |
 
 | Verdict | Meaning |
@@ -34,5 +37,7 @@ python -I tools/assistant_eval/evaluate.py --server models/llama.cpp/b13368/llam
 python -I tools/assistant_eval/run_viewer.py --viewer build/release/src/rtx-viewer.exe --set test,holdout,final
 ```
 
-`results/` has the results that the documents of feature 011 refer to. A few dozen sentences written by one
+It saves the snapshots of the phrases in `snapshots/`; delete them afterwards.
+
+`results/` has the results that the documents of features 011 and 013 (`viewer-control-*`) refer to. A few dozen sentences written by one
 author show large differences between models, not small ones, and not how other people speak.

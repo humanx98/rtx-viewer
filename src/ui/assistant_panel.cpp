@@ -515,10 +515,14 @@ bool AssistantPanel::drawButtons(Assistant& assistant) {
     ImGui::PopItemFlag();
     ImGui::EndDisabled();
     if (!held && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip("%s", assistant.canRecord()
-                                    ? "Hold the button while you speak. The text appears in the "
-                                      "input field;\nyou can edit it before sending."
-                                    : "Voice input needs a speech model");
+        const char* text = "Voice input needs a speech model";
+        if (assistant.canRecord()) {
+            text = assistant.sendsSpeechAtOnce()
+                       ? "Hold the button while you speak. The text is sent when you release it."
+                       : "Hold the button while you speak. The text appears in the input field;\n"
+                         "you can edit it before sending.";
+        }
+        ImGui::SetTooltip("%s", text);
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(assistant.draft().text.empty());
@@ -527,6 +531,12 @@ bool AssistantPanel::drawButtons(Assistant& assistant) {
         focusInput_ = true;
     }
     ImGui::EndDisabled();
+    bool atOnce = assistant.sendsSpeechAtOnce();
+    if (ImGui::Checkbox("Send speech at once", &atOnce)) {
+        assistant.sendSpeechAtOnce(atOnce);
+    }
+    ImGui::SetItemTooltip("The recognised text is sent when you release the microphone button.\n"
+                          "What is in the input field stays there.");
     return held;
 }
 
@@ -594,8 +604,10 @@ void AssistantPanel::draw(const AssistantParts& parts) {
     if (wasHeld_ && !held) {
         focusInput_ = true;  // Enter then sends the recognised text
     }
+    // The mouse button also counts as released when another window comes to the front.
+    focusLost_ = ImGui::GetIO().AppFocusLost || (focusLost_ && wasHeld_);
     wasHeld_ = held;
-    assistant.update(held);
+    assistant.update(held, focusLost_);
 }
 
 }  // namespace rtx::ui

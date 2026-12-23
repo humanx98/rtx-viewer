@@ -29,6 +29,8 @@ enum class ErrorCode {
     Network,          // no connection to a local server, or it broke
     InvalidArgument,  // a value the user gave cannot be used
     NotFound,         // no object or model with the given name
+    Busy,             // not possible at this moment, but later
+    FileWrite,
 };
 
 struct Error {
@@ -74,6 +76,10 @@ struct Error {
         return "invalid argument";
     case ErrorCode::NotFound:
         return "not found";
+    case ErrorCode::Busy:
+        return "busy";
+    case ErrorCode::FileWrite:
+        return "file write error";
     }
     return "unknown error";
 }

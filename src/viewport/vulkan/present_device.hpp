@@ -59,10 +59,8 @@ public:
 
     // Requests a present mode; the swapchain is recreated at the next beginFrame.
     void setVsync(bool enabled);
-    // The present mode in use is FIFO (also when the surface offers nothing else).
-    [[nodiscard]] bool vsync() const noexcept {
-        return swapchain_.presentMode() == vk::PresentModeKHR::eFifo;
-    }
+    [[nodiscard]] bool vsync() const noexcept { return params_.vsync || !vsyncCanBeOff(); }
+    [[nodiscard]] bool vsyncCanBeOff() const noexcept { return swapchain_.canBeUnlimited(); }
 
     [[nodiscard]] std::uint32_t deviceId() const noexcept { return params_.deviceId; }
     [[nodiscard]] const std::string& deviceName() const noexcept { return deviceName_; }

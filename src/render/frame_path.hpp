@@ -50,6 +50,8 @@ struct InteropUserState {
     bool buffer{true};
     bool semaphore{true};
     bool pipeline{false};
+
+    [[nodiscard]] bool operator==(const InteropUserState&) const noexcept = default;
 };
 
 // The effective configuration with the reason for every level that is off.

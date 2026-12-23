@@ -4,7 +4,6 @@
 #include "assistant/replies.hpp"
 #include "assistant/reply.hpp"
 #include "core/log.hpp"
-#include "core/png.hpp"
 #include "core/process.hpp"
 #include "render/backend_registry.hpp"
 #include "render/device_info.hpp"
@@ -108,6 +107,15 @@ void Application::requestSwitch(SwitchRequest request) {
     state_ = State::Switching;
 }
 
+void Application::requestViewportDevice(std::uint32_t deviceId) {
+    if ((state_ == State::Idle || state_ == State::NoDevice) &&
+        deviceId != viewport_->presentDeviceId()) {
+        pendingViewportDevice_ = deviceId;
+        stateBeforeRebuild_ = state_;
+        state_ = State::RebuildingViewport;
+    }
+}
+
 std::expected<void, core::Error> Application::buildRenderer(render::BackendId backend,
                                                             std::uint32_t deviceId) {
     auto renderer = createRenderer(backend, *instance_, deviceId);
@@ -119,8 +127,8 @@ std::expected<void, core::Error> Application::buildRenderer(render::BackendId ba
             return std::unexpected(r.error());
         }
     }
-    if (!scene_.instances().empty()) {
-        if (auto r = (*renderer)->addInstances(renderInstances(scene_.instances())); !r) {
+    if (const auto instances = renderInstances(scene_.instances()); !instances.empty()) {
+        if (auto r = (*renderer)->addInstances(instances); !r) {
             return std::unexpected(r.error());
         }
     }
@@ -378,7 +386,10 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         }
         waitWhilePaused();
         if (!viewport_->beginFrame()) {
-            assistant_->update(false);  // a minimised window ends the recording
+            assistant_->update(false, true);  // a minimised window ends the recording
+            if (state_ == State::Switching) {
+                performSwitch();
+            }
             pollLoad();
             updateAssistants();
             updateOperations();
@@ -516,13 +527,13 @@ void Application::frame(float dtSeconds) {
         viewport_->requestClose();
     }
     if (actions.requestedVsync) {
-        viewport_->setVsync(*actions.requestedVsync);
+        changeByHand(operations::VsyncValue{.on = *actions.requestedVsync});
     }
     if (actions.requestedPause) {
-        setPaused(*actions.requestedPause);
+        changeByHand(operations::PauseValue{.paused = *actions.requestedPause});
     }
     if (actions.requestedInteropState && state_ == State::Idle) {
-        framePath_.setUserState(*actions.requestedInteropState);
+        changeByHand(operations::FramePathValue{.choices = *actions.requestedInteropState});
     }
     if (actions.openRequested && (state_ == State::Idle || state_ == State::NoDevice)) {
         beginLoad();
@@ -552,11 +563,12 @@ void Application::frame(float dtSeconds) {
                                     render::backendDescriptor(*requestedBackend).requirements);
         if (const auto device = render::defaultDeviceFor(candidates, currentRendererDevice());
             device) {
-            requestSwitch(SwitchRequest{.backend = *requestedBackend, .deviceId = *device});
+            changeByHand(
+                operations::RendererValue{.backend = *requestedBackend, .device = *device});
         }
     } else if (actions.requestedRendererDevice && activeBackend_) {
-        requestSwitch(SwitchRequest{.backend = *activeBackend_,
-                                    .deviceId = *actions.requestedRendererDevice});
+        changeByHand(operations::RendererValue{.backend = *activeBackend_,
+                                               .device = *actions.requestedRendererDevice});
     }
     std::optional<std::uint32_t> requestedViewportDevice = actions.requestedViewportDevice;
     if (!requestedViewportDevice && viewportSwitchTestRemaining_ > 0 &&
@@ -574,11 +586,8 @@ void Application::frame(float dtSeconds) {
             viewportSwitchTestRemaining_ = 0;  // nothing to switch to
         }
     }
-    if (requestedViewportDevice && (state_ == State::Idle || state_ == State::NoDevice) &&
-        *requestedViewportDevice != viewport_->presentDeviceId()) {
-        pendingViewportDevice_ = requestedViewportDevice;
-        stateBeforeRebuild_ = state_;
-        state_ = State::RebuildingViewport;
+    if (requestedViewportDevice) {
+        changeByHand(operations::ViewportGpuValue{.device = *requestedViewportDevice});
     }
     if ((state_ == State::Idle || state_ == State::NoDevice) && !pendingPaths_.empty()) {
         openModel(std::move(pendingPaths_.front()), LoadPurpose::CommandLine);
@@ -614,8 +623,9 @@ void Application::updateAssistants() {
 }
 
 void Application::setUpOperations() {
+    viewer_ = createViewerPort();
     operations_ = std::make_unique<operations::SceneOperations>(
-        editor_, createModelCatalog(loader_), [this](const scene::MeshSource& source) {
+        editor_, *viewer_, createModelCatalog(loader_), [this](const scene::MeshSource& source) {
             startLoad(std::get<scene::FileSource>(source).path, LoadPurpose::Operation);
         });
     const auto answer = [this](assistant::Reply reply) {
@@ -683,44 +693,6 @@ void Application::updateOperations() {
     sceneTools_->update();
 }
 
-std::expected<mcp::ToolResult, core::Error> Application::takeSnapshot() {
-    if (renderer_ == nullptr) {
-        return core::makeError(core::ErrorCode::NoCapableDevice,
-                               "There is no picture: no GPU can render the scene");
-    }
-    constexpr float kLongestSide = 768.0F;
-    const float aspect = aspectRatio();
-    const auto side = [](float length) {
-        return static_cast<std::uint32_t>(std::max(1L, std::lround(length)));
-    };
-    const render::Extent2D extent{.width = side(kLongestSide * std::min(1.0F, aspect)),
-                                  .height = side(kLongestSide / std::max(1.0F, aspect))};
-    // Through the CPU path whatever the window uses. Not part of the statistics.
-    auto result = renderer_->render(render::makeCameraData(camera_, aspect), extent);
-    if (!result) {
-        return std::unexpected(std::move(result.error()));
-    }
-    std::vector<std::uint8_t> rgb;
-    rgb.reserve(extent.pixelCount() * 3);
-    for (const glm::vec4& pixel : result->frame.pixels) {
-        for (int c = 0; c < 3; ++c) {
-            rgb.push_back(
-                static_cast<std::uint8_t>(std::lround(std::clamp(pixel[c], 0.0F, 1.0F) * 255.0F)));
-        }
-    }
-    const auto text = [](const glm::vec3& v) {
-        return std::format("[{:.2f}, {:.2f}, {:.2f}]", v.x, v.y, v.z);
-    };
-    return mcp::ToolResult{
-        .text =
-            std::format("The scene as the user sees it now, {}x{} pixels. Camera at {}, looking "
-                        "at {}. Directions in the scene: right in the picture is {}, away from "
-                        "the camera is {}. Colours show the direction of the surface.",
-                        extent.width, extent.height, text(camera_.eye()), text(camera_.target),
-                        text(camera_.right()), text(camera_.forward())),
-        .png = core::encodePng(extent.width, extent.height, rgb)};
-}
-
 void Application::openModel(std::filesystem::path path, LoadPurpose purpose) {
     const scene::SceneMesh* loaded = editor_.findMesh(scene::fileSource(path));
     if (loaded == nullptr) {
@@ -728,9 +700,25 @@ void Application::openModel(std::filesystem::path path, LoadPurpose purpose) {
         return;
     }
     // The file is loaded already: one more instance (specs/010-scene-commands, FR-038).
-    if (auto added = editor_.addInstance(loaded->id, std::nullopt, undoableFor(purpose)); !added) {
-        messages_.add(std::format("Failed to add {}: {}", loaded->name, added.error().message));
-        return;
+    const std::string name = loaded->name;
+    beginOpening(name, purpose);
+    if (auto added = editor_.addInstance(loaded->id, std::nullopt, undoableFor(purpose)); added) {
+        resetCamera(purpose);
+    } else {
+        messages_.add(std::format("Failed to add {}: {}", name, added.error().message));
+    }
+    editor_.endGroup();
+}
+
+void Application::beginOpening(const std::string& name, LoadPurpose purpose) {
+    if (undoableFor(purpose) == scene::Undoable::Yes) {
+        editor_.beginGroup(editor_.newGroup(), "open " + name);
+    }
+}
+
+void Application::resetCamera(LoadPurpose purpose) {
+    if (undoableFor(purpose) == scene::Undoable::Yes) {
+        editor_.recordOutside("camera reset", camera_);
     }
     camera_.reset(aspectRatio());
 }
@@ -747,6 +735,10 @@ void Application::performSwitch() {
         state_ = State::Idle;
         return;
     }
+    settingDone(switchRenderer());
+}
+
+std::expected<void, core::Error> Application::switchRenderer() {
     const SwitchRequest target = *pendingSwitch_;
     const std::optional<SwitchRequest> previous =
         activeBackend_
@@ -769,6 +761,7 @@ void Application::performSwitch() {
     framePath_.detach(renderer_.get(), *viewport_);
     renderer_.reset();
 
+    core::Error failure{.code = core::ErrorCode::NoCapableDevice, .message = {}};
     const double start = glfwGetTime();
     if (auto built = buildRenderer(target.backend, target.deviceId); built) {
         state_ = State::Idle;
@@ -780,10 +773,13 @@ void Application::performSwitch() {
         } else {
             core::logInfo("Renderer started: {} in {:.3f} s", targetName, glfwGetTime() - start);
         }
-        return;
+        return {};
     } else {  // NOLINT(readability-else-after-return): `built` is scoped to the if
-        messages_.add(std::format("Failed to switch to {}: {}", targetName, built.error().message));
-        core::logError("Failed to switch to {}: {}", targetName, built.error().message);
+        failure.message =
+            std::format("Failed to switch to {}: {}", targetName, built.error().message);
+        failure.code = built.error().code;
+        messages_.add(failure.message);
+        core::logError("{}", failure.message);
     }
 
     // Restore the previous backend and device; the scene and camera are untouched either way.
@@ -793,7 +789,7 @@ void Application::performSwitch() {
         if (restored) {
             state_ = State::Idle;
             refreshFramePath();
-            return;
+            return std::unexpected(std::move(failure));
         }
         messages_.add(
             std::format("Failed to restore {}: {}", previousName, restored.error().message));
@@ -816,22 +812,30 @@ void Application::performSwitch() {
                 core::logWarn("Using {} instead", describe(fallback));
                 state_ = State::Idle;
                 refreshFramePath();
-                return;
+                return std::unexpected(std::move(failure));
             }
         }
     }
     activeBackend_.reset();
     noDeviceMessage_ = "Ray traced rendering is not available: backend switch failed";
     state_ = State::NoDevice;
+    failure.message += ". No renderer is running now";
+    return std::unexpected(std::move(failure));
 }
 
 void Application::performViewportRebuild() {
     state_ = stateBeforeRebuild_;
-    if (!pendingViewportDevice_) {
-        return;
+    if (pendingViewportDevice_) {
+        settingDone(rebuildViewport());
     }
+}
+
+std::expected<void, core::Error> Application::rebuildViewport() {
     const std::uint32_t target = *pendingViewportDevice_;
     pendingViewportDevice_.reset();
+    if (viewport_->minimized()) {
+        return core::makeError(core::ErrorCode::Busy, std::string{kMinimized});
+    }
     std::string targetName = "device " + std::to_string(target);
     for (const render::DeviceCandidate& c : viewportDevices_) {
         if (c.info.id == target) {
@@ -846,17 +850,18 @@ void Application::performViewportRebuild() {
     if (result) {
         core::logInfo("Viewport moved to {} in {:.3f} s, RSS {} MB", targetName,
                       glfwGetTime() - start, core::residentMemoryMb());
-        return;
+        return {};
     }
-    const std::string text = std::format("Failed to move the viewport to {}: {}", targetName,
-                                         result.error().error.message);
+    std::string text = std::format("Failed to move the viewport to {}: {}", targetName,
+                                   result.error().error.message);
     core::logError("{}", text);
     if (result.error().fatal) {
         core::logError("The viewport could not be restored; closing");
         viewport_->requestClose();
-        return;
+    } else {
+        messages_.add(text);
     }
-    messages_.add(text);
+    return core::makeError(result.error().error.code, std::move(text));
 }
 
 void Application::refreshFramePath() {
@@ -1009,9 +1014,14 @@ void Application::pollLoad() {
         operations_->modelLoaded(std::move(mesh));  // answers in the chat; the camera stays
         return;
     }
+    beginOpening(name, loadPurpose_);
     const auto added = std::move(mesh).and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
         return editor_.addMesh(name, std::move(loaded), source, undoableFor(loadPurpose_));
     });
+    if (added) {
+        resetCamera(loadPurpose_);
+    }
+    editor_.endGroup();
     if (!added) {
         messages_.add(std::format("Failed to load {}: {}", fileName, added.error().message));
         return;
@@ -1020,15 +1030,18 @@ void Application::pollLoad() {
     core::logInfo("Loaded {}: {} vertices, {} triangles (mesh {}, instance {})", fileName,
                   geometry.positions.size(), geometry.triangleCount(), added->mesh.id.value,
                   added->instance.id.value);
-    camera_.reset(aspectRatio());
 }
 
 void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     if (!renderer_) {
         return;
     }
-    if (!pause_.paused()) {
+    if (!pause_.paused() && actions.cameraInput.any()) {
+        const scene::OrbitCamera before = camera_;
         scene::CameraController::update(camera_, actions.cameraInput, dtSeconds);
+        if (camera_ != before) {
+            operations_->cameraMovedByHand(before);
+        }
     }
 
     const render::Extent2D extent{.width = actions.viewportContentSize.x,

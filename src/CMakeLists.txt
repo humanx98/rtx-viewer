@@ -207,9 +207,13 @@ target_link_libraries(rtx_language PUBLIC rtx_core)
 rtx_set_warnings(rtx_language)
 
 # --- scene operations (pure CPU; independent of who asks for them) ----------------------------
-add_library(rtx_operations STATIC operations/scene_operations.cpp)
+add_library(rtx_operations STATIC
+    operations/scene_operations.cpp
+    operations/settings.cpp
+    operations/snapshot_file.cpp
+)
 target_include_directories(rtx_operations PUBLIC "${RTX_SRC_DIR}")
-target_link_libraries(rtx_operations PUBLIC rtx_scene)
+target_link_libraries(rtx_operations PUBLIC rtx_scene rtx_render_api)
 rtx_set_warnings(rtx_operations)
 
 # --- MCP server: protocol, HTTP and the scene operations as tools (pure CPU) --------------------
@@ -274,6 +278,7 @@ add_executable(rtx-viewer
     app/application.cpp
     app/assistant_setup.cpp
     app/scene_setup.cpp
+    app/viewer_port.cpp
     app/model_loading.cpp
     app/backends.cpp
     app/frame_path.cpp

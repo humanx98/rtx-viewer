@@ -44,6 +44,8 @@ def user_text(scene, message):
         lines.append("Scene:")
         lines += [f"- mesh {quoted(mesh)}: {', '.join(map(quoted, instances)) or 'no instances'}"
                   for mesh, instances in scene.meshes.items()]
+        hidden = [name for name, placement in scene.instances().items() if placement["hidden"]]
+        lines += ["Hidden: " + ", ".join(map(quoted, hidden))] if hidden else []
     else:
         lines.append("Scene: empty")
     return "\n".join([*lines, "Message: " + message])
@@ -51,6 +53,18 @@ def user_text(scene, message):
 
 def quoted(name):
     return f'"{name}"' if " " in name or not name else name
+
+
+DELETE = ("идал", "рибер", "рибра", "ітр", "итер", "абер", "абра", "чист", "чищ", "орожн", "геть", "нищ", "икин",
+          "кинь", "елете", "elet", "emov", "clear", "lear", "empty", "mpty")
+EVERYTHING = ("все", "Все", "всі", "Всі", "усе", "Усе", "усі", "Усі", "всю", "сцен", "Сцен", "чист", "орожн", "scene",
+              "all", "very", "everything")
+
+
+def can_mean_clear(message):
+    """canMeanClear() of the viewer."""
+    text = message.replace(" ", "")
+    return any(w in text for w in DELETE) and any(w in text for w in EVERYTHING)
 
 
 class Translator:
@@ -66,9 +80,10 @@ class Translator:
 
     @staticmethod
     def new_name(op):
-        """The name for something added; "new" is the word for the newest instance, not a name."""
+        """The name for something added; "new" is the word for the newest instance and the name of
+        the model is a repetition, not a name."""
         name = (op.get("name") or "").strip()
-        return "" if name.lower() == "new" else name
+        return "" if name.lower() in ("new", op["model"].lower()) else name
 
     def instance(self, name):
         if name.lower() == "new" and self.newest:
@@ -97,16 +112,36 @@ class Translator:
             return f"/rename {quoted(target)} {quoted(op['name'])}"
         if kind == "set_matrix":
             return f"/matrix {quoted(self.instance(op['instance']))} {' '.join(map(str, op['rows']))}"
+        if kind in ("hide", "show"):
+            return f"/{kind} {quoted(self.instance(op['instance']))}"
+        if kind == "save_snapshot":
+            return f"/snapshot {quoted(op['name'])}" if op["name"] else "/snapshot"
+        if kind == "set":
+            return f"/set {op['setting']} {op['value']}"
+        if kind == "camera_view":
+            return f"/camera {op['side']}"
+        if kind == "camera_frame":
+            newest = self.added.get(next((m for m in self.added if m.lower() == op["object"].lower()), None))
+            return f"/camera frame {quoted(newest or op['object'])}"
+        if kind in ("camera_closer", "camera_farther"):
+            return f"/camera {kind.removeprefix('camera_')} {op['factor']}"
+        if kind == "camera_orbit":
+            return f"/camera orbit {op['right']} {op['up']}"
+        if kind in ("camera_position", "camera_look_at"):
+            return f"/camera {'position' if kind == 'camera_position' else 'look'} {op['x']} {op['y']} {op['z']}"
         if kind == "describe":
             return f"/info {quoted(op['object'])}"
-        return {"undo": "/undo", "list_scene": "/list", "list_models": "/models"}[kind]
+        return {"delete_everything": "/clear", "camera_reset": "/camera reset", "show_camera": "/camera",
+                "show_settings": "/settings", "pause": "/pause", "resume": "/resume", "undo": "/undo", "list_scene": "/list", "list_models": "/models"}[kind]
 
-    def run(self, operations):
+    def run(self, operations, message):
         """Returns the commands and the error that stopped them."""
         commands = []
+        if any(o.get("op") == "delete_everything" for o in operations or []) and not can_mean_clear(message):
+            return commands, "clear without words for it"
         if not operations or any(o.get("op") == "cannot" for o in operations):
             return commands, "cannot"
-        before, steps = scene_sim.copy.deepcopy(self.scene.meshes), len(self.scene.history)
+        before, steps = self.scene.state(), len(self.scene.history)
         error = None
         for op in operations:
             known = set(self.scene.instances())
@@ -218,6 +253,7 @@ def main():
     p.add_argument("--extra", default="", help="more arguments for llama-server")
     p.add_argument("--body", default="{}", help="more fields of every request, as JSON")
     p.add_argument("--prompt", help="other instructions than prompts/simple_mode.txt")
+    p.add_argument("--schema", help="another schema than prompts/simple_mode_schema.json")
     p.add_argument("--log", default="llama-server.log")
     p.add_argument("--out", help="write the results as JSON")
     p.add_argument("--verbose", action="store_true")
@@ -227,6 +263,9 @@ def main():
     if args.prompt:
         global PROMPT
         PROMPT = pathlib.Path(args.prompt).read_text(encoding="utf-8")
+    if args.schema:
+        global SCHEMA
+        SCHEMA = json.loads(pathlib.Path(args.schema).read_text(encoding="utf-8"))
     data = json.loads((pathlib.Path(__file__).parent / "phrases.json").read_text(encoding="utf-8"))
     models = data["models"]
     server = Server(args)
@@ -252,7 +291,7 @@ def main():
                         message, used, timing = server.chat(
                             [{"role": "system", "content": PROMPT}, *history, user], mode)
                         operations = operations_of(message, mode)
-                        done, error = Translator(scene).run(operations)
+                        done, error = Translator(scene).run(operations, text)
                         seconds.append(used)
                         ran += done
                         raw.append(operations if operations is not None else (message or timing))

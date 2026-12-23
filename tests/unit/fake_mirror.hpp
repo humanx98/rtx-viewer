@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <span>
@@ -36,6 +37,7 @@ public:
             for (const auto& instance : added) {
                 CHECK(meshes.contains(instance.mesh));
                 CHECK_FALSE(instances.contains(instance.id));
+                CHECK(instance.visible);
                 instances[instance.id] = {.mesh = instance.mesh, .placement = instance.placement};
             }
         });
@@ -51,7 +53,8 @@ public:
     // What is drawn is what is in the scene.
     [[nodiscard]] bool matches(const rtx::scene::Scene& scene) const {
         if (scene.meshes().size() != meshes.size() ||
-            scene.instances().size() != instances.size()) {
+            static_cast<std::size_t>(std::ranges::count_if(
+                scene.instances(), &rtx::scene::SceneInstance::visible)) != instances.size()) {
             return false;
         }
         for (const auto& mesh : scene.meshes()) {
@@ -61,6 +64,10 @@ public:
             }
         }
         for (const auto& instance : scene.instances()) {
+            if (!instance.visible) {
+                CHECK_FALSE(instances.contains(instance.id));
+                continue;
+            }
             const auto found = instances.find(instance.id);
             if (found == instances.end() || found->second.mesh != instance.mesh ||
                 found->second.placement != instance.placement) {

@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 
+#include <any>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -15,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -23,7 +25,8 @@ namespace rtx::scene {
 // A mesh or an instance.
 using ObjectId = std::variant<MeshId, InstanceId>;
 
-// What draws the scene and has to follow every change. A failed call must leave it unchanged.
+// What draws the scene and has to follow every change. A failed call must leave it unchanged. It is
+// told about visible instances only.
 class SceneMirror {
 public:
     SceneMirror() = default;
@@ -61,6 +64,11 @@ struct RemovedMesh {
     std::size_t instances{0};  // removed with it
 };
 
+struct ClearedScene {
+    std::size_t meshes{0};
+    std::size_t instances{0};
+};
+
 struct PlacedInstance {
     SceneInstance instance;
     bool skewRemoved{false};  // setting rotation or scale of a matrix with skew
@@ -68,6 +76,8 @@ struct PlacedInstance {
 
 struct UndoneChange {
     std::string what;  // "delete instance lucy_1 (#2)"
+    // The change is one of several with the same `what`, which are one for the user.
+    bool partOfWhole{false};
     std::size_t stepsLeft{0};
     // Set when a deleted mesh was read again and is no longer what it was.
     std::optional<MeshSource> changedSource;
@@ -76,10 +86,11 @@ struct UndoneChange {
 
 // All changes of the scene: checks them, passes them to the mirror, records undo. A change that
 // fails leaves scene, mirror and history as they were. The history has no meshes: one that no
-// object uses any more is released. See specs/010-scene-commands.
+// object uses any more is released. See specs/010-scene-commands. It can also hold changes outside
+// the scene, so that everything the user can take back is in one order (specs/013-viewer-control).
 class SceneEditor {
 public:
-    static constexpr std::size_t kUndoDepth = 100;  // changes, also those in groups
+    static constexpr std::size_t kUndoDepth = 100;  // steps, see undoSteps()
     static constexpr float kLargestPosition = 1.0e6F;
     static constexpr float kSmallestScale = 1.0e-4F;
     static constexpr float kLargestScale = 1.0e4F;
@@ -118,6 +129,11 @@ public:
     std::expected<RemovedMesh, core::Error> remove(MeshId id);
     // The mesh stays, also without instances.
     std::expected<SceneInstance, core::Error> remove(InstanceId id);
+    // Removes everything. One change for the user.
+    std::expected<ClearedScene, core::Error> clear();
+    // Takes an instance out of the picture or brings it back. Nothing is recorded when it is so
+    // already.
+    std::expected<SceneInstance, core::Error> setVisible(InstanceId id, bool visible);
     // Returns the new name.
     std::expected<std::string, core::Error> rename(ObjectId id, std::string_view name);
 
@@ -136,16 +152,38 @@ public:
     // undo() can run at once.
     [[nodiscard]] std::optional<MeshSource> meshToUndo() const;
     std::expected<UndoneChange, core::Error> undo(std::shared_ptr<const Mesh> geometry = nullptr);
+
+    // Records a change of something else. The editor only keeps `before`: the caller brings it
+    // back when outsideToUndo() gives it, and calls undo() to drop the step.
+    enum class Belongs : std::uint8_t {
+        ToGroup,  // to the group that is being recorded, if any
+        Alone,
+    };
+    // Returns the number of the step.
+    std::uint64_t recordOutside(std::string what, std::any before,
+                                Belongs belongs = Belongs::ToGroup);
+    // Null when the newest change is one of the scene, or there is none.
+    [[nodiscard]] const std::any* outsideToUndo() const noexcept;
+    [[nodiscard]] bool isNewest(std::uint64_t step) const noexcept {
+        return !history_.empty() && history_.back().number == step;
+    }
     // What the user can take back: a group counts as one.
     [[nodiscard]] std::size_t undoSteps() const noexcept;
 
     // The changes between these two calls belong together. undo() still takes back one change and
     // tells whether the group goes on.
     void beginGroup() noexcept { beginGroup(newGroup()); }
-    // The same group can be begun again later.
-    void beginGroup(UndoGroup group) noexcept { group_ = group; }
+    // The same group can be begun again later. With `whole` its changes are one for the user, with
+    // this description.
+    void beginGroup(UndoGroup group, std::string whole = {}) noexcept {
+        group_ = group;
+        whole_ = std::move(whole);
+    }
     [[nodiscard]] UndoGroup newGroup() noexcept { return ++lastGroup_; }
-    void endGroup() noexcept { group_ = kNoGroup; }
+    void endGroup() noexcept {
+        group_ = kNoGroup;
+        whole_.clear();
+    }
 
 private:
     static constexpr UndoGroup kNoGroup = 0;
@@ -170,12 +208,17 @@ private:
         MeshId id;
         std::string before;
     };
+    struct Outside {
+        std::any before;
+    };
     struct UndoStep {
         std::string what;
         std::variant<MeshAdded, InstanceAdded, MeshRemoved, InstanceRemoved, InstanceChanged,
-                     MeshRenamed>
+                     MeshRenamed, Outside>
             change;
         UndoGroup group{kNoGroup};
+        bool partOfWhole{false};
+        std::uint64_t number{0};
     };
     using Status = SceneMirror::Status;
 
@@ -185,6 +228,8 @@ private:
     // Adds a mesh and its instances to mirror and scene, or nothing.
     Status insert(SceneMesh mesh, const std::vector<SceneInstance>& instances);
     Status insert(const SceneInstance& instance);
+    // Makes the mirror show `next` instead of `now`; both are the same instance.
+    Status mirrorChange(const SceneInstance& now, const SceneInstance& next);
     // Checks the placement of `after`, applies it and records the step.
     std::expected<PlacedInstance, core::Error> place(const SceneInstance& before,
                                                      SceneInstance after, std::string_view what);
@@ -199,6 +244,7 @@ private:
     Status revert(const InstanceRemoved& removed);
     Status revert(const InstanceChanged& changed);
     Status revert(const MeshRenamed& renamed);
+    Status revert(const Outside& outside);
     // Returns whether the geometry has another content than before.
     std::expected<bool, core::Error> revert(const MeshRemoved& removed,
                                             std::shared_ptr<const Mesh> geometry);
@@ -208,6 +254,8 @@ private:
     SceneMirror* mirror_;
     std::deque<UndoStep> history_;  // newest last
     UndoGroup group_{kNoGroup};     // of the changes made now
+    std::string whole_;
+    std::uint64_t lastNumber_{0};
     UndoGroup lastGroup_{kNoGroup};
 };
 

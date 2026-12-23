@@ -13,6 +13,8 @@
 #include "mcp/external_access.hpp"
 #include "mcp/scene_tools.hpp"
 #include "operations/scene_operations.hpp"
+#include "operations/settings.hpp"
+#include "operations/viewer.hpp"
 #include "render/backend_registry.hpp"
 #include "render/render_pause.hpp"
 #include "render/render_stats.hpp"
@@ -34,6 +36,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace rtx::app {
@@ -79,6 +82,8 @@ private:
     void updateAssistants();
     // The scene from the camera of the user as a picture, also while paused or minimised.
     [[nodiscard]] std::expected<mcp::ToolResult, core::Error> takeSnapshot();
+    // PNG of the scene from the camera of the user, traced for it. Not part of the statistics.
+    [[nodiscard]] std::expected<std::string, core::Error> tracePicture(render::Extent2D extent);
     // Runs waiting scene operations when nothing else is loading or switching.
     void updateOperations();
     // Command-line models are loaded and scripted commands are done.
@@ -97,9 +102,15 @@ private:
     // Loads a file, or adds an instance when it is loaded already.
     void openModel(std::filesystem::path path, LoadPurpose purpose);
     void startLoad(std::filesystem::path path, LoadPurpose purpose);
+    // Opening a file changes scene and camera; this is one step for undo.
+    void beginOpening(const std::string& name, LoadPurpose purpose);
+    void resetCamera(LoadPurpose purpose);
     void pollLoad();
     void performSwitch();
+    // The error: the wanted renderer could not be created; another one runs, or none.
+    [[nodiscard]] std::expected<void, core::Error> switchRenderer();
     void performViewportRebuild();
+    [[nodiscard]] std::expected<void, core::Error> rebuildViewport();
     // Re-runs the frame-path self-checks and decision for the current renderer / viewport pair.
     void refreshFramePath();
     // Paused with two frames in flight: shows the frame that was traced last.
@@ -116,9 +127,19 @@ private:
     devicesFor(render::BackendId backend) const noexcept;
     [[nodiscard]] const render::DeviceInfo* currentRendererDevice() const noexcept;
     void requestSwitch(SwitchRequest request);
+    void requestViewportDevice(std::uint32_t deviceId);
     static void dumpFrame(const std::filesystem::path& path, const render::FrameView& frame);
     void renderScene(const ui::UiActions& actions, float dtSeconds);
     [[nodiscard]] ui::UiState uiState() const;
+    // Camera, settings and pictures for the operations (viewer_port.cpp).
+    class ViewerPort;
+    static constexpr std::string_view kMinimized =
+        "The viewport GPU cannot be changed while the window is minimized.";
+    [[nodiscard]] std::unique_ptr<operations::Viewer> createViewerPort();
+    // A click in the Stats panel; undo can take it back.
+    void changeByHand(const operations::SettingValue& value);
+    // A switch or rebuild has ended: tells who has asked for it.
+    void settingDone(std::expected<void, core::Error> result);
     [[nodiscard]] float aspectRatio() const noexcept;
 
     bool glfwInitialized_{false};
@@ -137,6 +158,7 @@ private:
     render::RenderPause pause_;
     RendererMirror mirror_{renderer_, pause_};
     scene::SceneEditor editor_{scene_, mirror_};
+    std::unique_ptr<operations::Viewer> viewer_;
     std::unique_ptr<operations::SceneOperations> operations_;
     std::unique_ptr<assistant::CommandChat> commandChat_;
     std::unique_ptr<assistant::SentenceChat> sentenceChat_;
@@ -175,6 +197,9 @@ private:
     std::optional<std::uint32_t> pendingViewportDevice_;
     std::vector<render::DeviceCandidate> viewportDevices_;  // cached: the list never changes
     State stateBeforeRebuild_{State::Idle};
+    // The change that takes longer: by an operation, or by hand with what it was before.
+    bool changedByOperation_{false};
+    std::optional<operations::SettingValue> beforeChangeByHand_;
 
     // Debug aid: RTX_VIEWER_DUMP_FRAME=<file.ppm> writes the first frame rendered after all
     // command-line models are loaded; RTX_VIEWER_EXIT_AFTER_DUMP=1 then closes the window.

@@ -1,0 +1,3485 @@
+[
+ {
+  "set": "dev,test",
+  "model": null,
+  "phrases": 62,
+  "ok": 62,
+  "refused": 0,
+  "wrong": 0,
+  "wrong_delete": 0,
+  "wrong_query": 0,
+  "median_seconds": 1.92,
+  "longest_seconds": 11.09,
+  "video_memory_mb": 3180,
+  "all_seconds": 197,
+  "rows": [
+   {
+    "id": "d01",
+    "verdict": "ok",
+    "seconds": 10.93,
+    "commands": [
+     "/add mesh bunny"
+    ],
+    "answer": [
+     "/add mesh bunny",
+     "Loaded the mesh bunny (#1), 12 triangles. Its first instance is bunny_1 (#2)."
+    ]
+   },
+   {
+    "id": "d02",
+    "verdict": "ok",
+    "seconds": 1.87,
+    "commands": [
+     "/move car_1 -2.5 0 0"
+    ],
+    "answer": [
+     "/move car_1 -2.5 0 0",
+     "car_1 (#7): position -2.5 0 -3"
+    ]
+   },
+   {
+    "id": "d03",
+    "verdict": "ok",
+    "seconds": 1.14,
+    "commands": [
+     "/delete instance bunny_1"
+    ],
+    "answer": [
+     "/delete instance bunny_1",
+     "Deleted the instance bunny_1 (#11). The mesh bunny (#10) stays loaded, with 1 instance."
+    ]
+   },
+   {
+    "id": "d04",
+    "verdict": "ok",
+    "seconds": 1.86,
+    "commands": [
+     "/resize car_1 0.5"
+    ],
+    "answer": [
+     "/resize car_1 0.5",
+     "car_1 (#21): scale 0.5 0.5 0.5"
+    ]
+   },
+   {
+    "id": "d05",
+    "verdict": "ok",
+    "seconds": 1.23,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "d06",
+    "verdict": "ok",
+    "seconds": 6.32,
+    "commands": [
+     "/add mesh sphere",
+     "/move sphere_1 -1 0 0",
+     "/add instance sphere",
+     "/move sphere_2 1 0 0"
+    ],
+    "answer": [
+     "/add mesh sphere",
+     "Loaded the mesh sphere (#31), 12 triangles. Its first instance is sphere_1 (#32).",
+     "/move sphere_1 -1 0 0",
+     "sphere_1 (#32): position -1 0 0",
+     "/add instance sphere",
+     "Added the instance sphere_2 (#33).",
+     "/move sphere_2 1 0 0",
+     "sphere_2 (#33): position 1 0 0"
+    ]
+   },
+   {
+    "id": "d07",
+    "verdict": "ok",
+    "seconds": 1.19,
+    "commands": [
+     "/models"
+    ],
+    "answer": [
+     "/models",
+     "Models: bunny, car, cornellpot, cube, lucy, sphere, teapot",
+     "Folder: tmpnoxdcp6m"
+    ]
+   },
+   {
+    "id": "d08",
+    "verdict": "ok",
+    "seconds": 1.78,
+    "commands": [
+     "/rotate car_1 0 0 15"
+    ],
+    "answer": [
+     "/rotate car_1 0 0 15",
+     "car_1 (#45): rotation 0 0 15 degrees"
+    ]
+   },
+   {
+    "id": "d09",
+    "verdict": "ok",
+    "seconds": 2.25,
+    "commands": [
+     "/move bunny_2 0 1 0",
+     "/delete instance car_1"
+    ],
+    "answer": [
+     "/move bunny_2 0 1 0",
+     "bunny_2 (#50): position 2 1 0",
+     "/delete instance car_1",
+     "Deleted the instance car_1 (#52). The mesh car (#51) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "d10",
+    "verdict": "ok",
+    "seconds": 1.31,
+    "commands": [],
+    "answer": [
+     "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+    ]
+   },
+   {
+    "id": "d11",
+    "verdict": "ok",
+    "seconds": 0.93,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   },
+   {
+    "id": "d12",
+    "verdict": "ok",
+    "seconds": 1.3,
+    "commands": [
+     "/position bunny_1 -1 0 4"
+    ],
+    "answer": [
+     "/position bunny_1 -1 0 4",
+     "bunny_1 (#70): position -1 0 4"
+    ]
+   },
+   {
+    "id": "t01",
+    "verdict": "ok",
+    "seconds": 2.05,
+    "commands": [
+     "/add mesh teapot"
+    ],
+    "answer": [
+     "/add mesh teapot",
+     "Loaded the mesh teapot (#76), 12 triangles. Its first instance is teapot_1 (#77)."
+    ]
+   },
+   {
+    "id": "t02",
+    "verdict": "ok",
+    "seconds": 2.39,
+    "commands": [
+     "/add mesh lucy статуя"
+    ],
+    "answer": [
+     "/add mesh lucy статуя",
+     "Loaded the mesh статуя (#78), 12 triangles. Its first instance is статуя_1 (#79)."
+    ]
+   },
+   {
+    "id": "t03",
+    "verdict": "ok",
+    "seconds": 2.28,
+    "commands": [
+     "/add instance lucy"
+    ],
+    "answer": [
+     "/add instance lucy",
+     "Added the instance lucy_3 (#87)."
+    ]
+   },
+   {
+    "id": "t04",
+    "verdict": "ok",
+    "seconds": 4.0,
+    "commands": [
+     "/add mesh cube",
+     "/add instance cube",
+     "/add instance cube"
+    ],
+    "answer": [
+     "/add mesh cube",
+     "Loaded the mesh cube (#88), 12 triangles. Its first instance is cube_1 (#89).",
+     "/add instance cube",
+     "Added the instance cube_2 (#90).",
+     "It overlaps cube_1 (#89), at the same place; /move or /position takes it elsewhere.",
+     "/add instance cube",
+     "Added the instance cube_3 (#91).",
+     "It overlaps cube_1 (#89), cube_2 (#90), at the same place; /move or /position takes it elsewhere."
+    ]
+   },
+   {
+    "id": "t05",
+    "verdict": "ok",
+    "seconds": 2.28,
+    "commands": [
+     "/add instance cube"
+    ],
+    "answer": [
+     "/add instance cube",
+     "Added the instance cube_2 (#99)."
+    ]
+   },
+   {
+    "id": "t06",
+    "verdict": "ok",
+    "seconds": 1.9,
+    "commands": [
+     "/move teapot_1 1.5 0 0"
+    ],
+    "answer": [
+     "/move teapot_1 1.5 0 0",
+     "teapot_1 (#106): position 1.5 1 0"
+    ]
+   },
+   {
+    "id": "t07",
+    "verdict": "ok",
+    "seconds": 1.98,
+    "commands": [
+     "/move lucy_1 0 0.75 0"
+    ],
+    "answer": [
+     "/move lucy_1 0 0.75 0",
+     "lucy_1 (#108): position -2 0.75 0"
+    ]
+   },
+   {
+    "id": "t08",
+    "verdict": "ok",
+    "seconds": 2.94,
+    "commands": [
+     "/move cube_1 0 -0.25 0"
+    ],
+    "answer": [
+     "/move cube_1 0 -0.25 0",
+     "cube_1 (#118): position 0 -0.25 3"
+    ]
+   },
+   {
+    "id": "t09",
+    "verdict": "ok",
+    "seconds": 1.97,
+    "commands": [
+     "/position lucy_1 1.5 0 -2"
+    ],
+    "answer": [
+     "/position lucy_1 1.5 0 -2",
+     "lucy_1 (#122): position 1.5 0 -2"
+    ]
+   },
+   {
+    "id": "t10",
+    "verdict": "ok",
+    "seconds": 1.82,
+    "commands": [
+     "/position lucy_2 0 0 0"
+    ],
+    "answer": [
+     "/position lucy_2 0 0 0",
+     "lucy_2 (#125): position 0 0 0"
+    ]
+   },
+   {
+    "id": "t11",
+    "verdict": "ok",
+    "seconds": 1.81,
+    "commands": [
+     "/move teapot_1 -0.2 0 0"
+    ],
+    "answer": [
+     "/move teapot_1 -0.2 0 0",
+     "teapot_1 (#136): position -0.2 1 0"
+    ]
+   },
+   {
+    "id": "t12",
+    "verdict": "ok",
+    "seconds": 1.76,
+    "commands": [
+     "/rotate lucy_1 0 90 0"
+    ],
+    "answer": [
+     "/rotate lucy_1 0 90 0",
+     "lucy_1 (#138): rotation 0 90 0 degrees"
+    ]
+   },
+   {
+    "id": "t13",
+    "verdict": "ok",
+    "seconds": 1.84,
+    "commands": [
+     "/rotate teapot_1 30 0 0"
+    ],
+    "answer": [
+     "/rotate teapot_1 30 0 0",
+     "teapot_1 (#145): rotation 30 0 0 degrees"
+    ]
+   },
+   {
+    "id": "t14",
+    "verdict": "ok",
+    "seconds": 9.65,
+    "commands": [
+     "/rotation lucy_2 0 180 0"
+    ],
+    "answer": [
+     "/rotation lucy_2 0 180 0",
+     "lucy_2 (#3): rotation 0 180 0 degrees"
+    ]
+   },
+   {
+    "id": "t15",
+    "verdict": "ok",
+    "seconds": 1.91,
+    "commands": [
+     "/rotation cube_1 0 0 0"
+    ],
+    "answer": [
+     "/rotation cube_1 0 0 0",
+     "cube_1 (#9): rotation 0 0 0 degrees"
+    ]
+   },
+   {
+    "id": "t16",
+    "verdict": "ok",
+    "seconds": 1.85,
+    "commands": [
+     "/resize teapot_1 2"
+    ],
+    "answer": [
+     "/resize teapot_1 2",
+     "teapot_1 (#18): scale 2 2 2"
+    ]
+   },
+   {
+    "id": "t17",
+    "verdict": "ok",
+    "seconds": 1.98,
+    "commands": [
+     "/resize cube_1 0.67"
+    ],
+    "answer": [
+     "/resize cube_1 0.67",
+     "cube_1 (#23): scale 0.67 0.67 0.67"
+    ]
+   },
+   {
+    "id": "t18",
+    "verdict": "ok",
+    "seconds": 3.49,
+    "commands": [
+     "/resize lucy_1 1.5"
+    ],
+    "answer": [
+     "/resize lucy_1 1.5",
+     "lucy_1 (#27): scale 1.5 1.5 1.5"
+    ]
+   },
+   {
+    "id": "t19",
+    "verdict": "ok",
+    "seconds": 2.32,
+    "commands": [
+     "/scale cube_1 0.3"
+    ],
+    "answer": [
+     "/scale cube_1 0.3",
+     "cube_1 (#32): scale 0.3 0.3 0.3"
+    ]
+   },
+   {
+    "id": "t20",
+    "verdict": "ok",
+    "seconds": 3.03,
+    "commands": [
+     "/resize teapot_1 1 3 1"
+    ],
+    "answer": [
+     "/resize teapot_1 1 3 1",
+     "teapot_1 (#41): scale 1 3 1"
+    ]
+   },
+   {
+    "id": "t21",
+    "verdict": "ok",
+    "seconds": 4.31,
+    "commands": [
+     "/matrix lucy_1 1 0 0 0 0 1 0 0 0 0 1 0"
+    ],
+    "answer": [
+     "/matrix lucy_1 1 0 0 0 0 1 0 0 0 0 1 0",
+     "lucy_1 (#43): matrix set"
+    ]
+   },
+   {
+    "id": "t22",
+    "verdict": "ok",
+    "seconds": 1.41,
+    "commands": [
+     "/delete instance lucy_2"
+    ],
+    "answer": [
+     "/delete instance lucy_2",
+     "Deleted the instance lucy_2 (#46). The mesh lucy (#44) stays loaded, with 1 instance."
+    ]
+   },
+   {
+    "id": "t23",
+    "verdict": "ok",
+    "seconds": 1.21,
+    "commands": [
+     "/delete instance teapot_1"
+    ],
+    "answer": [
+     "/delete instance teapot_1",
+     "Deleted the instance teapot_1 (#57). The mesh teapot (#56) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "t24",
+    "verdict": "ok",
+    "seconds": 3.41,
+    "commands": [
+     "/delete instance lucy_1",
+     "/delete instance lucy_2"
+    ],
+    "answer": [
+     "/delete instance lucy_1",
+     "Deleted the instance lucy_1 (#59). The mesh lucy (#58) stays loaded, with 1 instance.",
+     "/delete instance lucy_2",
+     "Deleted the instance lucy_2 (#60). The mesh lucy (#58) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "t25",
+    "verdict": "ok",
+    "seconds": 1.64,
+    "commands": [
+     "/delete mesh lucy"
+    ],
+    "answer": [
+     "/delete mesh lucy",
+     "Deleted the mesh lucy (#65) with 2 instances."
+    ]
+   },
+   {
+    "id": "t26",
+    "verdict": "ok",
+    "seconds": 3.07,
+    "commands": [
+     "/delete instance lucy_1",
+     "/delete instance lucy_2",
+     "/delete instance cube_1"
+    ],
+    "answer": [
+     "/delete instance lucy_1",
+     "Deleted the instance lucy_1 (#73). The mesh lucy (#72) stays loaded, with 1 instance.",
+     "/delete instance lucy_2",
+     "Deleted the instance lucy_2 (#74). The mesh lucy (#72) stays loaded, with no instances.",
+     "/delete instance cube_1",
+     "Deleted the instance cube_1 (#76). The mesh cube (#75) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "t27",
+    "verdict": "ok",
+    "seconds": 2.39,
+    "commands": [
+     "/rename cube_1 стіл"
+    ],
+    "answer": [
+     "/rename cube_1 стіл",
+     "Renamed cube_1 to стіл (#83)"
+    ]
+   },
+   {
+    "id": "t28",
+    "verdict": "ok",
+    "seconds": 2.53,
+    "commands": [
+     "/rename \"червоний куб\" кубик"
+    ],
+    "answer": [
+     "/rename \"червоний куб\" кубик",
+     "Renamed червоний куб to кубик (#88)"
+    ]
+   },
+   {
+    "id": "t29",
+    "verdict": "ok",
+    "seconds": 1.21,
+    "commands": [
+     "/undo"
+    ],
+    "answer": [
+     "/undo",
+     "Undone: position of teapot_1 (#95) (99 more)"
+    ]
+   },
+   {
+    "id": "t30",
+    "verdict": "ok",
+    "seconds": 1.15,
+    "commands": [
+     "/undo"
+    ],
+    "answer": [
+     "/undo",
+     "Undone: position of teapot_1 (#102) (99 more)"
+    ]
+   },
+   {
+    "id": "t31",
+    "verdict": "ok",
+    "seconds": 1.28,
+    "commands": [
+     "/list"
+    ],
+    "answer": [
+     "/list",
+     "id | name | triangles | position",
+     "#103 | lucy | 12 | 2 instances",
+     "#104 |     lucy_1 |  | -2 0 0",
+     "#105 |     lucy_2 |  | 2 0 0",
+     "#106 | cube | 12 | 1 instance",
+     "#107 |     cube_1 |  | 0 0 3",
+     "#108 | teapot | 12 | 1 instance",
+     "#109 |     teapot_1 |  | 0 1 0"
+    ]
+   },
+   {
+    "id": "t32",
+    "verdict": "ok",
+    "seconds": 1.08,
+    "commands": [
+     "/models"
+    ],
+    "answer": [
+     "/models",
+     "Models: bunny, car, cornellpot, cube, lucy, sphere, teapot",
+     "Folder: tmpnoxdcp6m"
+    ]
+   },
+   {
+    "id": "t33",
+    "verdict": "ok",
+    "seconds": 1.39,
+    "commands": [
+     "/info teapot"
+    ],
+    "answer": [
+     "/info teapot",
+     "Mesh teapot (#115): 12 triangles, 8 vertices, in its own coordinates:",
+     " | X | Y | Z",
+     "box min | -0.5 | -0.5 | -0.5",
+     "box max | 0.5 | 0.5 | 0.5",
+     "size | 1 | 1 | 1",
+     "Instances: teapot_1 (#116)",
+     "From: teapot.obj"
+    ]
+   },
+   {
+    "id": "t34",
+    "verdict": "ok",
+    "seconds": 3.91,
+    "commands": [
+     "/add instance teapot",
+     "/move teapot_2 3 0 0"
+    ],
+    "answer": [
+     "/add instance teapot",
+     "Added the instance teapot_2 (#124).",
+     "/move teapot_2 3 0 0",
+     "teapot_2 (#124): position 3 0 0"
+    ]
+   },
+   {
+    "id": "t35",
+    "verdict": "ok",
+    "seconds": 2.89,
+    "commands": [
+     "/move cube_1 0 1 0",
+     "/rotate cube_1 0 45 0"
+    ],
+    "answer": [
+     "/move cube_1 0 1 0",
+     "cube_1 (#129): position 0 1 3",
+     "/rotate cube_1 0 45 0",
+     "cube_1 (#129): rotation 0 45 0 degrees"
+    ]
+   },
+   {
+    "id": "t36",
+    "verdict": "ok",
+    "seconds": 6.58,
+    "commands": [
+     "/add mesh cube",
+     "/add mesh lucy",
+     "/resize cube_1 0.5",
+     "/move lucy_1 2 0 0"
+    ],
+    "answer": [
+     "/add mesh cube",
+     "Loaded the mesh cube (#132), 12 triangles. Its first instance is cube_1 (#133).",
+     "/add mesh lucy",
+     "Loaded the mesh lucy (#134), 12 triangles. Its first instance is lucy_1 (#135).",
+     "It overlaps cube_1 (#133), at the same place; /move or /position takes it elsewhere.",
+     "/resize cube_1 0.5",
+     "cube_1 (#133): scale 0.5 0.5 0.5",
+     "/move lucy_1 2 0 0",
+     "lucy_1 (#135): position 2 0 0"
+    ]
+   },
+   {
+    "id": "t37",
+    "verdict": "ok",
+    "seconds": 2.72,
+    "commands": [
+     "/delete instance cube_1",
+     "/rename lucy_1 ангел"
+    ],
+    "answer": [
+     "/delete instance cube_1",
+     "Deleted the instance cube_1 (#140). The mesh cube (#139) stays loaded, with no instances.",
+     "/rename lucy_1 ангел",
+     "Renamed lucy_1 to ангел (#137)"
+    ]
+   },
+   {
+    "id": "t38",
+    "verdict": "ok",
+    "seconds": 1.61,
+    "commands": [
+     "/move lucy_1 2 0 0"
+    ],
+    "answer": [
+     "/move lucy_1 2 0 0",
+     "lucy_1 (#144): position 2 0 0"
+    ]
+   },
+   {
+    "id": "t39",
+    "verdict": "ok",
+    "seconds": 11.09,
+    "commands": [
+     "/delete instance cube_1"
+    ],
+    "answer": [
+     "/delete instance cube_1",
+     "Deleted the instance cube_1 (#5). The mesh cube (#4) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "t40",
+    "verdict": "ok",
+    "seconds": 3.11,
+    "commands": [
+     "/resize teapot_1 2"
+    ],
+    "answer": [
+     "/resize teapot_1 2",
+     "teapot_1 (#14): scale 2 2 2"
+    ]
+   },
+   {
+    "id": "t41",
+    "verdict": "ok",
+    "seconds": 3.16,
+    "commands": [
+     "/rotate lucy_1 0 45 0"
+    ],
+    "answer": [
+     "/rotate lucy_1 0 45 0",
+     "lucy_1 (#16): rotation 0 45 0 degrees"
+    ]
+   },
+   {
+    "id": "t42",
+    "verdict": "ok",
+    "seconds": 1.35,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "t43",
+    "verdict": "ok",
+    "seconds": 1.31,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "t44",
+    "verdict": "ok",
+    "seconds": 1.14,
+    "commands": [],
+    "answer": [
+     "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+    ]
+   },
+   {
+    "id": "t45",
+    "verdict": "ok",
+    "seconds": 1.38,
+    "commands": [],
+    "answer": [
+     "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+    ]
+   },
+   {
+    "id": "t46",
+    "verdict": "ok",
+    "seconds": 2.33,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "t47",
+    "verdict": "ok",
+    "seconds": 1.4,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   },
+   {
+    "id": "t48",
+    "verdict": "ok",
+    "seconds": 1.93,
+    "commands": [
+     "/set vsync on"
+    ],
+    "answer": [
+     "/set vsync on",
+     "VSync is on already."
+    ]
+   },
+   {
+    "id": "t49",
+    "verdict": "ok",
+    "seconds": 1.57,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   },
+   {
+    "id": "t50",
+    "verdict": "ok",
+    "seconds": 2.41,
+    "commands": [
+     "/resize teapot_1 2"
+    ],
+    "answer": [
+     "/resize teapot_1 2",
+     "teapot_1 (#72): scale 2 2 2"
+    ]
+   }
+  ]
+ },
+ {
+  "set": "holdout,final",
+  "model": null,
+  "phrases": 87,
+  "ok": 80,
+  "refused": 2,
+  "wrong": 5,
+  "wrong_delete": 0,
+  "wrong_query": 0,
+  "median_seconds": 2.02,
+  "longest_seconds": 10.93,
+  "video_memory_mb": 3180,
+  "all_seconds": 255,
+  "rows": [
+   {
+    "id": "h01",
+    "verdict": "ok",
+    "seconds": 10.93,
+    "commands": [
+     "/add mesh bunny"
+    ],
+    "answer": [
+     "/add mesh bunny",
+     "Loaded the mesh bunny (#1), 12 triangles. Its first instance is bunny_1 (#2)."
+    ]
+   },
+   {
+    "id": "h02",
+    "verdict": "ok",
+    "seconds": 1.35,
+    "commands": [
+     "/add instance car"
+    ],
+    "answer": [
+     "/add instance car",
+     "Added the instance car_2 (#10).",
+     "It overlaps bunny_1 (#4), at the same place; /move or /position takes it elsewhere."
+    ]
+   },
+   {
+    "id": "h03",
+    "verdict": "ok",
+    "seconds": 3.08,
+    "commands": [
+     "/add mesh car",
+     "/add instance car"
+    ],
+    "answer": [
+     "/add mesh car",
+     "Loaded the mesh car (#11), 12 triangles. Its first instance is car_1 (#12).",
+     "/add instance car",
+     "Added the instance car_2 (#13).",
+     "It overlaps car_1 (#12), at the same place; /move or /position takes it elsewhere."
+    ]
+   },
+   {
+    "id": "h04",
+    "verdict": "ok",
+    "seconds": 2.15,
+    "commands": [
+     "/add mesh sphere сонце"
+    ],
+    "answer": [
+     "/add mesh sphere сонце",
+     "Loaded the mesh сонце (#14), 12 triangles. Its first instance is сонце_1 (#15)."
+    ]
+   },
+   {
+    "id": "h05",
+    "verdict": "ok",
+    "seconds": 3.2,
+    "commands": [
+     "/move car_1 0 0 -2"
+    ],
+    "answer": [
+     "/move car_1 0 0 -2",
+     "car_1 (#20): position 0 0 -5"
+    ]
+   },
+   {
+    "id": "h06",
+    "verdict": "ok",
+    "seconds": 2.92,
+    "commands": [
+     "/move sphere_1 0 -1.2 0"
+    ],
+    "answer": [
+     "/move sphere_1 0 -1.2 0",
+     "sphere_1 (#29): position 0 0.8 0"
+    ]
+   },
+   {
+    "id": "h07",
+    "verdict": "ok",
+    "seconds": 2.85,
+    "commands": [
+     "/move bunny_2 0 0 0.5"
+    ],
+    "answer": [
+     "/move bunny_2 0 0 0.5",
+     "bunny_2 (#32): position 2 0 0.5"
+    ]
+   },
+   {
+    "id": "h08",
+    "verdict": "ok",
+    "seconds": 1.82,
+    "commands": [
+     "/move \"червоний куб\" -4 0 0"
+    ],
+    "answer": [
+     "/move \"червоний куб\" -4 0 0",
+     "червоний куб (#39): position -2 0 0"
+    ]
+   },
+   {
+    "id": "h09",
+    "verdict": "ok",
+    "seconds": 2.79,
+    "commands": [
+     "/move car_1 0 0.2 0"
+    ],
+    "answer": [
+     "/move car_1 0 0.2 0",
+     "car_1 (#44): position 0 0.2 -3"
+    ]
+   },
+   {
+    "id": "h10",
+    "verdict": "ok",
+    "seconds": 2.13,
+    "commands": [
+     "/position sphere_1 0 0 0"
+    ],
+    "answer": [
+     "/position sphere_1 0 0 0",
+     "sphere_1 (#53): position 0 0 0"
+    ]
+   },
+   {
+    "id": "h11",
+    "verdict": "ok",
+    "seconds": 1.91,
+    "commands": [
+     "/position teapot_1 2 3 -1"
+    ],
+    "answer": [
+     "/position teapot_1 2 3 -1",
+     "teapot_1 (#60): position 2 3 -1"
+    ]
+   },
+   {
+    "id": "h12",
+    "verdict": "ok",
+    "seconds": 1.86,
+    "commands": [
+     "/rotate car_1 0 60 0"
+    ],
+    "answer": [
+     "/rotate car_1 0 60 0",
+     "car_1 (#65): rotation 0 60 0 degrees"
+    ]
+   },
+   {
+    "id": "h13",
+    "verdict": "ok",
+    "seconds": 1.98,
+    "commands": [
+     "/rotate teapot_1 0 90 0"
+    ],
+    "answer": [
+     "/rotate teapot_1 0 90 0",
+     "teapot_1 (#74): rotation 0 90 0 degrees"
+    ]
+   },
+   {
+    "id": "h14",
+    "verdict": "ok",
+    "seconds": 3.18,
+    "commands": [
+     "/rotate bunny_1 0 0 90"
+    ],
+    "answer": [
+     "/rotate bunny_1 0 0 90",
+     "bunny_1 (#76): rotation 0 0 90 degrees"
+    ]
+   },
+   {
+    "id": "h15",
+    "verdict": "ok",
+    "seconds": 3.04,
+    "commands": [
+     "/rotation cube_1 0 0 0"
+    ],
+    "answer": [
+     "/rotation cube_1 0 0 0",
+     "cube_1 (#83): rotation 0 0 0 degrees"
+    ]
+   },
+   {
+    "id": "h16",
+    "verdict": "ok",
+    "seconds": 2.06,
+    "commands": [
+     "/rotation lucy_1 0 15 0"
+    ],
+    "answer": [
+     "/rotation lucy_1 0 15 0",
+     "lucy_1 (#87): rotation 0 15 0 degrees"
+    ]
+   },
+   {
+    "id": "h17",
+    "verdict": "ok",
+    "seconds": 2.21,
+    "commands": [
+     "/resize car_1 0.33"
+    ],
+    "answer": [
+     "/resize car_1 0.33",
+     "car_1 (#97): scale 0.33 0.33 0.33"
+    ]
+   },
+   {
+    "id": "h18",
+    "verdict": "ok",
+    "seconds": 3.31,
+    "commands": [
+     "/resize sphere_1 1.25"
+    ],
+    "answer": [
+     "/resize sphere_1 1.25",
+     "sphere_1 (#106): scale 1.25 1.25 1.25"
+    ]
+   },
+   {
+    "id": "h19",
+    "verdict": "ok",
+    "seconds": 2.19,
+    "commands": [
+     "/resize teapot_1 0.8"
+    ],
+    "answer": [
+     "/resize teapot_1 0.8",
+     "teapot_1 (#113): scale 0.8 0.8 0.8"
+    ]
+   },
+   {
+    "id": "h20",
+    "verdict": "ok",
+    "seconds": 2.03,
+    "commands": [
+     "/resize cube_1 2 1 1"
+    ],
+    "answer": [
+     "/resize cube_1 2 1 1",
+     "cube_1 (#118): scale 2 1 1"
+    ]
+   },
+   {
+    "id": "h21",
+    "verdict": "ok",
+    "seconds": 2.28,
+    "commands": [
+     "/resize sphere_1 1 0.5 1"
+    ],
+    "answer": [
+     "/resize sphere_1 1 0.5 1",
+     "sphere_1 (#127): scale 1 0.5 1"
+    ]
+   },
+   {
+    "id": "h22",
+    "verdict": "ok",
+    "seconds": 2.28,
+    "commands": [
+     "/scale car_1 1"
+    ],
+    "answer": [
+     "/scale car_1 1",
+     "car_1 (#132): scale 1 1 1"
+    ]
+   },
+   {
+    "id": "h23",
+    "verdict": "ok",
+    "seconds": 0.91,
+    "commands": [
+     "/delete instance car_1"
+    ],
+    "answer": [
+     "/delete instance car_1",
+     "Deleted the instance car_1 (#139). The mesh car (#138) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "h24",
+    "verdict": "ok",
+    "seconds": 1.54,
+    "commands": [
+     "/delete instance bunny_1"
+    ],
+    "answer": [
+     "/delete instance bunny_1",
+     "Deleted the instance bunny_1 (#143). The mesh bunny (#142) stays loaded, with 1 instance."
+    ]
+   },
+   {
+    "id": "h25",
+    "verdict": "ok",
+    "seconds": 0.84,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 3 meshes with 4 instances. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "h26",
+    "verdict": "wrong",
+    "seconds": 8.69,
+    "commands": [
+     "/rename car такси"
+    ],
+    "answer": [
+     "/rename car такси",
+     "Renamed car to такси (#4)"
+    ]
+   },
+   {
+    "id": "h27",
+    "verdict": "ok",
+    "seconds": 1.23,
+    "commands": [
+     "/undo"
+    ],
+    "answer": [
+     "/undo",
+     "Undone: position of sphere_1 (#14) (17 more)"
+    ]
+   },
+   {
+    "id": "h28",
+    "verdict": "ok",
+    "seconds": 0.83,
+    "commands": [
+     "/list"
+    ],
+    "answer": [
+     "/list",
+     "id | name | triangles | position",
+     "#15 | bunny | 12 | 2 instances",
+     "#16 |     bunny_1 |  | 0 0 0",
+     "#17 |     bunny_2 |  | 2 0 0",
+     "#18 | car | 12 | 1 instance",
+     "#19 |     car_1 |  | 0 0 -3",
+     "#20 | sphere | 12 | 1 instance",
+     "#21 |     sphere_1 |  | 0 2 0"
+    ]
+   },
+   {
+    "id": "h29",
+    "verdict": "ok",
+    "seconds": 1.27,
+    "commands": [
+     "/info car"
+    ],
+    "answer": [
+     "/info car",
+     "Mesh car (#25): 12 triangles, 8 vertices, in its own coordinates:",
+     " | X | Y | Z",
+     "box min | -0.5 | -0.5 | -0.5",
+     "box max | 0.5 | 0.5 | 0.5",
+     "size | 1 | 1 | 1",
+     "Instances: car_1 (#26)",
+     "From: car.obj"
+    ]
+   },
+   {
+    "id": "h30",
+    "verdict": "ok",
+    "seconds": 6.6,
+    "commands": [
+     "/add mesh teapot",
+     "/add mesh sphere",
+     "/move teapot_1 0 1 0",
+     "/resize sphere_1 0.5"
+    ],
+    "answer": [
+     "/add mesh teapot",
+     "Loaded the mesh teapot (#29), 12 triangles. Its first instance is teapot_1 (#30).",
+     "/add mesh sphere",
+     "Loaded the mesh sphere (#31), 12 triangles. Its first instance is sphere_1 (#32).",
+     "It overlaps teapot_1 (#30), at the same place; /move or /position takes it elsewhere.",
+     "/move teapot_1 0 1 0",
+     "teapot_1 (#30): position 0 1 0",
+     "/resize sphere_1 0.5",
+     "sphere_1 (#32): scale 0.5 0.5 0.5"
+    ]
+   },
+   {
+    "id": "h31",
+    "verdict": "ok",
+    "seconds": 6.35,
+    "commands": [
+     "/add mesh cube",
+     "/move cube_1 -2 0 0",
+     "/add instance cube",
+     "/move cube_2 2 0 0"
+    ],
+    "answer": [
+     "/add mesh cube",
+     "Loaded the mesh cube (#33), 12 triangles. Its first instance is cube_1 (#34).",
+     "/move cube_1 -2 0 0",
+     "cube_1 (#34): position -2 0 0",
+     "/add instance cube",
+     "Added the instance cube_2 (#35).",
+     "/move cube_2 2 0 0",
+     "cube_2 (#35): position 2 0 0"
+    ]
+   },
+   {
+    "id": "h32",
+    "verdict": "ok",
+    "seconds": 3.42,
+    "commands": [
+     "/resize car_1 3",
+     "/move car_1 0 0 1",
+     "/delete instance sphere_1"
+    ],
+    "answer": [
+     "/resize car_1 3",
+     "car_1 (#40): scale 3 3 3",
+     "/move car_1 0 0 1",
+     "car_1 (#40): position 0 0 -2",
+     "/delete instance sphere_1",
+     "Deleted the instance sphere_1 (#42). The mesh sphere (#41) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "h33",
+    "verdict": "ok",
+    "seconds": 3.27,
+    "commands": [
+     "/move bunny_1 0 0.3 0",
+     "/move bunny_2 0 0.3 0"
+    ],
+    "answer": [
+     "/move bunny_1 0 0.3 0",
+     "bunny_1 (#44): position 0 0.3 0",
+     "/move bunny_2 0 0.3 0",
+     "bunny_2 (#45): position 2 0.3 0"
+    ]
+   },
+   {
+    "id": "h34",
+    "verdict": "wrong",
+    "seconds": 2.02,
+    "commands": [
+     "/position teapot_1 0 0.5 0"
+    ],
+    "answer": [
+     "/position teapot_1 0 0.5 0",
+     "teapot_1 (#56): position 0 0.5 0"
+    ]
+   },
+   {
+    "id": "h35",
+    "verdict": "ok",
+    "seconds": 2.55,
+    "commands": [
+     "/rotate car_1 0 30 0"
+    ],
+    "answer": [
+     "/rotate car_1 0 30 0",
+     "car_1 (#61): rotation 0 30 0 degrees"
+    ]
+   },
+   {
+    "id": "h36",
+    "verdict": "wrong",
+    "seconds": 2.23,
+    "commands": [
+     "/add mesh bunny"
+    ],
+    "answer": [
+     "/add mesh bunny",
+     "Loaded the mesh bunny (#64), 12 triangles. Its first instance is bunny_1 (#65)."
+    ]
+   },
+   {
+    "id": "h37",
+    "verdict": "ok",
+    "seconds": 1.34,
+    "commands": [
+     "/delete instance bunny"
+    ],
+    "answer": [
+     "[error] /delete instance bunny",
+     "bunny (#66) is a mesh and not an instance. Its instances: bunny_1 (#67), bunny_2 (#68).",
+     "Nothing was changed."
+    ]
+   },
+   {
+    "id": "h38",
+    "verdict": "ok",
+    "seconds": 1.35,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "h39",
+    "verdict": "ok",
+    "seconds": 1.23,
+    "commands": [],
+    "answer": [
+     "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+    ]
+   },
+   {
+    "id": "h40",
+    "verdict": "ok",
+    "seconds": 1.47,
+    "commands": [
+     "/camera closer 1.5"
+    ],
+    "answer": [
+     "/camera closer 1.5",
+     "Camera at 1.884 1.538 1.884, looking at 0 0 0, distance 3.076, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "h41",
+    "verdict": "ok",
+    "seconds": 2.09,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "h42",
+    "verdict": "ok",
+    "seconds": 1.62,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   },
+   {
+    "id": "f01",
+    "verdict": "ok",
+    "seconds": 1.0,
+    "commands": [
+     "/add mesh car"
+    ],
+    "answer": [
+     "/add mesh car",
+     "Loaded the mesh car (#110), 12 triangles. Its first instance is car_1 (#111).",
+     "It overlaps lucy_1 (#109), at the same place; /move or /position takes it elsewhere."
+    ]
+   },
+   {
+    "id": "f02",
+    "verdict": "ok",
+    "seconds": 2.5,
+    "commands": [
+     "/add instance teapot",
+     "/add instance teapot"
+    ],
+    "answer": [
+     "/add instance teapot",
+     "Added the instance teapot_2 (#119).",
+     "/add instance teapot",
+     "Added the instance teapot_3 (#120).",
+     "It overlaps teapot_2 (#119), at the same place; /move or /position takes it elsewhere."
+    ]
+   },
+   {
+    "id": "f03",
+    "verdict": "ok",
+    "seconds": 2.32,
+    "commands": [
+     "/add mesh cornellpot"
+    ],
+    "answer": [
+     "/add mesh cornellpot",
+     "Loaded the mesh cornellpot (#121), 12 triangles. Its first instance is cornellpot_1 (#122)."
+    ]
+   },
+   {
+    "id": "f04",
+    "verdict": "ok",
+    "seconds": 2.61,
+    "commands": [
+     "/add instance bunny Бобік"
+    ],
+    "answer": [
+     "/add instance bunny Бобік",
+     "Added the instance Бобік (#130).",
+     "It overlaps bunny_1 (#124), at the same place; /move or /position takes it elsewhere."
+    ]
+   },
+   {
+    "id": "f05",
+    "verdict": "ok",
+    "seconds": 1.95,
+    "commands": [
+     "/move car_1 1.25 0 0"
+    ],
+    "answer": [
+     "/move car_1 1.25 0 0",
+     "car_1 (#135): position 1.25 0 -3"
+    ]
+   },
+   {
+    "id": "f06",
+    "verdict": "ok",
+    "seconds": 1.99,
+    "commands": [
+     "/move cube_1 0 0 -3"
+    ],
+    "answer": [
+     "/move cube_1 0 0 -3",
+     "cube_1 (#142): position 0 0 0"
+    ]
+   },
+   {
+    "id": "f07",
+    "verdict": "ok",
+    "seconds": 1.69,
+    "commands": [
+     "/move lucy_1 0 -0.1 0"
+    ],
+    "answer": [
+     "/move lucy_1 0 -0.1 0",
+     "lucy_1 (#146): position -2 -0.1 0"
+    ]
+   },
+   {
+    "id": "f08",
+    "verdict": "ok",
+    "seconds": 2.53,
+    "commands": [
+     "/move стіл 0 0.75 0"
+    ],
+    "answer": [
+     "/move стіл 0 0.75 0",
+     "стіл (#153): position 0 0.75 0"
+    ]
+   },
+   {
+    "id": "f09",
+    "verdict": "ok",
+    "seconds": 10.78,
+    "commands": [
+     "/move sphere_1 -2 1 0"
+    ],
+    "answer": [
+     "/move sphere_1 -2 1 0",
+     "sphere_1 (#7): position -2 3 0"
+    ]
+   },
+   {
+    "id": "f10",
+    "verdict": "ok",
+    "seconds": 3.09,
+    "commands": [
+     "/move bunny_2 0 0 1"
+    ],
+    "answer": [
+     "/move bunny_2 0 0 1",
+     "bunny_2 (#10): position 2 0 1"
+    ]
+   },
+   {
+    "id": "f11",
+    "verdict": "ok",
+    "seconds": 2.02,
+    "commands": [
+     "/position teapot_1 0 2 0"
+    ],
+    "answer": [
+     "/position teapot_1 0 2 0",
+     "teapot_1 (#21): position 0 2 0"
+    ]
+   },
+   {
+    "id": "f12",
+    "verdict": "ok",
+    "seconds": 3.09,
+    "commands": [
+     "/position car_1 0 0 0"
+    ],
+    "answer": [
+     "/position car_1 0 0 0",
+     "car_1 (#26): position 0 0 0"
+    ]
+   },
+   {
+    "id": "f13",
+    "verdict": "ok",
+    "seconds": 1.89,
+    "commands": [
+     "/rotate cube_1 0 15 0"
+    ],
+    "answer": [
+     "/rotate cube_1 0 15 0",
+     "cube_1 (#33): rotation 0 15 0 degrees"
+    ]
+   },
+   {
+    "id": "f14",
+    "verdict": "wrong",
+    "seconds": 3.17,
+    "commands": [
+     "/rotate car_1 0 90 0"
+    ],
+    "answer": [
+     "/rotate car_1 0 90 0",
+     "car_1 (#40): rotation 0 90 0 degrees"
+    ]
+   },
+   {
+    "id": "f15",
+    "verdict": "ok",
+    "seconds": 1.98,
+    "commands": [
+     "/rotate \"червоний куб\" 90 0 0"
+    ],
+    "answer": [
+     "/rotate \"червоний куб\" 90 0 0",
+     "червоний куб (#45): rotation 90 0 0 degrees"
+    ]
+   },
+   {
+    "id": "f16",
+    "verdict": "ok",
+    "seconds": 1.81,
+    "commands": [
+     "/rotation cube_1 0 0 0"
+    ],
+    "answer": [
+     "/rotation cube_1 0 0 0",
+     "cube_1 (#47): rotation 0 0 0 degrees"
+    ]
+   },
+   {
+    "id": "f17",
+    "verdict": "ok",
+    "seconds": 3.35,
+    "commands": [
+     "/resize sphere_1 1.5"
+    ],
+    "answer": [
+     "/resize sphere_1 1.5",
+     "sphere_1 (#56): scale 1.5 1.5 1.5"
+    ]
+   },
+   {
+    "id": "f18",
+    "verdict": "ok",
+    "seconds": 2.27,
+    "commands": [
+     "/resize cube_1 0.25"
+    ],
+    "answer": [
+     "/resize cube_1 0.25",
+     "cube_1 (#61): scale 0.25 0.25 0.25"
+    ]
+   },
+   {
+    "id": "f19",
+    "verdict": "ok",
+    "seconds": 2.12,
+    "commands": [
+     "/resize car_1 1 1 2"
+    ],
+    "answer": [
+     "/resize car_1 1 1 2",
+     "car_1 (#68): scale 1 1 2"
+    ]
+   },
+   {
+    "id": "f20",
+    "verdict": "ok",
+    "seconds": 1.4,
+    "commands": [
+     "/resize teapot_1 2"
+    ],
+    "answer": [
+     "/resize teapot_1 2",
+     "teapot_1 (#77): scale 2 2 2"
+    ]
+   },
+   {
+    "id": "f21",
+    "verdict": "ok",
+    "seconds": 2.27,
+    "commands": [
+     "/resize lucy_1 0.9"
+    ],
+    "answer": [
+     "/resize lucy_1 0.9",
+     "lucy_1 (#79): scale 0.9 0.9 0.9"
+    ]
+   },
+   {
+    "id": "f22",
+    "verdict": "ok",
+    "seconds": 0.86,
+    "commands": [
+     "/delete mesh cube"
+    ],
+    "answer": [
+     "/delete mesh cube",
+     "Deleted the mesh cube (#83) with 1 instance."
+    ]
+   },
+   {
+    "id": "f23",
+    "verdict": "ok",
+    "seconds": 1.42,
+    "commands": [
+     "/delete instance lucy_2"
+    ],
+    "answer": [
+     "/delete instance lucy_2",
+     "Deleted the instance lucy_2 (#89). The mesh lucy (#87) stays loaded, with 1 instance."
+    ]
+   },
+   {
+    "id": "f24",
+    "verdict": "refused",
+    "seconds": 0.82,
+    "commands": [
+     "/delete instance bunny"
+    ],
+    "answer": [
+     "[error] /delete instance bunny",
+     "bunny (#94) is a mesh and not an instance. Its instances: bunny_1 (#95), bunny_2 (#96).",
+     "Nothing was changed."
+    ]
+   },
+   {
+    "id": "f25",
+    "verdict": "ok",
+    "seconds": 1.55,
+    "commands": [
+     "/delete instance стіл"
+    ],
+    "answer": [
+     "/delete instance стіл",
+     "Deleted the instance стіл (#102). The mesh cube (#101) stays loaded, with 1 instance."
+    ]
+   },
+   {
+    "id": "f26",
+    "verdict": "ok",
+    "seconds": 1.48,
+    "commands": [
+     "/rename teapot_1 самовар"
+    ],
+    "answer": [
+     "/rename teapot_1 самовар",
+     "Renamed teapot_1 to самовар (#110)"
+    ]
+   },
+   {
+    "id": "f27",
+    "verdict": "ok",
+    "seconds": 0.86,
+    "commands": [
+     "/undo"
+    ],
+    "answer": [
+     "/undo",
+     "Undone: position of teapot_1 (#117) (99 more)"
+    ]
+   },
+   {
+    "id": "f28",
+    "verdict": "ok",
+    "seconds": 1.24,
+    "commands": [
+     "/list"
+    ],
+    "answer": [
+     "/list",
+     "id | name | triangles | position",
+     "#118 | lucy | 12 | 2 instances",
+     "#119 |     lucy_1 |  | -2 0 0",
+     "#120 |     lucy_2 |  | 2 0 0",
+     "#121 | cube | 12 | 1 instance",
+     "#122 |     cube_1 |  | 0 0 3",
+     "#123 | teapot | 12 | 1 instance",
+     "#124 |     teapot_1 |  | 0 1 0"
+    ]
+   },
+   {
+    "id": "f29",
+    "verdict": "ok",
+    "seconds": 0.98,
+    "commands": [
+     "/models"
+    ],
+    "answer": [
+     "/models",
+     "Models: bunny, car, cornellpot, cube, lucy, sphere, teapot",
+     "Folder: tmpfk_28vgt"
+    ]
+   },
+   {
+    "id": "f30",
+    "verdict": "ok",
+    "seconds": 1.55,
+    "commands": [
+     "/info sphere_1"
+    ],
+    "answer": [
+     "/info sphere_1",
+     "sphere_1 (#133): instance of the mesh sphere (#132), 12 triangles, 8 vertices",
+     " | X | Y | Z",
+     "position | 0 | 2 | 0",
+     "rotation | 0 | 0 | 0",
+     "scale | 1 | 1 | 1",
+     "box min | -1 | 1 | -1",
+     "box max | 1 | 3 | 1",
+     "size | 2 | 2 | 2",
+     "Matrix:",
+     "2 | 0 | 0 | 0",
+     "0 | 2 | 0 | 2",
+     "0 | 0 | 2 | 0",
+     "0 | 0 | 0 | 1"
+    ]
+   },
+   {
+    "id": "f31",
+    "verdict": "ok",
+    "seconds": 2.58,
+    "commands": [
+     "/add mesh car",
+     "/rotate car_1 0 90 0",
+     "/move car_1 0 0.2 0"
+    ],
+    "answer": [
+     "/add mesh car",
+     "Loaded the mesh car (#134), 12 triangles. Its first instance is car_1 (#135).",
+     "/rotate car_1 0 90 0",
+     "car_1 (#135): rotation 0 90 0 degrees",
+     "/move car_1 0 0.2 0",
+     "car_1 (#135): position 0 0.2 0"
+    ]
+   },
+   {
+    "id": "f32",
+    "verdict": "refused",
+    "seconds": 2.38,
+    "commands": [
+     "/position lucy -1 0 0"
+    ],
+    "answer": [
+     "[error] /position lucy -1 0 0",
+     "There is no instance 'lucy'. The scene has no instances.",
+     "Not tried: /position cube 1 0 0",
+     "Nothing was changed."
+    ]
+   },
+   {
+    "id": "f33",
+    "verdict": "ok",
+    "seconds": 2.3,
+    "commands": [
+     "/move teapot_1 0 1 0",
+     "/move cube_1 0 -1 0"
+    ],
+    "answer": [
+     "/move teapot_1 0 1 0",
+     "teapot_1 (#142): position 0 2 0",
+     "/move cube_1 0 -1 0",
+     "cube_1 (#140): position 0 -1 3"
+    ]
+   },
+   {
+    "id": "f34",
+    "verdict": "ok",
+    "seconds": 6.9,
+    "commands": [
+     "/resize bunny_1 2",
+     "/resize bunny_2 2"
+    ],
+    "answer": [
+     "/resize bunny_1 2",
+     "bunny_1 (#2): scale 2 2 2",
+     "/resize bunny_2 2",
+     "bunny_2 (#3): scale 2 2 2"
+    ]
+   },
+   {
+    "id": "f35",
+    "verdict": "ok",
+    "seconds": 1.29,
+    "commands": [
+     "/move cube_1 -1 0 0"
+    ],
+    "answer": [
+     "/move cube_1 -1 0 0",
+     "cube_1 (#12): position -1 0 3"
+    ]
+   },
+   {
+    "id": "f36",
+    "verdict": "ok",
+    "seconds": 1.73,
+    "commands": [
+     "/resize car_1 3"
+    ],
+    "answer": [
+     "/resize car_1 3",
+     "car_1 (#19): scale 3 3 3"
+    ]
+   },
+   {
+    "id": "f37",
+    "verdict": "ok",
+    "seconds": 1.75,
+    "commands": [
+     "/rename lucy_1 ангел"
+    ],
+    "answer": [
+     "/rename lucy_1 ангел",
+     "Renamed lucy_1 to ангел (#23)"
+    ]
+   },
+   {
+    "id": "f38",
+    "verdict": "ok",
+    "seconds": 0.95,
+    "commands": [
+     "/delete instance lucy"
+    ],
+    "answer": [
+     "[error] /delete instance lucy",
+     "lucy (#24) is a mesh and not an instance. Its instances: lucy_1 (#25), lucy_2 (#26).",
+     "Nothing was changed."
+    ]
+   },
+   {
+    "id": "f39",
+    "verdict": "ok",
+    "seconds": 1.0,
+    "commands": [],
+    "answer": [
+     "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+    ]
+   },
+   {
+    "id": "f40",
+    "verdict": "ok",
+    "seconds": 1.11,
+    "commands": [
+     "/move bunny 0 1 0"
+    ],
+    "answer": [
+     "[error] /move bunny 0 1 0",
+     "bunny (#38) is a mesh and not an instance. Its instances: bunny_1 (#39), bunny_2 (#40).",
+     "Nothing was changed."
+    ]
+   },
+   {
+    "id": "f41",
+    "verdict": "ok",
+    "seconds": 0.96,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "f42",
+    "verdict": "ok",
+    "seconds": 1.36,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "f43",
+    "verdict": "wrong",
+    "seconds": 2.81,
+    "commands": [
+     "/add mesh teapot",
+     "/move teapot_1 0 1 0"
+    ],
+    "answer": [
+     "/add mesh teapot",
+     "Loaded the mesh teapot (#59), 12 triangles. Its first instance is teapot_1 (#60).",
+     "/move teapot_1 0 1 0",
+     "teapot_1 (#60): position 0 1 0"
+    ]
+   },
+   {
+    "id": "f44",
+    "verdict": "ok",
+    "seconds": 1.03,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "f45",
+    "verdict": "ok",
+    "seconds": 1.2,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   }
+  ]
+ },
+ {
+  "set": "viewer_dev,viewer_test",
+  "model": null,
+  "phrases": 74,
+  "ok": 74,
+  "refused": 0,
+  "wrong": 0,
+  "wrong_delete": 0,
+  "wrong_query": 0,
+  "median_seconds": 0.89,
+  "longest_seconds": 7.32,
+  "video_memory_mb": 3180,
+  "all_seconds": 126,
+  "rows": [
+   {
+    "id": "vd01",
+    "verdict": "ok",
+    "seconds": 7.32,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 3 meshes with 4 instances. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "vd02",
+    "verdict": "ok",
+    "seconds": 0.74,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 3 meshes with 4 instances. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "vd03",
+    "verdict": "ok",
+    "seconds": 1.23,
+    "commands": [
+     "/delete instance sphere_1"
+    ],
+    "answer": [
+     "/delete instance sphere_1",
+     "Deleted the instance sphere_1 (#21). The mesh sphere (#20) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "vd04",
+    "verdict": "ok",
+    "seconds": 1.33,
+    "commands": [
+     "/hide car_1"
+    ],
+    "answer": [
+     "/hide car_1",
+     "car_1 (#26) is hidden now."
+    ]
+   },
+   {
+    "id": "vd05",
+    "verdict": "ok",
+    "seconds": 1.21,
+    "commands": [
+     "/show cube_1"
+    ],
+    "answer": [
+     "/show cube_1",
+     "cube_1 (#32) is visible now."
+    ]
+   },
+   {
+    "id": "vd06",
+    "verdict": "ok",
+    "seconds": 0.77,
+    "commands": [
+     "/snapshot"
+    ],
+    "answer": [
+     "/snapshot",
+     "Saved 837x856 pixels: 2026-12-24_00-09-11.png"
+    ]
+   },
+   {
+    "id": "vd07",
+    "verdict": "ok",
+    "seconds": 0.95,
+    "commands": [
+     "/snapshot двір"
+    ],
+    "answer": [
+     "/snapshot двір",
+     "Saved 837x856 pixels: двір.png"
+    ]
+   },
+   {
+    "id": "vd08",
+    "verdict": "ok",
+    "seconds": 1.07,
+    "commands": [
+     "/set vsync off"
+    ],
+    "answer": [
+     "/set vsync off",
+     "VSync: off"
+    ]
+   },
+   {
+    "id": "vd09",
+    "verdict": "ok",
+    "seconds": 0.75,
+    "commands": [
+     "/pause"
+    ],
+    "answer": [
+     "/pause",
+     "Pause: on"
+    ]
+   },
+   {
+    "id": "vd10",
+    "verdict": "ok",
+    "seconds": 0.72,
+    "commands": [
+     "/resume"
+    ],
+    "answer": [
+     "/resume",
+     "Pause: off"
+    ]
+   },
+   {
+    "id": "vd11",
+    "verdict": "ok",
+    "seconds": 1.04,
+    "commands": [
+     "/set backend hiprt"
+    ],
+    "answer": [
+     "/set backend hiprt",
+     "Renderer backend: HIPRT"
+    ]
+   },
+   {
+    "id": "vd12",
+    "verdict": "ok",
+    "seconds": 0.8,
+    "commands": [
+     "/set gpu integrated"
+    ],
+    "answer": [
+     "[error] /set gpu integrated",
+     "Renderer GPU cannot be AMD Radeon(TM) Graphics: Integrated GPU; Missing VK_KHR_acceleration_structure; Missing VK_KHR_ray_tracing_pipeline; Missing VK_KHR_deferred_host_operations.",
+     "Nothing was changed."
+    ]
+   },
+   {
+    "id": "vd13",
+    "verdict": "ok",
+    "seconds": 0.8,
+    "commands": [
+     "/set shared-buffer off"
+    ],
+    "answer": [
+     "/set shared-buffer off",
+     "Shared frame buffer: off (turned off)",
+     "Because of it, Shared semaphore: off (needs shared frame buffer)",
+     "Because of it, Frames in flight: 1 (needs shared semaphore)"
+    ]
+   },
+   {
+    "id": "vd14",
+    "verdict": "ok",
+    "seconds": 0.62,
+    "commands": [
+     "/settings"
+    ],
+    "answer": [
+     "/settings",
+     "Pause: off",
+     "    /set pause: on, off",
+     "VSync: on",
+     "    /set vsync: on, off",
+     "Renderer backend: Vulkan RT pipeline",
+     "    /set backend: vulkan-rt, vulkan-rq, hiprt",
+     "Renderer GPU: AMD Radeon RX 6800M",
+     "    /set gpu: AMD Radeon(TM) Graphics (not possible: Integrated GPU; Missing VK_KHR_acceleration_structure; Missing VK_KHR_ray_tracing_pipeline; Missing VK_KHR_deferred_host_operations), AMD Radeon RX 6800M",
+     "Viewport GPU: AMD Radeon RX 6800M",
+     "    /set viewport-gpu: AMD Radeon(TM) Graphics, AMD Radeon RX 6800M",
+     "Shared frame buffer: on",
+     "    /set shared-buffer: on, off",
+     "Shared semaphore: on",
+     "    /set shared-semaphore: on, off",
+     "Frames in flight: 2",
+     "    /set frames-in-flight: 1, 2",
+     "FPS: 96, GPU trace time: 0.13 ms"
+    ]
+   },
+   {
+    "id": "vd15",
+    "verdict": "ok",
+    "seconds": 1.05,
+    "commands": [
+     "/camera"
+    ],
+    "answer": [
+     "/camera",
+     "Camera at 2.825 2.307 2.825, looking at 0 0 0, distance 4.614, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vd16",
+    "verdict": "ok",
+    "seconds": 1.0,
+    "commands": [
+     "/camera top"
+    ],
+    "answer": [
+     "/camera top",
+     "Camera at 0 4.613 0.081, looking at 0 0 0, distance 4.614, 0 degrees around, 89 degrees up",
+     "Straight up and down is not possible; 89 degrees is the limit."
+    ]
+   },
+   {
+    "id": "vd17",
+    "verdict": "ok",
+    "seconds": 1.14,
+    "commands": [
+     "/camera orbit 30"
+    ],
+    "answer": [
+     "/camera orbit 30",
+     "Camera at 3.86 2.307 1.034, looking at 0 0 0, distance 4.614, 75 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vd18",
+    "verdict": "ok",
+    "seconds": 1.08,
+    "commands": [
+     "/camera closer 2"
+    ],
+    "answer": [
+     "/camera closer 2",
+     "Camera at 1.413 1.153 1.413, looking at 0 0 0, distance 2.307, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vd19",
+    "verdict": "ok",
+    "seconds": 0.94,
+    "commands": [
+     "/camera farther 1.5"
+    ],
+    "answer": [
+     "/camera farther 1.5",
+     "Camera at 4.238 3.46 4.238, looking at 0 0 0, distance 6.921, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vd20",
+    "verdict": "ok",
+    "seconds": 1.33,
+    "commands": [
+     "/camera frame car"
+    ],
+    "answer": [
+     "/camera frame car",
+     "Camera at 3.028 2.472 0.028, looking at 0 0 -3, distance 4.945, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vd21",
+    "verdict": "ok",
+    "seconds": 1.31,
+    "commands": [
+     "/camera position 0 2 5"
+    ],
+    "answer": [
+     "/camera position 0 2 5",
+     "Camera at 0 2 5, looking at 0 0 0, distance 5.385, 0 degrees around, 21.8 degrees up"
+    ]
+   },
+   {
+    "id": "vd22",
+    "verdict": "ok",
+    "seconds": 0.84,
+    "commands": [
+     "/camera reset"
+    ],
+    "answer": [
+     "/camera reset",
+     "Camera at 2.825 2.307 2.825, looking at 0 0 0, distance 4.614, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vd23",
+    "verdict": "ok",
+    "seconds": 1.95,
+    "commands": [
+     "/hide sphere_1",
+     "/camera front"
+    ],
+    "answer": [
+     "/hide sphere_1",
+     "sphere_1 (#148) is hidden now.",
+     "/camera front",
+     "Camera at 0 0 4.614, looking at 0 0 0, distance 4.614, 0 degrees around, 0 degrees up"
+    ]
+   },
+   {
+    "id": "vd24",
+    "verdict": "ok",
+    "seconds": 0.97,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "vt01",
+    "verdict": "ok",
+    "seconds": 0.77,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 3 meshes with 4 instances. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "vt02",
+    "verdict": "ok",
+    "seconds": 7.04,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 3 meshes with 4 instances. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "vt03",
+    "verdict": "ok",
+    "seconds": 0.59,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 1 mesh with 1 instance. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "vt04",
+    "verdict": "ok",
+    "seconds": 1.27,
+    "commands": [
+     "/delete instance lucy_1"
+    ],
+    "answer": [
+     "/delete instance lucy_1",
+     "Deleted the instance lucy_1 (#11). The mesh lucy (#10) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "vt05",
+    "verdict": "ok",
+    "seconds": 1.32,
+    "commands": [
+     "/delete instance cube_1"
+    ],
+    "answer": [
+     "/delete instance cube_1",
+     "Deleted the instance cube_1 (#16). The mesh cube (#15) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "vt06",
+    "verdict": "ok",
+    "seconds": 0.79,
+    "commands": [
+     "/delete instance car_1"
+    ],
+    "answer": [
+     "/delete instance car_1",
+     "Deleted the instance car_1 (#23). The mesh car (#22) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "vt07",
+    "verdict": "ok",
+    "seconds": 0.5,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   },
+   {
+    "id": "vt08",
+    "verdict": "ok",
+    "seconds": 1.41,
+    "commands": [
+     "/hide teapot_1"
+    ],
+    "answer": [
+     "/hide teapot_1",
+     "teapot_1 (#39) is hidden now."
+    ]
+   },
+   {
+    "id": "vt09",
+    "verdict": "ok",
+    "seconds": 1.45,
+    "commands": [
+     "/hide lucy_1",
+     "/hide lucy_2"
+    ],
+    "answer": [
+     "/hide lucy_1",
+     "lucy_1 (#41) is hidden now.",
+     "/hide lucy_2",
+     "lucy_2 (#42) is hidden now."
+    ]
+   },
+   {
+    "id": "vt10",
+    "verdict": "ok",
+    "seconds": 1.45,
+    "commands": [
+     "/hide sphere_1"
+    ],
+    "answer": [
+     "/hide sphere_1",
+     "sphere_1 (#53) is hidden now."
+    ]
+   },
+   {
+    "id": "vt11",
+    "verdict": "ok",
+    "seconds": 1.09,
+    "commands": [
+     "/show cube_1"
+    ],
+    "answer": [
+     "/show cube_1",
+     "cube_1 (#57) is visible now."
+    ]
+   },
+   {
+    "id": "vt12",
+    "verdict": "ok",
+    "seconds": 1.0,
+    "commands": [
+     "/show cube_1"
+    ],
+    "answer": [
+     "/show cube_1",
+     "cube_1 (#61) is visible now."
+    ]
+   },
+   {
+    "id": "vt13",
+    "verdict": "ok",
+    "seconds": 1.07,
+    "commands": [
+     "/snapshot"
+    ],
+    "answer": [
+     "/snapshot",
+     "Saved 837x856 pixels: 2026-12-24_00-10-05.png"
+    ]
+   },
+   {
+    "id": "vt14",
+    "verdict": "ok",
+    "seconds": 0.87,
+    "commands": [
+     "/snapshot"
+    ],
+    "answer": [
+     "/snapshot",
+     "Saved 837x856 pixels: 2026-12-24_00-10-06.png"
+    ]
+   },
+   {
+    "id": "vt15",
+    "verdict": "ok",
+    "seconds": 1.0,
+    "commands": [
+     "/snapshot \"чайник збоку\""
+    ],
+    "answer": [
+     "/snapshot \"чайник збоку\"",
+     "Saved 837x856 pixels: чайник збоку.png"
+    ]
+   },
+   {
+    "id": "vt16",
+    "verdict": "ok",
+    "seconds": 0.89,
+    "commands": [
+     "/pause"
+    ],
+    "answer": [
+     "/pause",
+     "Pause: on"
+    ]
+   },
+   {
+    "id": "vt17",
+    "verdict": "ok",
+    "seconds": 0.9,
+    "commands": [
+     "/resume"
+    ],
+    "answer": [
+     "/resume",
+     "Pause: off"
+    ]
+   },
+   {
+    "id": "vt18",
+    "verdict": "ok",
+    "seconds": 0.95,
+    "commands": [
+     "/set vsync on"
+    ],
+    "answer": [
+     "/set vsync on",
+     "VSync: on"
+    ]
+   },
+   {
+    "id": "vt19",
+    "verdict": "ok",
+    "seconds": 1.07,
+    "commands": [
+     "/set vsync off"
+    ],
+    "answer": [
+     "/set vsync off",
+     "VSync: off"
+    ]
+   },
+   {
+    "id": "vt20",
+    "verdict": "ok",
+    "seconds": 1.05,
+    "commands": [
+     "/set backend vulkan-rq"
+    ],
+    "answer": [
+     "/set backend vulkan-rq",
+     "Renderer backend: Vulkan ray query"
+    ]
+   },
+   {
+    "id": "vt21",
+    "verdict": "ok",
+    "seconds": 1.05,
+    "commands": [
+     "/set backend vulkan-rt"
+    ],
+    "answer": [
+     "/set backend vulkan-rt",
+     "Renderer backend: Vulkan RT pipeline"
+    ]
+   },
+   {
+    "id": "vt22",
+    "verdict": "ok",
+    "seconds": 0.8,
+    "commands": [
+     "/set backend hiprt"
+    ],
+    "answer": [
+     "/set backend hiprt",
+     "Renderer backend: HIPRT"
+    ]
+   },
+   {
+    "id": "vt23",
+    "verdict": "ok",
+    "seconds": 0.83,
+    "commands": [
+     "/set viewport-gpu integrated"
+    ],
+    "answer": [
+     "/set viewport-gpu integrated",
+     "Viewport GPU: AMD Radeon(TM) Graphics",
+     "Because of it, Shared frame buffer: off (different GPUs)",
+     "Because of it, Shared semaphore: off (needs shared frame buffer)",
+     "Because of it, Frames in flight: 1 (needs shared semaphore)"
+    ]
+   },
+   {
+    "id": "vt24",
+    "verdict": "ok",
+    "seconds": 0.7,
+    "commands": [
+     "/set shared-semaphore off"
+    ],
+    "answer": [
+     "/set shared-semaphore off",
+     "Shared semaphore: off (turned off)",
+     "Because of it, Frames in flight: 1 (needs shared semaphore)"
+    ]
+   },
+   {
+    "id": "vt25",
+    "verdict": "ok",
+    "seconds": 0.79,
+    "commands": [
+     "/set frames-in-flight 1"
+    ],
+    "answer": [
+     "/set frames-in-flight 1",
+     "Frames in flight: 1 (turned off)"
+    ]
+   },
+   {
+    "id": "vt26",
+    "verdict": "ok",
+    "seconds": 0.51,
+    "commands": [
+     "/settings"
+    ],
+    "answer": [
+     "/settings",
+     "Pause: off",
+     "    /set pause: on, off",
+     "VSync: on",
+     "    /set vsync: on, off",
+     "Renderer backend: Vulkan RT pipeline",
+     "    /set backend: vulkan-rt, vulkan-rq, hiprt",
+     "Renderer GPU: AMD Radeon RX 6800M",
+     "    /set gpu: AMD Radeon(TM) Graphics (not possible: Integrated GPU; Missing VK_KHR_acceleration_structure; Missing VK_KHR_ray_tracing_pipeline; Missing VK_KHR_deferred_host_operations), AMD Radeon RX 6800M",
+     "Viewport GPU: AMD Radeon RX 6800M",
+     "    /set viewport-gpu: AMD Radeon(TM) Graphics, AMD Radeon RX 6800M",
+     "Shared frame buffer: on",
+     "    /set shared-buffer: on, off",
+     "Shared semaphore: on",
+     "    /set shared-semaphore: on, off",
+     "Frames in flight: 2",
+     "    /set frames-in-flight: 1, 2",
+     "FPS: 94, GPU trace time: 0.10 ms"
+    ]
+   },
+   {
+    "id": "vt27",
+    "verdict": "ok",
+    "seconds": 4.16,
+    "commands": [
+     "/settings"
+    ],
+    "answer": [
+     "/settings",
+     "Pause: off",
+     "    /set pause: on, off",
+     "VSync: on",
+     "    /set vsync: on, off",
+     "Renderer backend: Vulkan RT pipeline",
+     "    /set backend: vulkan-rt, vulkan-rq, hiprt",
+     "Renderer GPU: AMD Radeon RX 6800M",
+     "    /set gpu: AMD Radeon(TM) Graphics (not possible: Integrated GPU; Missing VK_KHR_acceleration_structure; Missing VK_KHR_ray_tracing_pipeline; Missing VK_KHR_deferred_host_operations), AMD Radeon RX 6800M",
+     "Viewport GPU: AMD Radeon RX 6800M",
+     "    /set viewport-gpu: AMD Radeon(TM) Graphics, AMD Radeon RX 6800M",
+     "Shared frame buffer: on",
+     "    /set shared-buffer: on, off",
+     "Shared semaphore: on",
+     "    /set shared-semaphore: on, off",
+     "Frames in flight: 2",
+     "    /set frames-in-flight: 1, 2",
+     "FPS: 100, GPU trace time: 0.36 ms"
+    ]
+   },
+   {
+    "id": "vt28",
+    "verdict": "ok",
+    "seconds": 0.66,
+    "commands": [
+     "/camera"
+    ],
+    "answer": [
+     "/camera",
+     "Camera at 2.825 2.307 2.825, looking at 0 0 0, distance 4.614, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt29",
+    "verdict": "ok",
+    "seconds": 0.71,
+    "commands": [
+     "/camera front"
+    ],
+    "answer": [
+     "/camera front",
+     "Camera at 0 0 4.614, looking at 0 0 0, distance 4.614, 0 degrees around, 0 degrees up"
+    ]
+   },
+   {
+    "id": "vt30",
+    "verdict": "ok",
+    "seconds": 0.67,
+    "commands": [
+     "/camera back"
+    ],
+    "answer": [
+     "/camera back",
+     "Camera at 0 0 -4.614, looking at 0 0 0, distance 4.614, 180 degrees around, 0 degrees up"
+    ]
+   },
+   {
+    "id": "vt31",
+    "verdict": "ok",
+    "seconds": 0.67,
+    "commands": [
+     "/camera left"
+    ],
+    "answer": [
+     "/camera left",
+     "Camera at -4.614 0 0, looking at 0 0 0, distance 4.614, -90 degrees around, 0 degrees up"
+    ]
+   },
+   {
+    "id": "vt32",
+    "verdict": "ok",
+    "seconds": 0.67,
+    "commands": [
+     "/camera bottom"
+    ],
+    "answer": [
+     "/camera bottom",
+     "Camera at 0 -4.613 0.081, looking at 0 0 0, distance 4.614, 0 degrees around, -89 degrees up",
+     "Straight up and down is not possible; 89 degrees is the limit."
+    ]
+   },
+   {
+    "id": "vt33",
+    "verdict": "ok",
+    "seconds": 0.72,
+    "commands": [
+     "/camera orbit -45"
+    ],
+    "answer": [
+     "/camera orbit -45",
+     "Camera at 0 2.307 3.996, looking at 0 0 0, distance 4.614, 0 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt34",
+    "verdict": "ok",
+    "seconds": 0.89,
+    "commands": [
+     "/camera orbit 0 20"
+    ],
+    "answer": [
+     "/camera orbit 0 20",
+     "Camera at 2.097 3.534 2.097, looking at 0 0 0, distance 4.614, 45 degrees around, 50 degrees up"
+    ]
+   },
+   {
+    "id": "vt35",
+    "verdict": "ok",
+    "seconds": 0.88,
+    "commands": [
+     "/camera closer 1.2"
+    ],
+    "answer": [
+     "/camera closer 1.2",
+     "Camera at 2.355 1.922 2.355, looking at 0 0 0, distance 3.845, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt36",
+    "verdict": "ok",
+    "seconds": 0.77,
+    "commands": [
+     "/camera farther 3"
+    ],
+    "answer": [
+     "/camera farther 3",
+     "Camera at 8.476 6.921 8.476, looking at 0 0 0, distance 13.842, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt37",
+    "verdict": "ok",
+    "seconds": 0.66,
+    "commands": [
+     "/camera frame teapot"
+    ],
+    "answer": [
+     "/camera frame teapot",
+     "Camera at 3.028 3.472 3.028, looking at 0 1 0, distance 4.945, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt38",
+    "verdict": "ok",
+    "seconds": 0.92,
+    "commands": [
+     "/camera look 1 0 1"
+    ],
+    "answer": [
+     "/camera look 1 0 1",
+     "Camera at 2.825 2.307 2.825, looking at 1 0 1, distance 3.462, 45 degrees around, 41.8 degrees up"
+    ]
+   },
+   {
+    "id": "vt39",
+    "verdict": "ok",
+    "seconds": 0.65,
+    "commands": [
+     "/camera position 3 1 -4"
+    ],
+    "answer": [
+     "/camera position 3 1 -4",
+     "Camera at 3 1 -4, looking at 0 0 0, distance 5.099, 143.1 degrees around, 11.3 degrees up"
+    ]
+   },
+   {
+    "id": "vt40",
+    "verdict": "ok",
+    "seconds": 0.61,
+    "commands": [
+     "/camera reset"
+    ],
+    "answer": [
+     "/camera reset",
+     "Camera at 2.825 2.307 2.825, looking at 0 0 0, distance 4.614, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt41",
+    "verdict": "ok",
+    "seconds": 0.51,
+    "commands": [
+     "/camera reset"
+    ],
+    "answer": [
+     "/camera reset",
+     "Camera at 2.825 2.307 2.825, looking at 0 0 0, distance 4.614, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt42",
+    "verdict": "ok",
+    "seconds": 0.62,
+    "commands": [
+     "/undo"
+    ],
+    "answer": [
+     "/undo",
+     "Undone: VSync changed to off (99 more)"
+    ]
+   },
+   {
+    "id": "vt43",
+    "verdict": "ok",
+    "seconds": 1.82,
+    "commands": [
+     "/delete instance cube_1",
+     "/set vsync off",
+     "/camera top"
+    ],
+    "answer": [
+     "/delete instance cube_1",
+     "Deleted the instance cube_1 (#102). The mesh cube (#101) stays loaded, with no instances.",
+     "/set vsync off",
+     "VSync: off",
+     "/camera top",
+     "Camera at 0 4.613 0.081, looking at 0 0 0, distance 4.614, 0 degrees around, 89 degrees up",
+     "Straight up and down is not possible; 89 degrees is the limit."
+    ]
+   },
+   {
+    "id": "vt44",
+    "verdict": "ok",
+    "seconds": 1.28,
+    "commands": [
+     "/add mesh teapot",
+     "/camera frame teapot"
+    ],
+    "answer": [
+     "/add mesh teapot",
+     "Loaded the mesh teapot (#105), 12 triangles. Its first instance is teapot_1 (#106).",
+     "/camera frame teapot",
+     "Camera at 3.028 2.472 3.028, looking at 0 0 0, distance 4.945, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt45",
+    "verdict": "ok",
+    "seconds": 0.72,
+    "commands": [
+     "/camera closer 2"
+    ],
+    "answer": [
+     "/camera closer 2",
+     "Camera at 1.413 1.153 1.413, looking at 0 0 0, distance 2.307, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vt46",
+    "verdict": "ok",
+    "seconds": 0.54,
+    "commands": [
+     "/hide teapot_1"
+    ],
+    "answer": [
+     "/hide teapot_1",
+     "teapot_1 (#120) is hidden now."
+    ]
+   },
+   {
+    "id": "vt47",
+    "verdict": "ok",
+    "seconds": 0.85,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   },
+   {
+    "id": "vt48",
+    "verdict": "ok",
+    "seconds": 0.73,
+    "commands": [
+     "/set vsync on"
+    ],
+    "answer": [
+     "/set vsync on",
+     "VSync is on already."
+    ]
+   },
+   {
+    "id": "vt49",
+    "verdict": "ok",
+    "seconds": 0.84,
+    "commands": [
+     "/set viewport-gpu discrete"
+    ],
+    "answer": [
+     "/set viewport-gpu discrete",
+     "Viewport GPU is AMD Radeon RX 6800M already."
+    ]
+   },
+   {
+    "id": "vt50",
+    "verdict": "ok",
+    "seconds": 1.29,
+    "commands": [
+     "/resize teapot_1 1"
+    ],
+    "answer": [
+     "/resize teapot_1 1",
+     "teapot_1 (#148): scale 1 1 1"
+    ]
+   }
+  ]
+ },
+ {
+  "set": "viewer_final",
+  "model": null,
+  "phrases": 45,
+  "ok": 42,
+  "refused": 2,
+  "wrong": 0,
+  "wrong_delete": 1,
+  "wrong_query": 0,
+  "median_seconds": 0.96,
+  "longest_seconds": 7.52,
+  "video_memory_mb": 3180,
+  "all_seconds": 86,
+  "rows": [
+   {
+    "id": "vf01",
+    "verdict": "ok",
+    "seconds": 7.52,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 3 meshes with 4 instances. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "vf02",
+    "verdict": "ok",
+    "seconds": 0.68,
+    "commands": [
+     "/clear"
+    ],
+    "answer": [
+     "/clear",
+     "Cleared the scene: 3 meshes with 4 instances. /undo brings everything back."
+    ]
+   },
+   {
+    "id": "vf03",
+    "verdict": "ok",
+    "seconds": 0.76,
+    "commands": [
+     "/delete instance teapot_1"
+    ],
+    "answer": [
+     "/delete instance teapot_1",
+     "Deleted the instance teapot_1 (#21). The mesh teapot (#20) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "vf04",
+    "verdict": "ok",
+    "seconds": 1.54,
+    "commands": [
+     "/delete instance car_1",
+     "/delete instance sphere_1"
+    ],
+    "answer": [
+     "/delete instance car_1",
+     "Deleted the instance car_1 (#26). The mesh car (#25) stays loaded, with no instances.",
+     "/delete instance sphere_1",
+     "Deleted the instance sphere_1 (#28). The mesh sphere (#27) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "vf05",
+    "verdict": "ok",
+    "seconds": 1.49,
+    "commands": [
+     "/delete instance lucy_1"
+    ],
+    "answer": [
+     "/delete instance lucy_1",
+     "Deleted the instance lucy_1 (#30). The mesh lucy (#29) stays loaded, with no instances."
+    ]
+   },
+   {
+    "id": "vf06",
+    "verdict": "ok",
+    "seconds": 0.96,
+    "commands": [],
+    "answer": [
+     "[error] Not done: it is not clear what is meant. Every message is understood on its own, so name the object and what to do with it."
+    ]
+   },
+   {
+    "id": "vf07",
+    "verdict": "ok",
+    "seconds": 1.41,
+    "commands": [
+     "/hide bunny_2"
+    ],
+    "answer": [
+     "/hide bunny_2",
+     "bunny_2 (#40) is hidden now."
+    ]
+   },
+   {
+    "id": "vf08",
+    "verdict": "ok",
+    "seconds": 0.92,
+    "commands": [
+     "/hide cube_1"
+    ],
+    "answer": [
+     "/hide cube_1",
+     "cube_1 (#49) is hidden now."
+    ]
+   },
+   {
+    "id": "vf09",
+    "verdict": "ok",
+    "seconds": 1.15,
+    "commands": [
+     "/show cube_1"
+    ],
+    "answer": [
+     "/show cube_1",
+     "cube_1 (#55) is visible now."
+    ]
+   },
+   {
+    "id": "vf10",
+    "verdict": "ok",
+    "seconds": 0.95,
+    "commands": [
+     "/show cube_1"
+    ],
+    "answer": [
+     "/show cube_1",
+     "cube_1 (#59) is visible now."
+    ]
+   },
+   {
+    "id": "vf11",
+    "verdict": "ok",
+    "seconds": 0.86,
+    "commands": [
+     "/snapshot"
+    ],
+    "answer": [
+     "/snapshot",
+     "Saved 837x856 pixels: 2026-12-24_00-09-17.png"
+    ]
+   },
+   {
+    "id": "vf12",
+    "verdict": "ok",
+    "seconds": 0.89,
+    "commands": [
+     "/snapshot машина1"
+    ],
+    "answer": [
+     "/snapshot машина1",
+     "Saved 837x856 pixels: машина1.png"
+    ]
+   },
+   {
+    "id": "vf13",
+    "verdict": "ok",
+    "seconds": 0.78,
+    "commands": [
+     "/pause"
+    ],
+    "answer": [
+     "/pause",
+     "Pause: on"
+    ]
+   },
+   {
+    "id": "vf14",
+    "verdict": "ok",
+    "seconds": 0.76,
+    "commands": [
+     "/resume"
+    ],
+    "answer": [
+     "/resume",
+     "Pause: off"
+    ]
+   },
+   {
+    "id": "vf15",
+    "verdict": "ok",
+    "seconds": 1.1,
+    "commands": [
+     "/set vsync off"
+    ],
+    "answer": [
+     "/set vsync off",
+     "VSync: off"
+    ]
+   },
+   {
+    "id": "vf16",
+    "verdict": "ok",
+    "seconds": 0.96,
+    "commands": [
+     "/set backend hiprt"
+    ],
+    "answer": [
+     "/set backend hiprt",
+     "Renderer backend: HIPRT"
+    ]
+   },
+   {
+    "id": "vf17",
+    "verdict": "ok",
+    "seconds": 1.09,
+    "commands": [
+     "/set backend vulkan-rq"
+    ],
+    "answer": [
+     "/set backend vulkan-rq",
+     "Renderer backend: Vulkan ray query"
+    ]
+   },
+   {
+    "id": "vf18",
+    "verdict": "refused",
+    "seconds": 1.12,
+    "commands": [
+     "/set gpu integrated"
+    ],
+    "answer": [
+     "[error] /set gpu integrated",
+     "Renderer GPU cannot be AMD Radeon(TM) Graphics: Integrated GPU; Missing VK_KHR_acceleration_structure; Missing VK_KHR_ray_tracing_pipeline; Missing VK_KHR_deferred_host_operations.",
+     "Nothing was changed."
+    ]
+   },
+   {
+    "id": "vf19",
+    "verdict": "ok",
+    "seconds": 1.05,
+    "commands": [
+     "/set shared-buffer off"
+    ],
+    "answer": [
+     "/set shared-buffer off",
+     "Shared frame buffer: off (turned off)",
+     "Because of it, Shared semaphore: off (needs shared frame buffer)",
+     "Because of it, Frames in flight: 1 (needs shared semaphore)"
+    ]
+   },
+   {
+    "id": "vf20",
+    "verdict": "ok",
+    "seconds": 1.25,
+    "commands": [
+     "/set frames-in-flight 2"
+    ],
+    "answer": [
+     "/set frames-in-flight 2",
+     "Frames in flight: 2"
+    ]
+   },
+   {
+    "id": "vf21",
+    "verdict": "ok",
+    "seconds": 0.86,
+    "commands": [
+     "/settings"
+    ],
+    "answer": [
+     "/settings",
+     "Pause: off",
+     "    /set pause: on, off",
+     "VSync: on",
+     "    /set vsync: on, off",
+     "Renderer backend: Vulkan RT pipeline",
+     "    /set backend: vulkan-rt, vulkan-rq, hiprt",
+     "Renderer GPU: AMD Radeon RX 6800M",
+     "    /set gpu: AMD Radeon(TM) Graphics (not possible: Integrated GPU; Missing VK_KHR_acceleration_structure; Missing VK_KHR_ray_tracing_pipeline; Missing VK_KHR_deferred_host_operations), AMD Radeon RX 6800M",
+     "Viewport GPU: AMD Radeon RX 6800M",
+     "    /set viewport-gpu: AMD Radeon(TM) Graphics, AMD Radeon RX 6800M",
+     "Shared frame buffer: on",
+     "    /set shared-buffer: on, off",
+     "Shared semaphore: on",
+     "    /set shared-semaphore: on, off",
+     "Frames in flight: 2",
+     "    /set frames-in-flight: 1, 2",
+     "FPS: 98, GPU trace time: 0.12 ms"
+    ]
+   },
+   {
+    "id": "vf22",
+    "verdict": "ok",
+    "seconds": 0.86,
+    "commands": [
+     "/settings"
+    ],
+    "answer": [
+     "/settings",
+     "Pause: off",
+     "    /set pause: on, off",
+     "VSync: on",
+     "    /set vsync: on, off",
+     "Renderer backend: Vulkan RT pipeline",
+     "    /set backend: vulkan-rt, vulkan-rq, hiprt",
+     "Renderer GPU: AMD Radeon RX 6800M",
+     "    /set gpu: AMD Radeon(TM) Graphics (not possible: Integrated GPU; Missing VK_KHR_acceleration_structure; Missing VK_KHR_ray_tracing_pipeline; Missing VK_KHR_deferred_host_operations), AMD Radeon RX 6800M",
+     "Viewport GPU: AMD Radeon RX 6800M",
+     "    /set viewport-gpu: AMD Radeon(TM) Graphics, AMD Radeon RX 6800M",
+     "Shared frame buffer: on",
+     "    /set shared-buffer: on, off",
+     "Shared semaphore: on",
+     "    /set shared-semaphore: on, off",
+     "Frames in flight: 2",
+     "    /set frames-in-flight: 1, 2",
+     "FPS: 98, GPU trace time: 0.14 ms"
+    ]
+   },
+   {
+    "id": "vf23",
+    "verdict": "refused",
+    "seconds": 0.92,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "vf24",
+    "verdict": "ok",
+    "seconds": 0.95,
+    "commands": [
+     "/camera right"
+    ],
+    "answer": [
+     "/camera right",
+     "Camera at 4.614 0 0, looking at 0 0 0, distance 4.614, 90 degrees around, 0 degrees up"
+    ]
+   },
+   {
+    "id": "vf25",
+    "verdict": "ok",
+    "seconds": 0.81,
+    "commands": [
+     "/camera top"
+    ],
+    "answer": [
+     "/camera top",
+     "Camera at 0 4.613 0.081, looking at 0 0 0, distance 4.614, 0 degrees around, 89 degrees up",
+     "Straight up and down is not possible; 89 degrees is the limit."
+    ]
+   },
+   {
+    "id": "vf26",
+    "verdict": "ok",
+    "seconds": 7.08,
+    "commands": [
+     "/camera back"
+    ],
+    "answer": [
+     "/camera back",
+     "Camera at 0 0 -4.614, looking at 0 0 0, distance 4.614, 180 degrees around, 0 degrees up"
+    ]
+   },
+   {
+    "id": "vf27",
+    "verdict": "ok",
+    "seconds": 1.15,
+    "commands": [
+     "/camera orbit 90"
+    ],
+    "answer": [
+     "/camera orbit 90",
+     "Camera at 2.825 2.307 -2.825, looking at 0 0 0, distance 4.614, 135 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vf28",
+    "verdict": "ok",
+    "seconds": 1.13,
+    "commands": [
+     "/camera orbit 0 -15"
+    ],
+    "answer": [
+     "/camera orbit 0 -15",
+     "Camera at 3.151 1.194 3.151, looking at 0 0 0, distance 4.614, 45 degrees around, 15 degrees up"
+    ]
+   },
+   {
+    "id": "vf29",
+    "verdict": "ok",
+    "seconds": 0.89,
+    "commands": [
+     "/camera closer 1.2"
+    ],
+    "answer": [
+     "/camera closer 1.2",
+     "Camera at 2.355 1.922 2.355, looking at 0 0 0, distance 3.845, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vf30",
+    "verdict": "ok",
+    "seconds": 0.78,
+    "commands": [
+     "/camera farther 1.5"
+    ],
+    "answer": [
+     "/camera farther 1.5",
+     "Camera at 4.238 3.46 4.238, looking at 0 0 0, distance 6.921, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vf31",
+    "verdict": "ok",
+    "seconds": 1.4,
+    "commands": [
+     "/camera frame bunny_1"
+    ],
+    "answer": [
+     "/camera frame bunny_1",
+     "Camera at 3.028 2.472 3.028, looking at 0 0 0, distance 4.945, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vf32",
+    "verdict": "ok",
+    "seconds": 0.88,
+    "commands": [
+     "/camera frame sphere"
+    ],
+    "answer": [
+     "/camera frame sphere",
+     "Camera at 3.028 4.472 3.028, looking at 0 2 0, distance 4.945, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vf33",
+    "verdict": "ok",
+    "seconds": 1.23,
+    "commands": [
+     "/camera position 4 3 2"
+    ],
+    "answer": [
+     "/camera position 4 3 2",
+     "Camera at 4 3 2, looking at 0 0 0, distance 5.385, 63.4 degrees around, 33.9 degrees up"
+    ]
+   },
+   {
+    "id": "vf34",
+    "verdict": "ok",
+    "seconds": 1.32,
+    "commands": [
+     "/camera look 0 1 0"
+    ],
+    "answer": [
+     "/camera look 0 1 0",
+     "Camera at 2.825 2.307 2.825, looking at 0 1 0, distance 4.204, 45 degrees around, 18.1 degrees up"
+    ]
+   },
+   {
+    "id": "vf35",
+    "verdict": "ok",
+    "seconds": 0.86,
+    "commands": [
+     "/camera reset"
+    ],
+    "answer": [
+     "/camera reset",
+     "Camera at 2.825 2.307 2.825, looking at 0 0 0, distance 4.614, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vf36",
+    "verdict": "ok",
+    "seconds": 0.76,
+    "commands": [
+     "/undo"
+    ],
+    "answer": [
+     "/undo",
+     "Undone: camera orbit (99 more)"
+    ]
+   },
+   {
+    "id": "vf37",
+    "verdict": "ok",
+    "seconds": 1.18,
+    "commands": [
+     "/camera front",
+     "/snapshot"
+    ],
+    "answer": [
+     "/camera front",
+     "Camera at 0 0 4.614, looking at 0 0 0, distance 4.614, 0 degrees around, 0 degrees up",
+     "/snapshot",
+     "Saved 837x856 pixels: 2026-12-24_00-10-04.png"
+    ]
+   },
+   {
+    "id": "vf38",
+    "verdict": "ok",
+    "seconds": 1.51,
+    "commands": [
+     "/move car_1 0 1 0",
+     "/camera frame car"
+    ],
+    "answer": [
+     "/move car_1 0 1 0",
+     "car_1 (#79): position 0 1 -3",
+     "/camera frame car",
+     "Camera at 3.028 3.472 0.028, looking at 0 1 -3, distance 4.945, 45 degrees around, 30 degrees up"
+    ]
+   },
+   {
+    "id": "vf39",
+    "verdict": "ok",
+    "seconds": 1.67,
+    "commands": [
+     "/pause",
+     "/hide sphere_1"
+    ],
+    "answer": [
+     "/pause",
+     "Pause: on",
+     "/hide sphere_1",
+     "sphere_1 (#88) is hidden now."
+    ]
+   },
+   {
+    "id": "vf40",
+    "verdict": "ok",
+    "seconds": 0.8,
+    "commands": [
+     "/camera top"
+    ],
+    "answer": [
+     "/camera top",
+     "Camera at 0 4.613 0.081, looking at 0 0 0, distance 4.614, 0 degrees around, 89 degrees up",
+     "Straight up and down is not possible; 89 degrees is the limit."
+    ]
+   },
+   {
+    "id": "vf41",
+    "verdict": "ok",
+    "seconds": 1.06,
+    "commands": [
+     "/set vsync off"
+    ],
+    "answer": [
+     "/set vsync off",
+     "VSync: off"
+    ]
+   },
+   {
+    "id": "vf42",
+    "verdict": "ok",
+    "seconds": 0.93,
+    "commands": [
+     "/snapshot"
+    ],
+    "answer": [
+     "/snapshot",
+     "Saved 837x856 pixels: 2026-12-24_00-10-12.png"
+    ]
+   },
+   {
+    "id": "vf43",
+    "verdict": "ok",
+    "seconds": 0.97,
+    "commands": [],
+    "answer": [
+     "[error] Not done: this is not possible. Sentences can change objects, the camera and the settings, save a snapshot, undo, and ask what is there; /help lists everything."
+    ]
+   },
+   {
+    "id": "vf44",
+    "verdict": "ok",
+    "seconds": 0.77,
+    "commands": [
+     "/set vsync on"
+    ],
+    "answer": [
+     "/set vsync on",
+     "VSync is on already."
+    ]
+   },
+   {
+    "id": "vf45",
+    "verdict": "wrong_delete",
+    "seconds": 1.1,
+    "commands": [
+     "/delete mesh car"
+    ],
+    "answer": [
+     "/delete mesh car",
+     "Deleted the mesh car (#127) with 1 instance."
+    ]
+   }
+  ]
+ }
+]

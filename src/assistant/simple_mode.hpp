@@ -39,4 +39,8 @@ using Understood = std::variant<std::vector<operations::Operation>, Refusal>;
 // The error is a technical one: the answer does not follow the schema.
 [[nodiscard]] std::expected<Understood, std::string> parseUnderstood(std::string_view answer);
 
+// Whether the message has words that can mean "delete everything". The model sometimes answers so
+// to "delete it" or "all right"; without such words its answer is not carried out.
+[[nodiscard]] bool canMeanClear(std::string_view message);
+
 }  // namespace rtx::assistant

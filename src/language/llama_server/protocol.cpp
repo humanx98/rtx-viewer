@@ -12,7 +12,7 @@ namespace rtx::language::llama_server {
 namespace {
 
 // Instructions, a scene of the largest size and the answer; the memory grows with it.
-constexpr int kContextTokens = 4096;
+constexpr int kContextTokens = 6144;
 
 [[nodiscard]] std::string_view roleName(Turn::Role role) {
     switch (role) {

@@ -1,6 +1,12 @@
 #pragma once
 
+#include "core/error.hpp"
+#include "scene/mesh.hpp"
+
 #include <glm/glm.hpp>
+
+#include <cstdint>
+#include <expected>
 
 namespace rtx::scene {
 
@@ -31,7 +37,43 @@ struct OrbitCamera {
     [[nodiscard]] glm::mat4 view() const;
     // Perspective projection for Vulkan (depth 0..1, Y flipped so that NDC y=-1 is the top row).
     [[nodiscard]] glm::mat4 projection(float aspect) const;
+
+    [[nodiscard]] bool operator==(const OrbitCamera&) const noexcept = default;
 };
+
+// --- Camera operations (specs/013-viewer-control/research.md, R5). They return the new camera. ---
+
+enum class FixedView : std::uint8_t { Front, Back, Left, Right, Top, Bottom };
+
+struct CameraMove {
+    OrbitCamera camera;
+    // More than kMaxPitch was asked for.
+    bool pitchLimited{false};
+    // placedAt(): the point was the target, which therefore moved along.
+    bool targetMoved{false};
+};
+
+inline constexpr float kSmallestDistance = 0.01F;
+inline constexpr float kLargestDistance = 5.0e5F;
+inline constexpr float kLargestCoordinate = 1.0e6F;
+
+// The same target from another point. The position is exact; a limited pitch moves the target.
+[[nodiscard]] std::expected<CameraMove, core::Error> placedAt(const OrbitCamera& camera,
+                                                              const glm::vec3& eye);
+// Another target from the same position.
+[[nodiscard]] std::expected<CameraMove, core::Error> lookingAt(const OrbitCamera& camera,
+                                                               const glm::vec3& point);
+// Around the target: the camera goes to its right and up. Degrees.
+[[nodiscard]] std::expected<CameraMove, core::Error> orbited(const OrbitCamera& camera, float right,
+                                                             float up);
+// `factor` times as far from the target.
+[[nodiscard]] std::expected<CameraMove, core::Error> atDistance(const OrbitCamera& camera,
+                                                                float factor);
+// The same target and distance.
+[[nodiscard]] CameraMove viewedFrom(const OrbitCamera& camera, FixedView view);
+// From the same direction, so that all of `box` is in a picture of this aspect ratio.
+[[nodiscard]] std::expected<CameraMove, core::Error> framed(const OrbitCamera& camera,
+                                                            const Aabb& box, float aspect);
 
 // Per-frame camera input gathered by the UI. Zeroed when the viewport panel is neither hovered
 // nor focused, and while a model is loading.

@@ -27,6 +27,7 @@ using operations::Operation;
 // In bytes. Together about 1800 tokens at worst, which leaves room for instructions and answer.
 constexpr std::size_t kLongestModels = 1200;
 constexpr std::size_t kLongestScene = 3000;
+constexpr std::size_t kLongestHidden = 600;
 // Shorter series are written out: the model copies whole names more reliably.
 constexpr std::size_t kShortestSeries = 7;
 // More changes than this were never asked for in one sentence.
@@ -104,6 +105,7 @@ public:
         }
         return static_cast<float>(*value->number());
     }
+    [[nodiscard]] float number(std::string_view name) { return number(operation_->find(name)); }
     [[nodiscard]] glm::vec3 xyz() {
         return {number(operation_->find("x")), number(operation_->find("y")),
                 number(operation_->find("z"))};
@@ -146,11 +148,50 @@ private:
     return std::nullopt;
 }
 
+[[nodiscard]] std::optional<Operation> parseCamera(std::string_view kind, Reader& read) {
+    if (kind == "show_camera") {
+        return operations::DescribeCamera{};
+    }
+    if (kind == "camera_position") {
+        return operations::PlaceCamera{.position = read.xyz()};
+    }
+    if (kind == "camera_look_at") {
+        return operations::LookAt{.point = read.xyz()};
+    }
+    if (kind == "camera_orbit") {
+        const float right = read.number("right");
+        return operations::Orbit{.right = right, .up = read.number("up")};
+    }
+    if (kind == "camera_closer" || kind == "camera_farther") {
+        return operations::ChangeDistance{.closer = kind == "camera_closer",
+                                          .factor = read.number("factor")};
+    }
+    if (kind == "camera_view") {
+        constexpr std::array<std::string_view, 6> kSides = {"front", "back", "left",
+                                                            "right", "top",  "bottom"};
+        const auto side = std::ranges::find(kSides, read.required("side"));
+        if (side == kSides.end()) {
+            return std::nullopt;
+        }
+        return operations::ViewFrom{.view = static_cast<scene::FixedView>(side - kSides.begin())};
+    }
+    if (kind == "camera_frame") {
+        return operations::FrameObject{.object = read.required("object")};
+    }
+    if (kind == "camera_reset") {
+        return operations::ResetCamera{};
+    }
+    return std::nullopt;
+}
+
 [[nodiscard]] std::optional<Operation> parseOperation(std::string_view kind, Reader& read) {
     using operations::ChangeMode;
     if (kind == "add") {
         std::string model = read.required("model");
         std::string name = read.text("name");
+        if (scene::sameName(name, model)) {
+            name.clear();  // the model repeats the word; nobody has given a name
+        }
         return operations::AddObject{.model = std::move(model),
                                      .name = name.empty() ? std::nullopt
                                                           : std::optional{std::move(name)}};
@@ -190,6 +231,33 @@ private:
         std::string instance = read.required("instance");
         return operations::SetMatrix{.instance = std::move(instance), .matrix = read.matrix()};
     }
+    if (kind == "delete_everything") {
+        return operations::ClearScene{};
+    }
+    if (kind == "hide" || kind == "show") {
+        return operations::SetVisible{.instance = read.required("instance"),
+                                      .visible = kind == "show"};
+    }
+    if (kind == "save_snapshot") {
+        std::string name = read.text("name");
+        return operations::SaveSnapshot{.name = name.empty() ? std::nullopt
+                                                             : std::optional{std::move(name)}};
+    }
+    if (kind == "pause" || kind == "resume") {
+        return operations::ChangeSetting{.setting = operations::Setting::Pause,
+                                         .value = kind == "pause" ? "on" : "off"};
+    }
+    if (kind == "show_settings") {
+        return operations::DescribeSettings{};
+    }
+    if (kind == "set") {
+        const auto setting = operations::parseSetting(read.required("setting"));
+        std::string value = read.required("value");
+        if (!setting) {
+            return std::nullopt;
+        }
+        return operations::ChangeSetting{.setting = *setting, .value = std::move(value)};
+    }
     if (kind == "undo") {
         return operations::Undo{};
     }
@@ -202,7 +270,7 @@ private:
     if (kind == "describe") {
         return operations::DescribeObject{.object = read.required("object")};
     }
-    return std::nullopt;
+    return parseCamera(kind, read);
 }
 
 }  // namespace
@@ -238,6 +306,16 @@ SceneText describeNames(const scene::Scene& scene, std::span<const scene::ModelE
             result.text += "no instances";
         }
         appendNames(result, names, limit);
+    }
+    names.clear();
+    for (const scene::SceneInstance& instance : scene.instances()) {
+        if (!instance.visible) {
+            names.push_back(instance.name);
+        }
+    }
+    if (!names.empty()) {
+        result.text += "\nHidden: ";
+        appendNames(result, names, result.text.size() + kLongestHidden);
     }
     return result;
 }
@@ -281,6 +359,21 @@ std::expected<Understood, std::string> parseUnderstood(std::string_view answer) 
         return Refusal::Unclear;
     }
     return operations;
+}
+
+bool canMeanClear(std::string_view message) {
+    // Without first letters that can be capital, so that no case has to be folded.
+    constexpr std::array<std::string_view, 21> kDelete = {
+        "идал",  "рибер", "рибра", "ітр",   "итер", "абер",  "абра",
+        "чист",  "чищ",   "орожн", "геть",  "нищ",  "икин",  "кинь",
+        "елете", "elet",  "emov",  "clear", "lear", "empty", "mpty"};
+    constexpr std::array<std::string_view, 17> kEverything = {
+        "все",  "Все",  "всі",  "Всі",   "усе",   "Усе", "усі",  "Усі",       "всю",
+        "сцен", "Сцен", "чист", "орожн", "scene", "all", "very", "everything"};
+    std::string text{message};
+    std::erase(text, ' ');  // dictation breaks words
+    const auto has = [&](std::string_view part) { return text.contains(part); };
+    return std::ranges::any_of(kDelete, has) && std::ranges::any_of(kEverything, has);
 }
 
 }  // namespace rtx::assistant

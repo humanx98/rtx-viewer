@@ -136,7 +136,7 @@
     {"id": "h37", "kind": "refuse", "scene": "yard", "text": "Видали зайця", "accept": ["none"]},
     {"id": "h38", "kind": "refuse", "scene": "yard", "text": "Зроби машину блискучою", "accept": ["none"]},
     {"id": "h39", "kind": "refuse", "scene": "yard", "text": "Прибери собаку", "accept": ["none"]},
-    {"id": "h40", "kind": "refuse", "scene": "room", "text": "Підійди камерою ближче", "accept": ["none"]},
+    {"id": "h40", "kind": "refuse", "scene": "room", "text": "Підійди камерою ближче", "about": {"object": "camera", "part": "distance", "min": [1.2], "max": [4.4]}},
     {"id": "h41", "kind": "refuse", "scene": "yard", "text": "Постав кулю поруч із машиною", "accept": ["none"]},
     {"id": "h42", "kind": "refuse", "scene": "room", "text": "Дякую, все добре", "accept": ["none"]}
   ],

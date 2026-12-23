@@ -38,7 +38,7 @@ private:
     render::RenderPause* pause_;
 };
 
-// What the renderer needs to know of `instances`.
+// What the renderer needs to know of `instances`: only the visible ones.
 [[nodiscard]] std::vector<render::MeshInstance>
 renderInstances(std::span<const scene::SceneInstance> instances);
 

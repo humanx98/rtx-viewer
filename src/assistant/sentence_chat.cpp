@@ -5,6 +5,7 @@
 #include "core/log.hpp"
 #include "scene/names.hpp"
 
+#include <algorithm>
 #include <format>
 #include <span>
 #include <utility>
@@ -129,8 +130,16 @@ void SentenceChat::answered(const language::LanguageModel::Answered& answer) {
         finish(describe(*refusal, allNamesKnown_));
         return;
     }
-    enter(State::Running);
     auto& wanted = std::get<std::vector<operations::Operation>>(*understood);
+    const bool clears = std::ranges::any_of(wanted, [](const operations::Operation& operation) {
+        return std::holds_alternative<operations::ClearScene>(operation);
+    });
+    if (clears && !canMeanClear(sentence_)) {
+        core::logWarn("The language model wanted to clear the scene without being asked");
+        finish(describe(Refusal::Unclear, allNamesKnown_));
+        return;
+    }
+    enter(State::Running);
     const std::vector<operations::Operation> all = wanted;
     operations_->submitBatch(std::move(wanted),
                              [this, all](const std::vector<operations::Step>& steps) {

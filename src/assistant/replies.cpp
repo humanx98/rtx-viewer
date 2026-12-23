@@ -1,6 +1,9 @@
 #include "assistant/replies.hpp"
 
+#include "core/path_text.hpp"
+
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <iterator>
@@ -129,6 +132,9 @@ void addBounds(Table& table, const scene::Aabb& box) {
     addRow(table, exact ? "scale" : "scale ~", instance.summary.transform.scale);
     addBounds(table, instance.bounds);
     reply.blocks.emplace_back(std::move(table));
+    if (!instance.summary.visible) {
+        reply.blocks.emplace_back("It is hidden; /show brings it back.");
+    }
     if (!exact) {
         reply.blocks.emplace_back("The matrix has skew: rotation and scale are approximate.");
     }
@@ -192,7 +198,8 @@ void addBounds(Table& table, const scene::Aabb& box) {
         for (const InstanceSummary& instance : instances) {
             // Indented: it belongs to the mesh above.
             table.cells.insert(table.cells.end(),
-                               {std::format("#{}", instance.id.value), "    " + instance.name, "",
+                               {std::format("#{}", instance.id.value),
+                                "    " + instance.name + (instance.visible ? "" : " (hidden)"), "",
                                 triple(instance.transform.position)});
         }
     }
@@ -201,14 +208,101 @@ void addBounds(Table& table, const scene::Aabb& box) {
     return reply;
 }
 
-[[nodiscard]] bool isChange(const operations::Outcome& outcome) {
-    using namespace operations;
-    return !(std::holds_alternative<SceneList>(outcome) ||
-             std::holds_alternative<MeshDescription>(outcome) ||
-             std::holds_alternative<InstanceDescription>(outcome) ||
-             std::holds_alternative<ModelList>(outcome) ||
-             std::holds_alternative<MeshAlreadyLoaded>(outcome) ||
-             std::holds_alternative<ChangeUndone>(outcome));
+// "on", or with the reason why a level of the frame path is not in effect.
+[[nodiscard]] std::string valueText(const operations::SettingInfo& setting) {
+    std::string value = setting.value;
+    for (const operations::SettingChoice& choice : setting.choices) {
+        if (choice.value == setting.value) {
+            value = choice.title;
+        }
+    }
+    return setting.reason.empty() ? value : std::format("{} ({})", value, setting.reason);
+}
+
+// "on, off", with the reason after what is not possible.
+[[nodiscard]] std::string choicesText(const operations::SettingInfo& setting) {
+    std::string text;
+    for (const operations::SettingChoice& choice : setting.choices) {
+        text += (text.empty() ? "" : ", ") + choice.value;
+        if (!choice.reason.empty()) {
+            text += std::format(" (not possible: {})", choice.reason);
+        }
+    }
+    return text;
+}
+
+[[nodiscard]] Reply describeSettings(const operations::SettingsDescription& description) {
+    // Lines and not a table: the names of GPUs and the reasons are long.
+    std::string lines;
+    for (const operations::SettingInfo& setting : description.settings) {
+        lines += std::format("{}: {}\n    /set {}: {}\n", operations::settingTitle(setting.setting),
+                             valueText(setting), operations::settingName(setting.setting),
+                             choicesText(setting));
+    }
+    lines += description.stats.valid
+                 ? std::format("FPS: {:.0f}, GPU trace time: {:.2f} ms", description.stats.fps,
+                               description.stats.avgGpuMs)
+                 : std::string{"FPS and GPU trace time: not measured now"};
+    return text(std::move(lines));
+}
+
+[[nodiscard]] std::string cameraText(const operations::CameraDescription& camera) {
+    // Rounded: these numbers are computed and not what somebody has typed.
+    const auto rounded = [](float v) { return std::round(v * 1000.0F) / 1000.0F; };
+    const auto point = [&](const glm::vec3& v) {
+        return triple({rounded(v.x), rounded(v.y), rounded(v.z)});
+    };
+    return std::format("Camera at {}, looking at {}, distance {}, {} degrees around, {} degrees up",
+                       point(camera.position), point(camera.target), rounded(camera.distance),
+                       formatNumber(std::round(camera.yaw * 10.0F) / 10.0F),
+                       formatNumber(std::round(camera.pitch * 10.0F) / 10.0F));
+}
+
+[[nodiscard]] Reply describeMoved(const operations::CameraMoved& moved) {
+    std::string line = cameraText(moved.camera);
+    if (!moved.changed) {
+        line += "\nIt was there already.";
+    }
+    if (moved.pitchLimited) {
+        line += "\nStraight up and down is not possible; 89 degrees is the limit.";
+    }
+    if (moved.targetMoved) {
+        line += "\nIt looked at this point, so it looks in the same direction as before.";
+    }
+    if (moved.hidden) {
+        line += std::format("\n{0} is hidden; /show {1} brings it back.", *moved.hidden,
+                            quoted(*moved.hidden));
+    }
+    return text(std::move(line));
+}
+
+[[nodiscard]] Reply describeSetting(const operations::SettingChanged& changed) {
+    const std::string_view title = operations::settingTitle(changed.setting.setting);
+    if (!changed.changed) {
+        return text(std::format("{} is {} already.", title, valueText(changed.setting)));
+    }
+    std::string line = std::format("{}: {}", title, valueText(changed.setting));
+    for (const operations::SettingInfo& other : changed.consequences) {
+        line += std::format("\nBecause of it, {}: {}", operations::settingTitle(other.setting),
+                            valueText(other));
+    }
+    return text(std::move(line));
+}
+
+[[nodiscard]] Reply describeUndone(const operations::ChangeUndone& undone) {
+    std::string line = undone.changes == 1
+                           ? std::format("Undone: {} ({} more)", undone.what, undone.stepsLeft)
+                           : std::format("Undone: the {} changes of one message: {} ({} more)",
+                                         undone.changes, undone.what, undone.stepsLeft);
+    if (undone.changedSource) {
+        line += std::format("\nThe file has changed since it was loaded; the mesh has the new "
+                            "content: {}",
+                            scene::describe(*undone.changedSource));
+    }
+    for (const std::string& problem : undone.problems) {
+        line += "\n" + problem + " It stays as it is.";
+    }
+    return text(std::move(line));
 }
 
 template <class... Fs>
@@ -279,19 +373,30 @@ Reply describe(const operations::Outcome& outcome, View view) {
                     std::format("Renamed {} to {} (#{})", renamed.oldName, renamed.name, id));
             },
             [](const operations::InstancePlaced& placed) { return describePlaced(placed); },
-            [](const operations::ChangeUndone& undone) {
-                std::string line =
-                    undone.changes == 1
-                        ? std::format("Undone: {} ({} more)", undone.what, undone.stepsLeft)
-                        : std::format("Undone: the {} changes of one message: {} ({} more)",
-                                      undone.changes, undone.what, undone.stepsLeft);
-                if (undone.changedSource) {
-                    line += std::format("\nThe file has changed since it was loaded; the mesh has "
-                                        "the new content: {}",
-                                        scene::describe(*undone.changedSource));
-                }
-                return text(std::move(line));
+            [](const operations::SettingsDescription& settings) {
+                return describeSettings(settings);
             },
+            [](const operations::CameraDescription& camera) { return text(cameraText(camera)); },
+            [](const operations::SceneCleared& cleared) {
+                return text(cleared.meshes == 0
+                                ? std::string{"The scene is empty already."}
+                                : std::format("Cleared the scene: {} mesh{} with {}. /undo brings "
+                                              "everything back.",
+                                              cleared.meshes, cleared.meshes == 1 ? "" : "es",
+                                              instanceCount(cleared.instances)));
+            },
+            [](const operations::VisibilitySet& set) {
+                const std::string_view state = set.instance.visible ? "visible" : "hidden";
+                return text(std::format("{} is {} {}.", label(set.instance), state,
+                                        set.changed ? "now" : "already"));
+            },
+            [](const operations::SettingChanged& changed) { return describeSetting(changed); },
+            [](const operations::CameraMoved& moved) { return describeMoved(moved); },
+            [](const operations::SnapshotSaved& saved) {
+                return text(std::format("Saved {}x{} pixels: {}", saved.width, saved.height,
+                                        core::utf8(saved.path)));
+            },
+            [](const operations::ChangeUndone& undone) { return describeUndone(undone); },
         },
         outcome);
 }
@@ -338,7 +443,7 @@ Reply describe(const std::vector<operations::Step>& steps,
         Reply result = describe(step);
         reply.error = reply.error || result.error;
         std::ranges::move(result.blocks, std::back_inserter(reply.blocks));
-        changes += step.result && isChange(*step.result) ? 1 : 0;
+        changes += step.result && operations::isChange(*step.result) ? 1 : 0;
     }
     if (steps.back().result) {
         return reply;
@@ -363,8 +468,8 @@ Reply describe(Refusal refusal, bool allNamesKnown) {
                "models. /list and /models show the names.";
         break;
     case Refusal::Unsupported:
-        line = "Not done: this is not possible. Sentences can add, move, rotate, scale, rename and "
-               "delete objects, undo, and ask what is there; /help lists everything.";
+        line = "Not done: this is not possible. Sentences can change objects, the camera and the "
+               "settings, save a snapshot, undo, and ask what is there; /help lists everything.";
         break;
     case Refusal::Unclear:
         line =

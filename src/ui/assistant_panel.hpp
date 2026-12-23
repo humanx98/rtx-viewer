@@ -39,6 +39,7 @@ private:
     std::size_t shownText_{0};  // bytes of the answer that is being written
     bool focusInput_{false};
     bool wasHeld_{false};
+    bool focusLost_{false};  // while the button was held
 };
 
 }  // namespace rtx::ui

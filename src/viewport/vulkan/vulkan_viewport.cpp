@@ -113,7 +113,14 @@ public:
     }
     [[nodiscard]] std::uint32_t presentDeviceId() const override { return present_.deviceId(); }
     [[nodiscard]] std::expected<void, SetDeviceError> setDevice(std::uint32_t deviceId) override;
+    [[nodiscard]] bool minimized() const override {
+        int w = 0;
+        int h = 0;
+        glfwGetFramebufferSize(window_, &w, &h);
+        return w <= 0 || h <= 0;
+    }
     [[nodiscard]] bool vsync() const override { return present_.vsync(); }
+    [[nodiscard]] bool vsyncCanBeOff() const override { return present_.vsyncCanBeOff(); }
     void setVsync(bool enabled) override {
         vsync_ = enabled;
         present_.setVsync(enabled);

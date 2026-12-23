@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <span>
 #include <tuple>
 #include <type_traits>
@@ -220,7 +221,7 @@ const SceneMesh* SceneEditor::findMesh(const MeshSource& source) const {
 std::vector<SceneInstance> SceneEditor::samePlace(const SceneInstance& instance) const {
     std::vector<SceneInstance> found;
     for (const SceneInstance& other : scene_->instances()) {
-        if (other.id != instance.id &&
+        if (other.id != instance.id && other.visible &&
             glm::length(other.transform.position - instance.transform.position) <= kSamePlace) {
             found.push_back(other);
         }
@@ -243,8 +244,13 @@ const Aabb& SceneEditor::boundsOf(const SceneInstance& instance) const {
 
 void SceneEditor::record(UndoStep step) {
     step.group = group_;
+    if (!whole_.empty()) {
+        step.what = whole_;
+        step.partOfWhole = true;
+    }
+    step.number = ++lastNumber_;
     history_.push_back(std::move(step));
-    if (history_.size() <= kUndoDepth) {
+    if (undoSteps() <= kUndoDepth) {
         return;
     }
     // A group is never taken back in part.
@@ -252,6 +258,26 @@ void SceneEditor::record(UndoStep step) {
     do {
         history_.pop_front();
     } while (oldest != kNoGroup && !history_.empty() && history_.front().group == oldest);
+}
+
+std::uint64_t SceneEditor::recordOutside(std::string what, std::any before, Belongs belongs) {
+    const UndoGroup group = group_;
+    std::string whole = whole_;
+    if (belongs == Belongs::Alone) {
+        endGroup();
+    }
+    record({.what = std::move(what), .change = Outside{.before = std::move(before)}});
+    group_ = group;
+    whole_ = std::move(whole);
+    return lastNumber_;
+}
+
+const std::any* SceneEditor::outsideToUndo() const noexcept {
+    if (history_.empty()) {
+        return nullptr;
+    }
+    const auto* outside = std::get_if<Outside>(&history_.back().change);
+    return outside == nullptr ? nullptr : &outside->before;
 }
 
 std::size_t SceneEditor::undoSteps() const noexcept {
@@ -271,8 +297,10 @@ SceneEditor::Status SceneEditor::insert(SceneMesh mesh,
     if (auto added = mirror_->addMesh(mesh); !added) {
         return added;
     }
-    if (!instances.empty()) {
-        if (auto added = mirror_->addInstances(instances); !added) {
+    std::vector<SceneInstance> visible;
+    std::ranges::copy_if(instances, std::back_inserter(visible), &SceneInstance::visible);
+    if (!visible.empty()) {
+        if (auto added = mirror_->addInstances(visible); !added) {
             std::ignore = mirror_->removeMesh(mesh.id);  // the first error is reported
             return added;
         }
@@ -285,11 +313,24 @@ SceneEditor::Status SceneEditor::insert(SceneMesh mesh,
 }
 
 SceneEditor::Status SceneEditor::insert(const SceneInstance& instance) {
-    if (auto added = mirror_->addInstances(std::span{&instance, 1}); !added) {
-        return added;
+    if (instance.visible) {
+        if (auto added = mirror_->addInstances(std::span{&instance, 1}); !added) {
+            return added;
+        }
     }
     scene_->insert(instance);
     return {};
+}
+
+SceneEditor::Status SceneEditor::mirrorChange(const SceneInstance& now, const SceneInstance& next) {
+    if (now.visible && next.visible) {
+        return now.placement == next.placement ? Status{}
+                                               : mirror_->setPlacement(next.id, next.placement);
+    }
+    if (now.visible) {
+        return mirror_->removeInstance(next.id);
+    }
+    return next.visible ? mirror_->addInstances(std::span{&next, 1}) : Status{};
 }
 
 std::expected<AddedMesh, core::Error> SceneEditor::addMesh(const std::string& name,
@@ -361,13 +402,70 @@ std::expected<SceneInstance, core::Error> SceneEditor::remove(InstanceId id) {
     if (!removed) {
         return removed;
     }
-    if (auto result = mirror_->removeInstance(id); !result) {
-        return std::unexpected(std::move(result.error()));
+    if (removed->visible) {
+        if (auto result = mirror_->removeInstance(id); !result) {
+            return std::unexpected(std::move(result.error()));
+        }
     }
     (void)scene_->remove(id);
     record({.what = "delete instance " + label(*removed),
             .change = InstanceRemoved{.instance = *removed}});
     return removed;
+}
+
+std::expected<ClearedScene, core::Error> SceneEditor::clear() {
+    const ClearedScene cleared{.meshes = scene_->meshes().size(),
+                               .instances = scene_->instances().size()};
+    if (cleared.meshes == 0) {
+        return cleared;
+    }
+    const auto plural = [](std::size_t count, std::string_view one, std::string_view several) {
+        return std::format("{} {}", count, count == 1 ? one : several);
+    };
+    const UndoGroup group = group_;
+    std::string whole = std::exchange(
+        whole_, std::format("clear the scene: {}, {}", plural(cleared.meshes, "mesh", "meshes"),
+                            plural(cleared.instances, "instance", "instances")));
+    if (group_ == kNoGroup) {
+        group_ = newGroup();
+    }
+    // The history does not keep geometry, but a failure in the middle has to be taken back.
+    std::vector<std::shared_ptr<const Mesh>> removed;
+    std::optional<core::Error> problem;
+    while (!scene_->empty() && !problem) {
+        const SceneMesh& last = scene_->meshes().back();
+        removed.push_back(last.geometry);
+        if (auto result = remove(last.id); !result) {
+            removed.pop_back();
+            problem = std::move(result.error());
+        }
+    }
+    group_ = group;
+    whole_ = std::move(whole);
+    if (!problem) {
+        return cleared;
+    }
+    while (!removed.empty()) {
+        std::ignore = undo(std::move(removed.back()));  // the first error is reported
+        removed.pop_back();
+    }
+    return std::unexpected(std::move(*problem));
+}
+
+std::expected<SceneInstance, core::Error> SceneEditor::setVisible(InstanceId id, bool visible) {
+    const auto before = instance(id);
+    if (!before || before->visible == visible) {
+        return before;
+    }
+    SceneInstance after = *before;
+    after.visible = visible;
+    if (auto result = mirrorChange(*before, after); !result) {
+        return std::unexpected(std::move(result.error()));
+    }
+    (void)scene_->replace(after);
+    record({.what = std::format("{} {}", visible ? "show" : "hide", label(*before)),
+            .change = InstanceChanged{.before = *before}});
+    return after;
 }
 
 std::expected<std::string, core::Error> SceneEditor::rename(ObjectId id, std::string_view name) {
@@ -405,7 +503,7 @@ SceneEditor::place(const SceneInstance& before, SceneInstance after, std::string
     if (auto checked = check(after.transform); !checked) {
         return std::unexpected(std::move(checked.error()));
     }
-    if (auto result = mirror_->setPlacement(after.id, after.placement); !result) {
+    if (auto result = mirrorChange(before, after); !result) {
         return std::unexpected(std::move(result.error()));
     }
     (void)scene_->replace(after);
@@ -515,8 +613,10 @@ SceneEditor::Status SceneEditor::revert(const MeshAdded& added) {
 }
 
 SceneEditor::Status SceneEditor::revert(const InstanceAdded& added) {
-    if (auto result = mirror_->removeInstance(added.id); !result) {
-        return result;
+    if (const SceneInstance* now = scene_->find(added.id); now != nullptr && now->visible) {
+        if (auto result = mirror_->removeInstance(added.id); !result) {
+            return result;
+        }
     }
     (void)scene_->remove(added.id);
     return {};
@@ -529,8 +629,8 @@ SceneEditor::Status SceneEditor::revert(const InstanceRemoved& removed) {
 SceneEditor::Status SceneEditor::revert(const InstanceChanged& changed) {
     const SceneInstance& before = changed.before;
     const SceneInstance* now = scene_->find(before.id);
-    if (now != nullptr && now->placement != before.placement) {
-        if (auto result = mirror_->setPlacement(before.id, before.placement); !result) {
+    if (now != nullptr) {
+        if (auto result = mirrorChange(*now, before); !result) {
             return result;
         }
     }
@@ -541,6 +641,10 @@ SceneEditor::Status SceneEditor::revert(const InstanceChanged& changed) {
 SceneEditor::Status SceneEditor::revert(const MeshRenamed& renamed) {
     (void)scene_->rename(renamed.id, renamed.before);
     return {};
+}
+
+SceneEditor::Status SceneEditor::revert(const Outside& /*outside*/) {
+    return {};  // the caller has done it
 }
 
 std::expected<bool, core::Error> SceneEditor::revert(const MeshRemoved& removed,
@@ -590,8 +694,11 @@ std::expected<UndoneChange, core::Error> SceneEditor::undo(std::shared_ptr<const
     }
     const UndoStep& step = history_.back();
     const UndoGroup group = step.group;
-    UndoneChange undone{
-        .what = step.what, .stepsLeft = 0, .changedSource = {}, .groupContinues = false};
+    UndoneChange undone{.what = step.what,
+                        .partOfWhole = step.partOfWhole,
+                        .stepsLeft = 0,
+                        .changedSource = {},
+                        .groupContinues = false};
     const Status reverted = std::visit(
         [&]<class T>(const T& change) -> Status {
             if constexpr (std::is_same_v<T, MeshRemoved>) {

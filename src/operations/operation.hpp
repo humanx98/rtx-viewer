@@ -1,5 +1,8 @@
 #pragma once
 
+#include "operations/settings.hpp"
+#include "render/render_stats.hpp"
+#include "scene/camera.hpp"
 #include "scene/mesh.hpp"
 #include "scene/mesh_source.hpp"
 #include "scene/model_catalog.hpp"
@@ -17,8 +20,9 @@
 #include <variant>
 #include <vector>
 
-// Everything that can be asked about the scene or changed in it, as plain data. Text commands and
-// the language model create these (specs/010-scene-commands/data-model.md). `mesh`, `instance` and
+// Everything that can be asked about scene, camera and settings or changed in them, as plain data.
+// Text commands and the language models create these (specs/010-scene-commands/data-model.md and
+// specs/013-viewer-control/data-model.md). `mesh`, `instance` and
 // `object` (either) are references as SceneEditor::resolve() takes them: "lucy", "#3" or "3".
 namespace rtx::operations {
 
@@ -33,6 +37,8 @@ struct DescribeInstance {
     std::string instance;
 };
 struct ListModels {};
+struct DescribeSettings {};
+struct DescribeCamera {};
 
 // --- Changing ---
 // Loads a model; it appears as the first instance. Changes nothing when it is loaded already.
@@ -82,11 +88,57 @@ struct SetMatrix {
     std::string instance;
     glm::mat4 matrix{1.0F};  // from the mesh's own coordinates to the scene
 };
+// Removes all meshes and instances. Camera and settings stay.
+struct ClearScene {};
+// Takes an instance out of the picture, or brings it back. It keeps its place and its mesh.
+struct SetVisible {
+    std::string instance;
+    bool visible{true};
+};
+// The value as text, see findChoice().
+struct ChangeSetting {
+    Setting setting{Setting::Pause};
+    std::string value;
+};
+// The camera at this point; it looks at the same target.
+struct PlaceCamera {
+    glm::vec3 position{0.0F};
+};
+struct LookAt {
+    glm::vec3 point{0.0F};
+};
+// The camera goes around its target, to its right and up. Degrees.
+struct Orbit {
+    float right{0.0F};
+    float up{0.0F};
+};
+struct ChangeDistance {
+    static constexpr float kDefaultFactor = 1.5F;
+    bool closer{true};
+    float factor{kDefaultFactor};  // at least 1
+};
+struct ViewFrom {
+    scene::FixedView view{scene::FixedView::Front};
+};
+// Shows all of a mesh (its visible instances) or of an instance, from the same direction.
+struct FrameObject {
+    std::string object;
+};
+struct ResetCamera {};
 struct Undo {};
 
-using Operation = std::variant<ListScene, DescribeObject, DescribeInstance, ListModels, AddMesh,
-                               AddInstance, AddObject, DeleteInstance, DeleteMesh, RenameObject,
-                               ChangePosition, ChangeRotation, ChangeScale, SetMatrix, Undo>;
+// --- Files ---
+// A new PNG of the Viewport in the folder for snapshots; nothing that undo takes back.
+struct SaveSnapshot {
+    std::optional<std::string> name;  // default: date and time
+};
+
+using Operation =
+    std::variant<ListScene, DescribeObject, DescribeInstance, ListModels, DescribeSettings,
+                 DescribeCamera, AddMesh, AddInstance, AddObject, DeleteInstance, DeleteMesh,
+                 RenameObject, ChangePosition, ChangeRotation, ChangeScale, SetMatrix, ClearScene,
+                 SetVisible, ChangeSetting, PlaceCamera, LookAt, Orbit, ChangeDistance, ViewFrom,
+                 FrameObject, ResetCamera, Undo, SaveSnapshot>;
 
 // --- Results ---
 struct MeshSummary {
@@ -99,6 +151,7 @@ struct InstanceSummary {
     std::string name;
     scene::Transform transform;
     bool transformExact{true};  // false: skew, rotation and scale are approximate
+    bool visible{true};
 };
 
 struct SceneList {
@@ -158,16 +211,64 @@ struct InstancePlaced {
     PlacementPart part{PlacementPart::Position};
     bool skewRemoved{false};
 };
+struct SettingsDescription {
+    std::vector<SettingInfo> settings;
+    render::StatsSnapshot stats;
+};
+struct CameraDescription {
+    glm::vec3 position{0.0F};
+    glm::vec3 target{0.0F};
+    float distance{0.0F};
+    float yaw{0.0F};    // degrees; 0: from the front, 90: from the right
+    float pitch{0.0F};  // degrees above the target
+};
+struct SceneCleared {
+    std::size_t meshes{0};
+    std::size_t instances{0};
+};
+struct VisibilitySet {
+    InstanceSummary instance;
+    bool changed{true};  // false: it was so already
+};
+struct SettingChanged {
+    SettingInfo setting;  // as it is now
+    std::string before;
+    bool changed{true};  // false: it was set already
+    // Others that are different now because of it.
+    std::vector<SettingInfo> consequences;
+};
+struct CameraMoved {
+    CameraDescription camera;
+    bool changed{true};
+    bool pitchLimited{false};
+    bool targetMoved{false};  // the camera was put at its target
+    // Framing an instance that is hidden.
+    std::optional<std::string> hidden;
+};
+struct SnapshotSaved {
+    std::filesystem::path path;
+    std::uint32_t width{0};
+    std::uint32_t height{0};
+};
 struct ChangeUndone {
     std::string what;        // several changes: separated by commas, the newest first
     std::size_t changes{1};  // more than one for a batch
+    // Settings that could not be brought back, with the reason. They are left as they are.
+    std::vector<std::string> problems;
     std::size_t stepsLeft{0};
     // Set when a deleted mesh came back with new content because its source has changed.
     std::optional<scene::MeshSource> changedSource;
 };
 
-using Outcome = std::variant<SceneList, MeshDescription, InstanceDescription, ModelList, MeshAdded,
-                             MeshAlreadyLoaded, InstanceAdded, InstanceDeleted, MeshDeleted,
-                             ObjectRenamed, InstancePlaced, ChangeUndone>;
+using Outcome =
+    std::variant<SceneList, MeshDescription, InstanceDescription, ModelList, SettingsDescription,
+                 CameraDescription, MeshAdded, MeshAlreadyLoaded, InstanceAdded, InstanceDeleted,
+                 MeshDeleted, ObjectRenamed, InstancePlaced, SceneCleared, VisibilitySet,
+                 SettingChanged, CameraMoved, ChangeUndone, SnapshotSaved>;
+
+// Nothing is changed by it, whatever its result is.
+[[nodiscard]] bool onlyReads(const Operation& operation) noexcept;
+// Something that undo can take back.
+[[nodiscard]] bool isChange(const Outcome& outcome) noexcept;
 
 }  // namespace rtx::operations

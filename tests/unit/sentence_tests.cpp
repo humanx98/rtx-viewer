@@ -2,6 +2,7 @@
 #include "assistant/sentence_chat.hpp"
 #include "assistant/simple_mode.hpp"
 #include "fake_mirror.hpp"
+#include "fake_viewer.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -48,8 +49,9 @@ struct Fixture {
     rtx::scene::Scene scene;
     FakeMirror mirror;
     rtx::scene::SceneEditor editor{scene, mirror};
+    FakeViewer viewer;
     int loads{0};
-    ops::SceneOperations operations{editor,
+    ops::SceneOperations operations{editor, viewer,
                                     rtx::scene::ModelCatalog{{.assets = "missing-folder",
                                                               .samples = RTX_TEST_DATA_DIR,
                                                               .sampleNames = {"cube", "lucy"},
@@ -304,4 +306,74 @@ TEST_CASE("A sentence waits for earlier operations", "[sentences]") {
     f.chat.update();
     REQUIRE(f.model->questions.size() == 1);
     CHECK(f.model->questions[0].turns[1].text.contains("mesh cube: cube_1"));
+}
+
+TEST_CASE("Sentences reach camera, settings and visibility", "[sentences]") {
+    Fixture f;
+    const auto operations = [](const std::string& list) {
+        return std::get<std::vector<ops::Operation>>(
+            parseUnderstood(R"({"operations":[)" + list + "]}").value());
+    };
+    const std::vector<std::pair<const char*, const char*>> expected{
+        {R"({"op":"delete_everything"})", "/clear"},
+        {R"({"op":"hide","instance":"lucy"})", "/hide lucy"},
+        {R"({"op":"show","instance":"lucy"})", "/show lucy"},
+        {R"({"op":"camera_view","side":"top"})", "/camera top"},
+        {R"({"op":"camera_frame","object":"lucy"})", "/camera frame lucy"},
+        {R"({"op":"camera_closer","factor":2})", "/camera closer 2"},
+        {R"({"op":"camera_farther","factor":2})", "/camera farther 2"},
+        {R"({"op":"camera_orbit","right":-20,"up":0})", "/camera orbit -20"},
+        {R"({"op":"camera_position","x":1,"y":2,"z":3})", "/camera position 1 2 3"},
+        {R"({"op":"camera_look_at","x":1,"y":2,"z":3})", "/camera look 1 2 3"},
+        {R"({"op":"camera_reset"})", "/camera reset"},
+        {R"({"op":"show_camera"})", "/camera"},
+        {R"({"op":"pause"})", "/pause"},
+        {R"({"op":"resume"})", "/resume"},
+        {R"({"op":"set","setting":"frames-in-flight","value":"2"})", "/set frames-in-flight 2"},
+        {R"({"op":"show_settings"})", "/settings"},
+        {R"({"op":"save_snapshot","name":""})", "/snapshot"},
+        {R"({"op":"save_snapshot","name":"вежа"})", "/snapshot вежа"}};
+    for (const auto& [answer, command] : expected) {
+        INFO(answer);
+        const auto list = operations(answer);
+        REQUIRE(list.size() == 1);
+        CHECK(formatCommand(list[0]) == command);
+    }
+    CHECK_FALSE(parseUnderstood(R"({"operations":[{"op":"camera_view","side":"corner"}]})"));
+    CHECK_FALSE(parseUnderstood(R"({"operations":[{"op":"set","setting":"x","value":"on"}]})"));
+    CHECK_FALSE(parseUnderstood(R"({"operations":[{"op":"hide"}]})"));
+
+    // The model repeats the word for the model; that is no name.
+    CHECK(formatCommand(operations(R"({"op":"add","model":"cube","name":"Cube"})")[0]) ==
+          "/add mesh cube");
+
+    CHECK_FALSE(describeNames(f.scene, {}).text.contains("Hidden"));
+    REQUIRE(f.editor.setVisible(f.scene.instances()[0].id, false));
+    CHECK(describeNames(f.scene, {}).text.ends_with("\nHidden: lucy_1"));
+}
+
+TEST_CASE("The scene is only cleared for words that can mean it", "[sentences]") {
+    for (const char* text :
+         {"Очисти сцену", "Прибери все зі сцени", "Видали усі об'єкти", "Зітри сцену",
+          "хочу порожню сцену", "о чисти сце ну", "Clear the scene", "Delete everything"}) {
+        INFO(text);
+        CHECK(canMeanClear(text));
+    }
+    for (const char* text : {"Видали це", "Дякую, все добре", "Відміни це", "Видали куб",
+                             "Поверни все як було", "Скасуй"}) {
+        INFO(text);
+        CHECK_FALSE(canMeanClear(text));
+    }
+    Fixture f;
+    const auto meshes = f.scene.meshes().size();
+    f.send("Видали це");
+    f.answer(R"({"op":"delete_everything"})");
+    f.operations.update();
+    REQUIRE(f.replies.size() == 1);
+    CHECK(f.replies[0].error);
+    CHECK(f.scene.meshes().size() == meshes);
+    f.send("Видали все");
+    f.answer(R"({"op":"delete_everything"})");
+    f.operations.update();
+    CHECK(f.scene.empty());
 }

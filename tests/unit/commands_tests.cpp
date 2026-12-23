@@ -131,7 +131,41 @@ TEST_CASE("Every listed command can be parsed", "[commands]") {
         CHECK((parseCommand(name).has_value() || parseCommand(name + " a").has_value() ||
                parseCommand(name + " a b").has_value() ||
                parseCommand(name + " mesh a").has_value() ||
+               parseCommand(name + " vsync off").has_value() ||
                parseCommand(name + " a 1 2 3").has_value()));
+    }
+}
+
+TEST_CASE("Commands for camera, settings and pictures are written as they are read", "[commands]") {
+    for (const char* text : {"/clear",
+                             "/hide a",
+                             "/show \"my object\"",
+                             "/snapshot",
+                             "/snapshot \"кіт 1\"",
+                             "/settings",
+                             "/set vsync off",
+                             "/set viewport-gpu \"RX 6800\"",
+                             "/pause",
+                             "/resume",
+                             "/camera",
+                             "/camera reset",
+                             "/camera position 1 2.5 -3",
+                             "/camera look 0 0 0",
+                             "/camera orbit 45",
+                             "/camera orbit -10 20",
+                             "/camera closer 1.5",
+                             "/camera farther 2",
+                             "/camera front",
+                             "/camera back",
+                             "/camera left",
+                             "/camera right",
+                             "/camera top",
+                             "/camera bottom",
+                             "/camera frame lucy"}) {
+        INFO(text);
+        const auto command = parseCommand(text);
+        REQUIRE(command);
+        CHECK(formatCommand(std::get<SceneCommand>(*command).operation) == text);
     }
 }
 

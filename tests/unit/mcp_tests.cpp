@@ -2,6 +2,7 @@
 #include "core/local_socket.hpp"
 #include "core/png.hpp"
 #include "fake_mirror.hpp"
+#include "fake_viewer.hpp"
 #include "mcp/external_access.hpp"
 #include "mcp/scene_tools.hpp"
 #include "mcp/server.hpp"
@@ -68,7 +69,8 @@ struct Fixture {
     rtx::scene::Scene scene;
     FakeMirror mirror;
     rtx::scene::SceneEditor editor{scene, mirror};
-    ops::SceneOperations operations{editor,
+    FakeViewer viewer;
+    ops::SceneOperations operations{editor, viewer,
                                     rtx::scene::ModelCatalog{{.assets = "missing-folder",
                                                               .samples = RTX_TEST_DATA_DIR,
                                                               .sampleNames = {"cube", "lucy"},
@@ -175,7 +177,8 @@ TEST_CASE("Every tool becomes an operation", "[mcp]") {
         }
         const std::string all =
             R"({"instance":"a","object":"a","mesh":"m","model":"m","name":"n","x":1,"y":2,"z":3,)"
-            R"("rows":[1,0,0,4,0,1,0,5,0,0,1,6]})";
+            R"("rows":[1,0,0,4,0,1,0,5,0,0,1,6],"visible":true,"setting":"vsync","value":"on",)"
+            R"("side":"top","direction":"closer"})";
         INFO(tool.name);
         CHECK(parseCall(toolCall(std::string{tool.name}, all)));
     }
@@ -188,6 +191,13 @@ TEST_CASE("Every tool becomes an operation", "[mcp]") {
     REQUIRE(matrix);
     CHECK(std::get<ops::SetMatrix>(*matrix).matrix[3] == glm::vec4{4.0F, 5.0F, 6.0F, 1.0F});
 
+    const auto closer = parseCall(toolCall("change_distance", R"({"direction":"farther"})"));
+    REQUIRE(closer);
+    CHECK_FALSE(std::get<ops::ChangeDistance>(*closer).closer);
+    CHECK(std::get<ops::ChangeDistance>(*closer).factor == 1.5F);
+    CHECK_FALSE(parseCall(toolCall("view_from", R"({"side":"corner"})")));
+    CHECK_FALSE(parseCall(toolCall("set_visible", R"({"instance":"a","visible":"yes"})")));
+    CHECK_FALSE(parseCall(toolCall("change_setting", R"({"setting":"model","value":"x"})")));
     CHECK_FALSE(parseCall(toolCall("read_file")));
     CHECK_FALSE(parseCall(toolCall("move", R"({"instance":"a","x":1,"y":2})")));
     CHECK_FALSE(parseCall(toolCall("move", R"({"instance":"a","x":"1","y":2,"z":3})")));
@@ -224,6 +234,22 @@ TEST_CASE("Calls of one message are one step for undo", "[mcp][undo]") {
     const auto undone = f.run("undo");
     CHECK(undone.text.contains(R"("changes":2)"));
     CHECK(f.scene.instances()[0].transform.position.x == 0.0F);
+}
+
+TEST_CASE("Tools for camera, settings and visibility", "[mcp]") {
+    Fixture f;
+    CHECK(f.run("set_visible", R"({"instance":"lucy","visible":false})")
+              .text.contains(R"("visible":false)"));
+    CHECK(f.run("list_scene").text.contains(R"("hidden":true)"));
+    CHECK(f.run("get_settings").text.contains(R"("setting":"shared-buffer")"));
+    CHECK(f.run("change_setting", R"({"setting":"shared-buffer","value":"off"})")
+              .text.contains("also_different_now"));
+    CHECK(f.run("change_setting", R"({"setting":"gpu","value":"integrated"})").error);
+    CHECK(f.run("view_from", R"({"side":"front"})").text.contains(R"("angle_around":0)"));
+    CHECK(f.run("get_camera").text.contains(R"("angle_up":0)"));
+    CHECK(f.run("save_snapshot", R"({"name":"..\\..\\x"})").error);
+    CHECK(f.run("clear_scene").text.contains(R"("deleted_meshes":1)"));
+    CHECK(f.scene.empty());
 }
 
 TEST_CASE("A long scene is answered in parts and without paths", "[mcp]") {

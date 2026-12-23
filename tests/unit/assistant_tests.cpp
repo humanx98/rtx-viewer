@@ -153,6 +153,58 @@ TEST_CASE("sending moves the trimmed draft to the history", "[assistant]") {
     CHECK(f.assistant->draft().text.empty());
 }
 
+TEST_CASE("Speech is sent at once only when it is wanted", "[assistant]") {
+    const Fixture f;
+    std::vector<std::string> sentences;
+    std::optional<std::string> refusal;
+    f.assistant->onSentence([&](std::string_view text) {
+        if (!refusal) {
+            sentences.emplace_back(text);
+        }
+        return refusal;
+    });
+    CHECK_FALSE(f.assistant->sendsSpeechAtOnce());
+    f.assistant->sendSpeechAtOnce(true);
+    f.assistant->draft().text = "written";
+    f.dictate(speechClip());
+    f.assistant->sendSpeechAtOnce(false);  // too late for this recording
+    f.transcriber->answer("spoken");
+    f.assistant->update(false);
+    CHECK(sentences == std::vector<std::string>{"spoken"});
+    CHECK(f.assistant->draft().text == "written");
+    CHECK(f.assistant->draft().pending.empty());
+    REQUIRE(f.assistant->history().size() == 1);
+    CHECK(std::get<Message>(f.assistant->history()[0]).phrases.size() == 1);
+
+    // Not wanted: it waits in the input field.
+    f.dictate(speechClip());
+    f.transcriber->answer("second");
+    f.assistant->update(false);
+    CHECK(sentences.size() == 1);
+    REQUIRE(f.assistant->draft().pending.size() == 1);
+
+    // Nobody can take it now: it is not lost.
+    f.assistant->sendSpeechAtOnce(true);
+    refusal = "busy";
+    f.dictate(speechClip());
+    f.transcriber->answer("third");
+    f.assistant->update(false);
+    CHECK(f.assistant->notice().error);
+    REQUIRE(f.assistant->draft().pending.size() == 2);
+    CHECK(f.assistant->draft().pending[1].text == "third");
+
+    // Another window came to the front: the user has not finished.
+    refusal.reset();
+    f.assistant->update(true);
+    f.assistant->update(false, true);
+    f.recorder->results.emplace_back(speechClip());
+    f.assistant->update(false);
+    f.transcriber->answer("fourth");
+    f.assistant->update(false);
+    CHECK(sentences.size() == 1);
+    CHECK(f.assistant->draft().pending.size() == 3);
+}
+
 TEST_CASE("Only messages that start with a slash are commands", "[assistant]") {
     Fixture f;
     std::vector<std::string> received;

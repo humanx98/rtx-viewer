@@ -1,5 +1,6 @@
 #include "mcp/scene_tools.hpp"
 
+#include "core/path_text.hpp"
 #include "scene/transform.hpp"
 
 #include <algorithm>
@@ -39,6 +40,8 @@ constexpr std::string_view kInstance =
     R"({"type":"object","properties":{"instance":{"type":"string","description":"Name or #id"}},"required":["instance"],"additionalProperties":false})";
 constexpr std::string_view kVector =
     R"({"type":"object","properties":{"instance":{"type":"string","description":"Name or #id"},"x":{"type":"number"},"y":{"type":"number"},"z":{"type":"number"}},"required":["instance","x","y","z"],"additionalProperties":false})";
+constexpr std::string_view kPoint =
+    R"({"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"z":{"type":"number"}},"required":["x","y","z"],"additionalProperties":false})";
 
 constexpr std::array kTools = {
     ToolInfo{
@@ -125,11 +128,94 @@ constexpr std::array kTools = {
                        "three rows, 12 numbers row by row.",
         .parameters =
             R"({"type":"object","properties":{"instance":{"type":"string","description":"Name or #id"},"rows":{"type":"array","items":{"type":"number"},"minItems":12,"maxItems":12}},"required":["instance","rows"],"additionalProperties":false})"},
+    ToolInfo{
+        .name = "set_visible",
+        .title = "Hide or show",
+        .description = "Takes an instance out of the picture without deleting it, or brings "
+                       "it back.",
+        .parameters =
+            R"({"type":"object","properties":{"instance":{"type":"string","description":"Name or #id"},"visible":{"type":"boolean"}},"required":["instance","visible"],"additionalProperties":false})"},
+    ToolInfo{.name = "clear_scene",
+             .title = "Clear the scene",
+             .description = "Deletes all meshes and all instances; camera and settings stay. Only "
+                            "when the user wants everything gone.",
+             .parameters = kNothing,
+             .destructive = true},
+    ToolInfo{.name = "get_camera",
+             .title = "Where the camera is",
+             .description = "Position, target, distance and angles. angle_around: 0 is a view from "
+                            "the front (+z), 90 from the right (+x); angle_up: above the target.",
+             .parameters = kNothing,
+             .readOnly = true},
+    ToolInfo{.name = "place_camera",
+             .title = "Put the camera at a point",
+             .description = "Puts the camera there; it looks at the same target as before.",
+             .parameters = kPoint},
+    ToolInfo{.name = "look_at",
+             .title = "Look at a point",
+             .description = "Turns the camera to this point; the camera stays where it is.",
+             .parameters = kPoint},
+    ToolInfo{
+        .name = "orbit_camera",
+        .title = "Move the camera around its target",
+        .description = "In degrees: 'right' moves the camera to its right, so that more of the "
+                       "right side is seen; 'up' moves it higher. Negative: left, down.",
+        .parameters =
+            R"({"type":"object","properties":{"right":{"type":"number"},"up":{"type":"number"}},"additionalProperties":false})"},
+    ToolInfo{
+        .name = "change_distance",
+        .title = "Camera closer or farther",
+        .description = "Divides (closer) or multiplies (farther) the distance to the target by "
+                       "'factor', which is at least 1; 1.5 when it is left out.",
+        .parameters =
+            R"({"type":"object","properties":{"direction":{"type":"string","enum":["closer","farther"]},"factor":{"type":"number","minimum":1}},"required":["direction"],"additionalProperties":false})"},
+    ToolInfo{
+        .name = "view_from",
+        .title = "View from a side",
+        .description = "Looks at the present target from this side of the scene, from the same "
+                       "distance.",
+        .parameters =
+            R"({"type":"object","properties":{"side":{"type":"string","enum":["front","back","left","right","top","bottom"]}},"required":["side"],"additionalProperties":false})"},
+    ToolInfo{.name = "frame_object",
+             .title = "Show all of an object",
+             .description = "Moves the camera so that a mesh with all its instances, or one "
+                            "instance, is fully visible, from the same direction. To see it from "
+                            "a side, use view_from first.",
+             .parameters = kObject},
+    ToolInfo{.name = "reset_camera",
+             .title = "Reset the camera",
+             .description = "The view that the viewer starts with.",
+             .parameters = kNothing},
+    ToolInfo{.name = "get_settings",
+             .title = "List the settings",
+             .description = "All settings with their value, the possible values and why something "
+                            "is not possible, and the frame rate.",
+             .parameters = kNothing,
+             .readOnly = true},
+    ToolInfo{
+        .name = "change_setting",
+        .title = "Change a setting",
+        .description = "pause (rendering stops, the last picture stays), vsync, shared-buffer and "
+                       "shared-semaphore are on or off; frames-in-flight is 1 or 2; backend is "
+                       "vulkan-rt, vulkan-rq or hiprt; gpu (of the renderer) and viewport-gpu take "
+                       "a part of the name, or discrete or integrated.",
+        .parameters =
+            R"({"type":"object","properties":{"setting":{"type":"string","enum":["pause","vsync","backend","gpu","viewport-gpu","shared-buffer","shared-semaphore","frames-in-flight"]},"value":{"type":"string"}},"required":["setting","value"],"additionalProperties":false})"},
+    ToolInfo{
+        .name = "save_snapshot",
+        .title = "Save a snapshot",
+        .description = "Saves the picture of the viewport as a PNG file for the user, in the "
+                       "folder of the viewer for snapshots. 'name' is a file name without folder; "
+                       "without it the file gets date and time. Never replaces a file. Only when "
+                       "the user wants a file; to look at the scene use take_snapshot.",
+        .parameters =
+            R"({"type":"object","properties":{"name":{"type":"string"}},"additionalProperties":false})"},
     ToolInfo{.name = "undo",
              .title = "Undo",
              .description = "Takes back what the present message has changed so far; when that is "
-                            "nothing, what the message or command before it changed. The answer "
-                            "names what was taken back.",
+                            "nothing, the last change before it, whatever it was: the scene, the "
+                            "camera (also by mouse) or a setting. The answer names what was taken "
+                            "back.",
              .parameters = kNothing},
     ToolInfo{.name = kSnapshotTool,
              .title = "Take a snapshot",
@@ -164,6 +250,37 @@ public:
         return text(name);
     }
     [[nodiscard]] float number(std::string_view name) { return number(value_->find(name), name); }
+    [[nodiscard]] float optionalNumber(std::string_view name, float otherwise) {
+        const Value* const found = value_->find(name);
+        return found == nullptr || found->isNull() ? otherwise : number(found, name);
+    }
+    [[nodiscard]] bool flag(std::string_view name) {
+        const Value* const found = value_->find(name);
+        if (found == nullptr || found->boolean() == nullptr) {
+            fail(std::format("'{}' has to be true or false", name));
+            return false;
+        }
+        return *found->boolean();
+    }
+    // The position of the text in `values`.
+    [[nodiscard]] std::size_t oneOf(std::string_view name,
+                                    std::span<const std::string_view> values) {
+        const std::string value = text(name);
+        const auto found = std::ranges::find(values, value);
+        if (found == values.end()) {
+            fail(std::format("'{}' cannot be '{}'", name, value));
+            return 0;
+        }
+        return static_cast<std::size_t>(found - values.begin());
+    }
+    [[nodiscard]] ops::Setting setting() {
+        const std::string name = text("setting");
+        const auto setting = ops::parseSetting(name);
+        if (!setting) {
+            fail(std::format("There is no setting '{}'", name));
+        }
+        return setting.value_or(ops::Setting::Pause);
+    }
     [[nodiscard]] glm::vec3 vector() { return {number("x"), number("y"), number("z")}; }
     [[nodiscard]] glm::mat4 matrix() {
         constexpr std::size_t kNumbers = 12;
@@ -236,6 +353,36 @@ private:
     return Value{static_cast<double>(objectId.value)};
 }
 
+[[nodiscard]] Value describe(const ops::SettingInfo& setting) {
+    Array possible;
+    Object notPossible;
+    for (const ops::SettingChoice& choice : setting.choices) {
+        if (choice.reason.empty()) {
+            possible.push_back(text(choice.value));
+        } else {
+            notPossible.emplace_back(choice.value, text(choice.reason));
+        }
+    }
+    Object result{{"setting", text(ops::settingName(setting.setting))},
+                  {"value", text(setting.value)}};
+    if (!setting.reason.empty()) {
+        result.emplace_back("why", text(setting.reason));
+    }
+    result.emplace_back("possible", Value{std::move(possible)});
+    if (!notPossible.empty()) {
+        result.emplace_back("not_possible", Value{std::move(notPossible)});
+    }
+    return Value{std::move(result)};
+}
+
+[[nodiscard]] Object describe(const ops::CameraDescription& camera) {
+    return {{"position", vector(camera.position)},
+            {"target", vector(camera.target)},
+            {"distance", number(camera.distance)},
+            {"angle_around", number(camera.yaw)},
+            {"angle_up", number(camera.pitch)}};
+}
+
 [[nodiscard]] Object describe(const ops::MeshSummary& mesh) {
     return {{"id", id(mesh.id)}, {"name", text(mesh.name)}, {"triangles", count(mesh.triangles)}};
 }
@@ -250,6 +397,9 @@ private:
                   {"scale", vector(instance.transform.scale)}};
     if (!instance.transformExact) {
         result.emplace_back("skew", Value{true});
+    }
+    if (!instance.visible) {
+        result.emplace_back("hidden", Value{true});
     }
     const scene::SceneInstance* const found = scene.find(instance.id);
     if (found == nullptr) {
@@ -290,6 +440,41 @@ private:
         result.emplace_back(std::move(numbers));
     }
     return Value{std::move(result)};
+}
+
+[[nodiscard]] std::optional<ops::Operation> parseCameraCall(std::string_view tool, Arguments& in) {
+    if (tool == "get_camera") {
+        return ops::DescribeCamera{};
+    }
+    if (tool == "place_camera") {
+        return ops::PlaceCamera{.position = in.vector()};
+    }
+    if (tool == "look_at") {
+        return ops::LookAt{.point = in.vector()};
+    }
+    if (tool == "orbit_camera") {
+        const float right = in.optionalNumber("right", 0.0F);
+        return ops::Orbit{.right = right, .up = in.optionalNumber("up", 0.0F)};
+    }
+    if (tool == "change_distance") {
+        constexpr std::array<std::string_view, 2> kDirections = {"closer", "farther"};
+        const bool closer = in.oneOf("direction", kDirections) == 0;
+        return ops::ChangeDistance{
+            .closer = closer,
+            .factor = in.optionalNumber("factor", ops::ChangeDistance::kDefaultFactor)};
+    }
+    if (tool == "view_from") {
+        constexpr std::array<std::string_view, 6> kSides = {"front", "back", "left",
+                                                            "right", "top",  "bottom"};
+        return ops::ViewFrom{.view = static_cast<scene::FixedView>(in.oneOf("side", kSides))};
+    }
+    if (tool == "frame_object") {
+        return ops::FrameObject{.object = in.text("object")};
+    }
+    if (tool == "reset_camera") {
+        return ops::ResetCamera{};
+    }
+    return std::nullopt;
 }
 
 template <class... Fs>
@@ -342,6 +527,18 @@ std::expected<ops::Operation, std::string> parseCall(const ToolCall& call) {
         operation = ops::SetMatrix{.instance = in.text("instance"), .matrix = in.matrix()};
     } else if (tool == "undo") {
         operation = ops::Undo{};
+    } else if (tool == "clear_scene") {
+        operation = ops::ClearScene{};
+    } else if (tool == "set_visible") {
+        operation = ops::SetVisible{.instance = in.text("instance"), .visible = in.flag("visible")};
+    } else if (tool == "get_settings") {
+        operation = ops::DescribeSettings{};
+    } else if (tool == "change_setting") {
+        operation = ops::ChangeSetting{.setting = in.setting(), .value = in.text("value")};
+    } else if (tool == "save_snapshot") {
+        operation = ops::SaveSnapshot{.name = in.optionalText("name")};
+    } else if (auto camera = parseCameraCall(tool, in); camera) {
+        operation = std::move(*camera);
     } else {
         return std::unexpected(std::format("There is no tool '{}'", tool));
     }
@@ -433,10 +630,77 @@ std::string describeOutcome(const ops::Outcome& outcome, const scene::Scene& sce
                 }
                 return json::format(Value{std::move(result)});
             },
+            [](const ops::SettingsDescription& description) {
+                Array settings;
+                for (const ops::SettingInfo& setting : description.settings) {
+                    settings.push_back(describe(setting));
+                }
+                Object result{{"settings", Value{std::move(settings)}}};
+                if (description.stats.valid) {
+                    result.emplace_back(
+                        "fps", number(static_cast<float>(std::round(description.stats.fps))));
+                    result.emplace_back("gpu_trace_ms",
+                                        number(static_cast<float>(description.stats.avgGpuMs)));
+                }
+                return json::format(Value{std::move(result)});
+            },
+            [](const ops::CameraDescription& camera) {
+                return json::format(Value{Object{{"camera", Value{describe(camera)}}}});
+            },
+            [](const ops::SceneCleared& cleared) {
+                return json::format(Value{Object{{"deleted_meshes", count(cleared.meshes)},
+                                                 {"deleted_instances", count(cleared.instances)}}});
+            },
+            [](const ops::VisibilitySet& set) {
+                return json::format(Value{Object{{"instance", text(set.instance.name)},
+                                                 {"visible", Value{set.instance.visible}},
+                                                 {"changed", Value{set.changed}}}});
+            },
+            [](const ops::SettingChanged& changed) {
+                Object result{{"now", describe(changed.setting)},
+                              {"before", text(changed.before)},
+                              {"changed", Value{changed.changed}}};
+                Array others;
+                for (const ops::SettingInfo& other : changed.consequences) {
+                    others.push_back(describe(other));
+                }
+                if (!others.empty()) {
+                    result.emplace_back("also_different_now", Value{std::move(others)});
+                }
+                return json::format(Value{std::move(result)});
+            },
+            [](const ops::CameraMoved& moved) {
+                Object result{{"camera", Value{describe(moved.camera)}},
+                              {"changed", Value{moved.changed}}};
+                if (moved.pitchLimited) {
+                    result.emplace_back("note", text("89 degrees up or down is the limit"));
+                }
+                if (moved.targetMoved) {
+                    result.emplace_back("note", text("The camera was put at its target, so it "
+                                                     "looks in the same direction as before"));
+                }
+                if (moved.hidden) {
+                    result.emplace_back("hidden", text(*moved.hidden));
+                }
+                return json::format(Value{std::move(result)});
+            },
+            [](const ops::SnapshotSaved& saved) {
+                return json::format(Value{Object{{"saved", text(core::utf8(saved.path))},
+                                                 {"width", count(saved.width)},
+                                                 {"height", count(saved.height)}}});
+            },
             [](const ops::ChangeUndone& undone) {
-                return json::format(Value{Object{{"undone", text(undone.what)},
-                                                 {"changes", count(undone.changes)},
-                                                 {"undo_steps_left", count(undone.stepsLeft)}}});
+                Object result{{"undone", text(undone.what)},
+                              {"changes", count(undone.changes)},
+                              {"undo_steps_left", count(undone.stepsLeft)}};
+                Array problems;
+                for (const std::string& problem : undone.problems) {
+                    problems.push_back(text(problem));
+                }
+                if (!problems.empty()) {
+                    result.emplace_back("not_undone", Value{std::move(problems)});
+                }
+                return json::format(Value{std::move(result)});
             },
         },
         outcome);

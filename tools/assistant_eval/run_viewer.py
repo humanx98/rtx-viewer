@@ -21,6 +21,7 @@ sys.path.insert(0, str(HERE))
 import scene_sim  # noqa: E402
 
 CUBE = HERE.parents[1] / "tests" / "data" / "cube.obj"
+RESET = ["/clear", "/camera reset", *(f"/set {setting} {value}" for setting, value in scene_sim.SETTINGS.items())]
 PER_VIEWER = 25  # phrases: an environment variable cannot be longer than 32767 characters
 
 
@@ -28,12 +29,8 @@ def script_of(cases, data):
     commands = []
     for case in cases:
         start = data["scenes"][case["scene"]]
-        commands += [*start, case["text"], "/list"]
-        # Every mesh that can be there now. Deleting a missing one is a harmless error.
-        ends = [start, *([*start, *a] for a in case.get("accept", []) if a != "none")]
-        meshes = {mesh: None for end in ends for mesh in scene_sim.build(data["models"], end).meshes}
-        commands += [f'/delete mesh "{mesh}"' for mesh in meshes]
-    return commands
+        commands += [*start, case["text"], "/list", *RESET]
+    return [*RESET, *commands]
 
 
 def answers_of(log):

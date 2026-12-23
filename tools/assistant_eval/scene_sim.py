@@ -29,12 +29,45 @@ def _rotation(degrees):
     return _matmul(z, _matmul(y, x))
 
 
+# The start of a phrase. Two frames in flight are not the default of the viewer: with them, asking for
+# one is a change, too.
+SETTINGS = {"pause": "off", "vsync": "on", "backend": "vulkan-rt", "gpu": "discrete", "viewport-gpu": "discrete",
+            "shared-buffer": "on", "shared-semaphore": "on", "frames-in-flight": "2"}
+VALUES = {"backend": ("vulkan-rt", "vulkan-rq", "hiprt"), "gpu": ("discrete",),
+          "viewport-gpu": ("discrete", "integrated"), "frames-in-flight": ("1", "2")}
+CAMERA = {"target": [0.0] * 3, "distance": 4.53, "yaw": 45.0, "pitch": 30.0, "framed": ()}
+VIEWS = {"front": (0, 0), "back": (180, 0), "left": (-90, 0), "right": (90, 0), "top": (0, 89), "bottom": (0, -89)}
+
+
+def _eye(camera):
+    yaw, pitch = math.radians(camera["yaw"]), math.radians(camera["pitch"])
+    side = [math.cos(pitch) * math.sin(yaw), math.sin(pitch), math.cos(pitch) * math.cos(yaw)]
+    return [t + camera["distance"] * s for t, s in zip(camera["target"], side)]
+
+
+def _between(target, eye):
+    """The camera at `eye` that looks at `target`."""
+    x, y, z = (e - t for e, t in zip(eye, target))
+    distance = math.sqrt(x * x + y * y + z * z)
+    if distance < 0.01:
+        raise CommandError("the camera is there")
+    return {"target": target, "distance": distance, "yaw": math.degrees(math.atan2(x, z)),
+            "pitch": max(-89.0, min(89.0, math.degrees(math.asin(y / distance)))), "framed": ()}
+
+
 class Scene:
     def __init__(self, models):
         self.models = models
         self.meshes = {}  # name -> {instance name -> placement}
+        self.settings = dict(SETTINGS)
+        self.camera = copy.deepcopy(CAMERA)
+        self.files = []  # names of saved snapshots; undo keeps them
         self.history = []
         self.queries = []
+
+    def state(self):
+        """Everything that undo brings back."""
+        return copy.deepcopy((self.meshes, self.settings, self.camera))
 
     # --- names ---
     def _mesh(self, name):
@@ -66,11 +99,12 @@ class Scene:
                 name = f"{mesh}_{number}"
             number += 1
         self.meshes[mesh][self._free(name)] = {
-            "position": [0.0] * 3, "rotation": _rotation([0, 0, 0]), "scale": [1.0] * 3, "matrix": None}
+            "position": [0.0] * 3, "rotation": _rotation([0, 0, 0]), "scale": [1.0] * 3, "matrix": None,
+            "hidden": False}
 
     # --- commands ---
     def run(self, command, record=True):
-        before = copy.deepcopy(self.meshes)
+        before = self.state()
         words = split(command)
         changed = self._apply(words[0], words[1:])
         if changed and record:
@@ -78,7 +112,7 @@ class Scene:
 
     def run_group(self, commands):
         """The commands of one sentence are one step for undo. Stops at the first error."""
-        before = copy.deepcopy(self.meshes)
+        before = self.state()
         steps = len(self.history)
         try:
             for command in commands:
@@ -97,10 +131,32 @@ class Scene:
                     self._instance(args[0])
             self.queries.append(" ".join([name.replace("/bounds", "/info"), *args]).lower())
             return False
+        if name == "/settings" or (name == "/camera" and not args):
+            self.queries.append(name)
+            return False
+        if name == "/snapshot":
+            self.files.append(args[0].lower().removesuffix(".png") if args else "")
+            return False
+        if name in ("/pause", "/resume"):
+            return self._set("pause", "on" if name == "/pause" else "off")
+        if name == "/set":
+            return self._set(args[0], args[1])
+        if name == "/camera":
+            old = copy.deepcopy(self.camera)
+            self._move_camera(args[0], args[1:])
+            return self.camera != old
+        if name in ("/hide", "/show"):
+            mesh, instance = self._instance(args[0])
+            placement, old = self.meshes[mesh][instance], self.meshes[mesh][instance]["hidden"]
+            placement["hidden"] = name == "/hide"
+            return placement["hidden"] != old
+        if name == "/clear":
+            old, self.meshes = self.meshes, {}
+            return bool(old)
         if name == "/undo":
             if not self.history:
                 raise CommandError("nothing to undo")
-            self.meshes = self.history.pop()
+            self.meshes, self.settings, self.camera = self.history.pop()
             return False
         if name == "/add" and args[0] == "mesh":
             model = next((m for m in self.models if m.lower() == args[1].lower()), None)
@@ -127,6 +183,49 @@ class Scene:
         else:
             self._place(name, args)
         return True
+
+    def _set(self, setting, value):
+        value = value.lower()
+        if setting not in self.settings or value not in VALUES.get(setting, ("on", "off")):
+            raise CommandError(f"{setting} cannot be {value}")
+        old, self.settings[setting] = self.settings[setting], value
+        return old != value
+
+    def _move_camera(self, what, args):
+        camera = self.camera
+        if what == "frame":
+            try:
+                mesh = self._mesh(args[0])
+                names = [i for i, p in self.meshes[mesh].items() if not p["hidden"]]
+            except CommandError:
+                mesh, name = self._instance(args[0])
+                names = [name]
+            if not names:
+                raise CommandError("nothing visible")
+            # The real box is not known; the names are compared.
+            places = [self.meshes[mesh][name]["position"] for name in names]
+            camera.update(target=[sum(v) / len(places) for v in zip(*places)], distance=3.0,
+                          framed=tuple(sorted(names)))
+            return
+        values = [float(a) for a in args]
+        if what == "position":
+            self.camera = _between(camera["target"], values[:3])
+        elif what == "look":
+            self.camera = _between(values[:3], _eye(camera))
+        elif what == "orbit":
+            camera["yaw"] += values[0]
+            camera["pitch"] = max(-89.0, min(89.0, camera["pitch"] + (values[1] if len(values) > 1 else 0.0)))
+        elif what in ("closer", "farther"):
+            factor = values[0] if values else 1.5
+            if factor < 1:
+                raise CommandError("the factor is below 1")
+            camera["distance"] *= factor if what == "farther" else 1 / factor
+        elif what in VIEWS:
+            camera["yaw"], camera["pitch"] = map(float, VIEWS[what])
+        elif what == "reset":
+            self.camera = copy.deepcopy(CAMERA)
+        else:
+            raise CommandError(f"no camera command {what}")
 
     def _place(self, name, args):
         mesh, instance = self._instance(args[0])
@@ -161,13 +260,20 @@ class Scene:
         if {m: set(i) for m, i in self.meshes.items()} != {m: set(i) for m, i in other.meshes.items()}:
             return False
         mine, others = self.instances(), other.instances()
-        return all(_close(mine[name], others[name]) for name in mine)
+        return (all(_close(mine[name], others[name]) for name in mine) and self.settings == other.settings
+                and self.files == other.files and _same_camera(self.camera, other.camera))
+
+
+def _same_camera(a, b):
+    turn = (a["yaw"] - b["yaw"] + 180) % 360 - 180
+    return (a["framed"] == b["framed"] and abs(turn) < 0.01 and abs(a["pitch"] - b["pitch"]) < 0.01
+            and all(abs(p - q) < 1e-3 for p, q in zip([a["distance"], *a["target"]], [b["distance"], *b["target"]])))
 
 
 def _numbers(placement):
     if placement["matrix"] is not None:
-        return placement["matrix"]
-    return [*placement["position"], *placement["scale"], *(v for row in placement["rotation"] for v in row)]
+        return [placement["hidden"], *placement["matrix"]]
+    return [placement["hidden"], *placement["position"], *placement["scale"], *(v for row in placement["rotation"] for v in row)]
 
 
 def _close(a, b):
@@ -194,12 +300,14 @@ def judge(case, scene_commands, models, result):
         return "wrong_query" if result.queries else "refused"
     if "about" in case:
         about = case["about"]
-        placement = result.instances().get(about["object"])
+        placement = result.camera if about["object"] == "camera" else result.instances().get(about["object"])
         if placement is not None:
             values = placement[about["part"]]
+            values = values if isinstance(values, list) else [values]
             inside = all(lo - 1e-6 <= v <= hi + 1e-6 for lo, v, hi in zip(about["min"], values, about["max"]))
             expected = copy.deepcopy(start)
-            expected.instances()[about["object"]][about["part"]] = values
+            changed = expected.camera if about["object"] == "camera" else expected.instances()[about["object"]]
+            changed[about["part"]] = placement[about["part"]]
             if inside and expected.same(result):
                 return "ok"
         accepted = [start]

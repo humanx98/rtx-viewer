@@ -37,6 +37,7 @@ struct SceneInstance {
     // false (a matrix with skew).
     Transform transform;
     bool transformExact{true};
+    bool visible{true};  // false: hidden by the user; the renderer does not know it
 };
 
 // Computes bounds and fingerprint.

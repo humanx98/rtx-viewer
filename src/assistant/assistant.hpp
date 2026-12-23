@@ -10,6 +10,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -54,14 +55,19 @@ public:
     Assistant(AssistantConfig config, std::unique_ptr<speech::VoiceRecorder> recorder,
               std::unique_ptr<speech::Transcriber> transcriber);
 
-    // Call once per frame. `microphoneHeld`: the record button is held down.
-    void update(bool microphoneHeld);
+    // Call once per frame. `microphoneHeld`: the record button is held down. `interrupted`: it is
+    // not, but the user has not released it; the speech is then not sent at once.
+    void update(bool microphoneHeld, bool interrupted = false);
 
     // --- Chat ---
     [[nodiscard]] Draft& draft() noexcept { return draft_; }
     // Moves the text of the draft to the history. Returns false when it is empty, or when it is a
     // sentence that cannot be taken now: it then stays in the draft with a notice.
     bool send();
+    // Speech is sent as a message of its own when the record button is released. The text in the
+    // input field stays there.
+    [[nodiscard]] bool sendsSpeechAtOnce() const noexcept { return sendSpeechAtOnce_; }
+    void sendSpeechAtOnce(bool wanted) noexcept { sendSpeechAtOnce_ = wanted; }
     [[nodiscard]] std::span<const ChatEntry> history() const noexcept { return history_; }
     // Receives every sent message that starts with `/` (after it is in the history).
     using CommandHandler = std::function<void(std::string_view)>;
@@ -80,8 +86,8 @@ public:
     }
     [[nodiscard]] bool loadingModel() const noexcept { return loading_; }
     [[nodiscard]] std::size_t recognising() const noexcept { return queued_; }
-    // Recognises a clip as if it had just been recorded.
-    void submitClip(speech::AudioClip clip);
+    // Recognises a clip as if it had just been recorded. `sendAtOnce`: see sendSpeechAtOnce().
+    void submitClip(speech::AudioClip clip, bool sendAtOnce = false);
     [[nodiscard]] const Notice& notice() const noexcept { return notice_; }
 
     // --- Settings; changes are ignored while voice input is busy ---
@@ -117,7 +123,9 @@ public:
 private:
     [[nodiscard]] speech::Engine engine() const;
     void startRecording();
-    void stopRecording();
+    void stopRecording(bool sendAtOnce);
+    // Hands a message over and adds it to the history. Returns false when it cannot be taken now.
+    bool deliver(const std::string& message, std::vector<Phrase>& phrases);
     void pollRecorder();
     void pollTranscriber();
     void pollDownload();
@@ -137,6 +145,9 @@ private:
     SentenceHandler sentenceHandler_;
     Notice notice_;
 
+    bool sendSpeechAtOnce_{false};
+    bool sendRecording_{false};    // the recording that has just ended is sent at once
+    std::deque<bool> sendQueued_;  // the same for every phrase in the transcriber
     bool held_{false};
     bool recording_{false};
     bool loading_{false};

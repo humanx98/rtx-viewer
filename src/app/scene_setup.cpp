@@ -44,8 +44,10 @@ std::vector<render::MeshInstance> renderInstances(std::span<const scene::SceneIn
     std::vector<render::MeshInstance> result;
     result.reserve(instances.size());
     for (const scene::SceneInstance& instance : instances) {
-        result.push_back(
-            {.id = instance.id, .mesh = instance.mesh, .placement = instance.placement});
+        if (instance.visible) {
+            result.push_back(
+                {.id = instance.id, .mesh = instance.mesh, .placement = instance.placement});
+        }
     }
     return result;
 }

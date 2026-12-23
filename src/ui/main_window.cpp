@@ -340,9 +340,10 @@ void MainWindow::drawPauseButton(const UiState& state, UiActions& actions) {
     }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", state.paused ? "Continues rendering."
-                                             : "Stops rendering; the last frame stays visible.\n"
-                                               "The camera does not move while paused.");
+        ImGui::SetTooltip("%s", state.paused
+                                    ? "Continues rendering."
+                                    : "Stops rendering; the last frame stays visible.\n"
+                                      "Mouse and keys do not move the camera while paused.");
     }
     if (state.paused) {
         ImGui::SameLine();

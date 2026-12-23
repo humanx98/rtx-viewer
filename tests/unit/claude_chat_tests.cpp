@@ -1,6 +1,7 @@
 #include "assistant/claude_chat.hpp"
 #include "core/local_http.hpp"
 #include "fake_mirror.hpp"
+#include "fake_viewer.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -49,7 +50,8 @@ struct Fixture {
     rtx::scene::Scene scene;
     FakeMirror mirror;
     rtx::scene::SceneEditor editor{scene, mirror};
-    ops::SceneOperations operations{editor,
+    FakeViewer viewer;
+    ops::SceneOperations operations{editor, viewer,
                                     rtx::scene::ModelCatalog{{.assets = "missing-folder",
                                                               .samples = RTX_TEST_DATA_DIR,
                                                               .sampleNames = {"cube", "lucy"},

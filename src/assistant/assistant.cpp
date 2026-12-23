@@ -55,7 +55,15 @@ bool Assistant::send() {
     if (text.empty()) {
         return false;
     }
-    const std::string message{text};
+    if (!deliver(std::string{text}, draft_.phrases)) {
+        return false;
+    }
+    draft_.text.clear();
+    draft_.phrases.clear();
+    return true;
+}
+
+bool Assistant::deliver(const std::string& message, std::vector<Phrase>& phrases) {
     if (sentenceHandler_ && !isCommand(message)) {
         if (auto problem = sentenceHandler_(message); problem) {
             warn(std::move(*problem));
@@ -63,9 +71,7 @@ bool Assistant::send() {
         }
         notice_ = {};
     }
-    history_.emplace_back(Message{.text = message, .phrases = std::move(draft_.phrases)});
-    draft_.text.clear();
-    draft_.phrases.clear();
+    history_.emplace_back(Message{.text = message, .phrases = std::move(phrases)});
     if (commandHandler_ && isCommand(message)) {
         commandHandler_(message);
     }
@@ -105,18 +111,19 @@ void Assistant::startRecording() {
     transcriber_->prepare(engine());
 }
 
-void Assistant::stopRecording() {
+void Assistant::stopRecording(bool sendAtOnce) {
+    sendRecording_ = sendAtOnce;
     recorder_->stop();
     recording_ = false;
 }
 
-void Assistant::update(bool microphoneHeld) {
+void Assistant::update(bool microphoneHeld, bool interrupted) {
     if (microphoneHeld && !held_ && !recording_ && canRecord()) {
         startRecording();
     } else if (!microphoneHeld && recording_) {
-        stopRecording();
+        stopRecording(sendSpeechAtOnce_ && !interrupted);
     } else if (recording_ && recorder_->status().seconds >= speech::kMaxClipSeconds) {
-        stopRecording();
+        stopRecording(false);  // the user has not finished: the text can be continued
         inform("The recording reached its limit of 2 minutes");
     }
     held_ = microphoneHeld;
@@ -138,15 +145,16 @@ void Assistant::pollRecorder() {
         if (recorder_->status().state == speech::VoiceRecorder::State::Idle) {
             recording_ = false;  // also when the microphone disappeared while the button is held
         }
+        const bool sendAtOnce = std::exchange(sendRecording_, false);
         if (!*result) {
             warn(result->error().message);
             continue;
         }
-        submitClip(std::move(**result));
+        submitClip(std::move(**result), sendAtOnce);
     }
 }
 
-void Assistant::submitClip(speech::AudioClip clip) {
+void Assistant::submitClip(speech::AudioClip clip, bool sendAtOnce) {
     switch (speech::judgeClip(clip)) {
     case speech::ClipVerdict::TooShort:
         inform("Too short: hold the button while you speak");
@@ -158,6 +166,7 @@ void Assistant::submitClip(speech::AudioClip clip) {
         break;
     }
     ++queued_;
+    sendQueued_.push_back(sendAtOnce);
     transcriber_->transcribe({.clip = std::move(clip),
                               .engine = engine(),
                               .language = config_.language,
@@ -185,6 +194,7 @@ void Assistant::pollTranscriber() {
                        [&](T::Finished& done) { finished(std::move(done.transcript)); },
                        [&](const T::Failed& failed) {
                            --queued_;
+                           sendQueued_.pop_front();
                            warn(failed.error.message);
                        },
                    },
@@ -194,6 +204,8 @@ void Assistant::pollTranscriber() {
 
 void Assistant::finished(speech::Transcript transcript) {
     --queued_;
+    const bool sendAtOnce = sendQueued_.front();
+    sendQueued_.pop_front();
     if (transcript.promptTokens > transcript.promptLimit) {
         vocabularyProblem_ =
             std::format("The vocabulary is too long ({} of {} tokens): its first terms are ignored",
@@ -219,6 +231,13 @@ void Assistant::finished(speech::Transcript transcript) {
         summary += std::format(" ({})", fallbackReason_);
     }
     inform(std::move(summary));
+    if (sendAtOnce) {
+        std::vector<Phrase> phrases{phrase};
+        if (deliver(transcript.text, phrases)) {
+            return;
+        }
+        // The notice says why; the text waits in the input field.
+    }
     draft_.pending.push_back({.text = std::move(transcript.text), .phrase = std::move(phrase)});
 }
 

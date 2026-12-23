@@ -1,11 +1,18 @@
 #include "operations/scene_operations.hpp"
 
+#include "operations/snapshot_file.hpp"
 #include "scene/names.hpp"
 #include "scene/transform.hpp"
 
+#include <glm/gtc/constants.hpp>
+
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
 #include <format>
 #include <ranges>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -22,7 +29,57 @@ namespace {
     });
 }
 
+[[nodiscard]] CameraDescription summarize(const scene::OrbitCamera& camera) {
+    return {.position = camera.eye(),
+            .target = camera.target,
+            .distance = camera.distance,
+            .yaw = glm::degrees(std::remainder(camera.yaw, glm::two_pi<float>())),
+            .pitch = glm::degrees(camera.pitch)};
+}
+
+[[nodiscard]] std::chrono::local_seconds localTime() {
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    try {
+        return std::chrono::current_zone()->to_local(now);
+    } catch (const std::runtime_error&) {  // the system has no data about time zones
+        return std::chrono::local_seconds{now.time_since_epoch()};
+    }
+}
+
+constexpr std::array<std::string_view, 6> kViewNames = {"the front", "the back", "the left",
+                                                        "the right", "above",    "below"};
+
 }  // namespace
+
+bool onlyReads(const Operation& operation) noexcept {
+    return std::holds_alternative<ListScene>(operation) ||
+           std::holds_alternative<ListModels>(operation) ||
+           std::holds_alternative<DescribeObject>(operation) ||
+           std::holds_alternative<DescribeInstance>(operation) ||
+           std::holds_alternative<DescribeSettings>(operation) ||
+           std::holds_alternative<DescribeCamera>(operation);
+}
+
+bool isChange(const Outcome& outcome) noexcept {
+    if (const auto* cleared = std::get_if<SceneCleared>(&outcome); cleared != nullptr) {
+        return cleared->meshes > 0;
+    }
+    if (const auto* visibility = std::get_if<VisibilitySet>(&outcome); visibility != nullptr) {
+        return visibility->changed;
+    }
+    if (const auto* setting = std::get_if<SettingChanged>(&outcome); setting != nullptr) {
+        return setting->changed;
+    }
+    if (const auto* camera = std::get_if<CameraMoved>(&outcome); camera != nullptr) {
+        return camera->changed;
+    }
+    return std::holds_alternative<MeshAdded>(outcome) ||
+           std::holds_alternative<InstanceAdded>(outcome) ||
+           std::holds_alternative<InstanceDeleted>(outcome) ||
+           std::holds_alternative<MeshDeleted>(outcome) ||
+           std::holds_alternative<ObjectRenamed>(outcome) ||
+           std::holds_alternative<InstancePlaced>(outcome);
+}
 
 MeshSummary summarize(const scene::SceneMesh& mesh) {
     return {.id = mesh.id, .name = mesh.name, .triangles = mesh.geometry->triangleCount()};
@@ -32,7 +89,8 @@ InstanceSummary summarize(const scene::SceneInstance& instance) {
     return {.id = instance.id,
             .name = instance.name,
             .transform = instance.transform,
-            .transformExact = instance.transformExact};
+            .transformExact = instance.transformExact,
+            .visible = instance.visible};
 }
 
 std::vector<InstanceSummary> summarize(const std::vector<scene::SceneInstance>& instances) {
@@ -44,9 +102,10 @@ std::vector<InstanceSummary> summarize(const std::vector<scene::SceneInstance>& 
     return result;
 }
 
-SceneOperations::SceneOperations(scene::SceneEditor& editor, scene::ModelCatalog catalog,
-                                 StartLoading startLoading)
-    : editor_(&editor), catalog_(std::move(catalog)), startLoading_(std::move(startLoading)) {}
+SceneOperations::SceneOperations(scene::SceneEditor& editor, Viewer& viewer,
+                                 scene::ModelCatalog catalog, StartLoading startLoading)
+    : editor_(&editor), viewer_(&viewer), catalog_(std::move(catalog)),
+      startLoading_(std::move(startLoading)) {}
 
 void SceneOperations::submit(Operation operation, Callback done) {
     queue_.push_back({.operations = {std::move(operation)},
@@ -97,10 +156,14 @@ void SceneOperations::startNext() {
         startUndo();
         return;
     }
+    if (const auto* change = std::get_if<ChangeSetting>(&operation); change != nullptr) {
+        startChanging(*change);
+        return;
+    }
     finish(std::visit(
         [&]<class T>(const T& other) -> Result {
             if constexpr (std::is_same_v<T, AddMesh> || std::is_same_v<T, AddObject> ||
-                          std::is_same_v<T, Undo>) {
+                          std::is_same_v<T, Undo> || std::is_same_v<T, ChangeSetting>) {
                 std::unreachable();
             } else {
                 return run(other);
@@ -119,6 +182,10 @@ void SceneOperations::finish(Result result) {
     }
     const bool last = !result || active_->steps.size() == active_->operations.size();
     active_->steps.back().result = std::move(result);
+    for (ByHand& change : std::exchange(byHand_, {})) {
+        editor_->recordOutside(std::move(change.what), std::move(change.before),
+                               scene::SceneEditor::Belongs::Alone);
+    }
     if (!last) {
         return;  // update() goes on
     }
@@ -195,6 +262,7 @@ void SceneOperations::startAdding(const AddMesh& add) {
 
 void SceneOperations::startUndo() {
     undone_.reset();
+    movement_.reset();  // the next movement is a new step
     continueUndo(std::nullopt);
 }
 
@@ -205,6 +273,13 @@ void SceneOperations::continueUndo(std::optional<Result> result) {
             loading_ = Loading{.name = {}, .source = *source};
             startLoading_(*source);
             return;
+        }
+        if (const std::any* before = editor_->outsideToUndo(); before != nullptr) {
+            result = undoOutside(*before);
+            if (applying_) {
+                return;
+            }
+            continue;
         }
         result = undo(nullptr);
     }
@@ -368,23 +443,316 @@ Result SceneOperations::run(const SetMatrix& operation) {
 }
 
 std::optional<Result> SceneOperations::undo(std::shared_ptr<const scene::Mesh> mesh) {
-    auto undone = editor_->undo(std::move(mesh));
-    if (!undone) {
-        return std::unexpected(std::move(undone.error()));
+    auto change = editor_->undo(std::move(mesh));
+    if (!change) {
+        return std::unexpected(std::move(change.error()));
     }
+    return undone(std::move(*change), {});
+}
+
+std::optional<Result> SceneOperations::undone(scene::UndoneChange change, std::string problem) {
     if (!undone_) {
-        undone_ = ChangeUndone{.what = {}, .changes = 0, .stepsLeft = 0, .changedSource = {}};
+        undone_ = ChangeUndone{
+            .what = {}, .changes = 0, .problems = {}, .stepsLeft = 0, .changedSource = {}};
+        lastWhole_.clear();
     }
-    undone_->what += (undone_->changes == 0 ? "" : ", ") + undone->what;
-    ++undone_->changes;
-    undone_->stepsLeft = undone->stepsLeft;
-    if (undone->changedSource) {
-        undone_->changedSource = std::move(undone->changedSource);
+    undone_->stepsLeft = change.stepsLeft;
+    if (change.changedSource) {
+        undone_->changedSource = std::move(change.changedSource);
     }
-    if (undone->groupContinues) {
+    if (!problem.empty()) {
+        undone_->problems.push_back(std::move(problem));
+    } else if (!change.partOfWhole || change.what != lastWhole_) {
+        undone_->what += (undone_->changes == 0 ? "" : ", ") + change.what;
+        ++undone_->changes;
+    }
+    lastWhole_ = change.partOfWhole ? std::move(change.what) : std::string{};
+    if (change.groupContinues) {
         return std::nullopt;
     }
+    if (undone_->changes == 0) {
+        std::string text;
+        for (const std::string& line : undone_->problems) {
+            text += line + "\n";
+        }
+        return core::makeError(
+            core::ErrorCode::InvalidArgument,
+            std::format("{}It stays as it is; the changes before it can still be "
+                        "taken back ({} more).",
+                        text, undone_->stepsLeft));
+    }
     return Outcome{std::move(*undone_)};
+}
+
+std::optional<Result> SceneOperations::undoOutside(const std::any& before) {
+    if (const auto* camera = std::any_cast<scene::OrbitCamera>(&before); camera != nullptr) {
+        viewer_->setCamera(*camera);
+        return undo(nullptr);
+    }
+    const auto* value = std::any_cast<SettingValue>(&before);
+    if (value == nullptr) {
+        return undo(nullptr);  // nobody records anything else
+    }
+    const auto applied = viewer_->apply(*value);
+    if (!applied) {
+        applying_ = Applying{.before = *value, .undo = true, .earlier = {}};
+        return std::nullopt;
+    }
+    return settingUndone(*applied);
+}
+
+std::optional<Result> SceneOperations::settingUndone(const Viewer::Applied& result) {
+    if (!result && result.error().code == core::ErrorCode::Busy) {
+        std::string message = result.error().message;
+        if (undone_ && undone_->changes > 0) {
+            message += std::format(" {} later change(s) of the same message were taken back; undo "
+                                   "can be repeated for the rest.",
+                                   undone_->changes);
+        }
+        return core::makeError(core::ErrorCode::Busy, std::move(message));
+    }
+    auto change = editor_->undo();
+    if (!change) {
+        return std::unexpected(std::move(change.error()));
+    }
+    std::string problem;
+    if (!result) {
+        problem = std::format("This could not be taken back: {} ({}).", change->what,
+                              result.error().message);
+    }
+    return undone(std::move(*change), std::move(problem));
+}
+
+void SceneOperations::settingApplied(Viewer::Applied result) {
+    if (!applying_) {
+        return;
+    }
+    const Applying change = std::move(*applying_);
+    applying_.reset();
+    if (change.undo) {
+        continueUndo(settingUndone(result));
+    } else {
+        finish(settingChanged(change, result));
+    }
+}
+
+void SceneOperations::startChanging(const ChangeSetting& operation) {
+    const SettingsState state = viewer_->settings();
+    const SettingInfo info = describeSetting(state, operation.setting);
+    const auto choice = findChoice(state, info, operation.value);
+    if (!choice) {
+        finish(std::unexpected(choice.error()));
+        return;
+    }
+    if (choice->value == info.value) {
+        finish(SettingChanged{
+            .setting = info, .before = info.value, .changed = false, .consequences = {}});
+        return;
+    }
+    Applying change{.before = presentValue(state, choice->apply),
+                    .undo = false,
+                    .earlier = describeSettings(state)};
+    const auto applied = viewer_->apply(choice->apply);
+    if (!applied) {
+        applying_ = std::move(change);
+        return;
+    }
+    finish(settingChanged(change, *applied));
+}
+
+Result SceneOperations::settingChanged(const Applying& change, const Viewer::Applied& result) {
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+    const SettingsState state = viewer_->settings();
+    const SettingValue now = presentValue(state, change.before);
+    const Setting setting = changedSetting(change.before, now);
+    editor_->recordOutside(describeChange(state, change.before, now), change.before);
+    SettingChanged changed{.setting = describeSetting(state, setting),
+                           .before = {},
+                           .changed = true,
+                           .consequences = {}};
+    for (const SettingInfo& earlier : change.earlier) {
+        if (earlier.setting == setting) {
+            changed.before = earlier.value;
+            continue;
+        }
+        SettingInfo other = describeSetting(state, earlier.setting);
+        if (other.value != earlier.value) {
+            changed.consequences.push_back(std::move(other));
+        }
+    }
+    return changed;
+}
+
+bool SceneOperations::undoing() const noexcept {
+    return active_ != nullptr && !active_->steps.empty() &&
+           std::holds_alternative<Undo>(active_->steps.back().operation);
+}
+
+void SceneOperations::cameraMovedByHand(const scene::OrbitCamera& before) {
+    if (undoing()) {
+        byHand_.push_back({.what = "camera movement", .before = before});
+    } else if (!movement_ || !editor_->isNewest(*movement_)) {
+        movement_ =
+            editor_->recordOutside("camera movement", before, scene::SceneEditor::Belongs::Alone);
+    }
+}
+
+void SceneOperations::settingChangedByHand(const SettingValue& before) {
+    const SettingsState state = viewer_->settings();
+    const SettingValue now = presentValue(state, before);
+    if (sameValue(before, now)) {
+        return;
+    }
+    if (undoing()) {
+        byHand_.push_back({.what = describeChange(state, before, now), .before = before});
+    } else {
+        editor_->recordOutside(describeChange(state, before, now), before,
+                               scene::SceneEditor::Belongs::Alone);
+    }
+}
+
+Result SceneOperations::run(const DescribeSettings& /*operation*/) const {
+    const SettingsState state = viewer_->settings();
+    return SettingsDescription{.settings = describeSettings(state), .stats = state.stats};
+}
+
+Result SceneOperations::run(const DescribeCamera& /*operation*/) const {
+    return summarize(viewer_->camera());
+}
+
+Result SceneOperations::run(const ClearScene& /*operation*/) {
+    return editor_->clear().transform([](const scene::ClearedScene& cleared) -> Outcome {
+        return SceneCleared{.meshes = cleared.meshes, .instances = cleared.instances};
+    });
+}
+
+Result SceneOperations::run(const SetVisible& operation) {
+    const auto id = editor_->resolveInstance(operation.instance);
+    if (!id) {
+        return std::unexpected(id.error());
+    }
+    const bool before = editor_->scene().find(*id)->visible;
+    return editor_->setVisible(*id, operation.visible)
+        .transform([&](const scene::SceneInstance& instance) -> Outcome {
+            return VisibilitySet{.instance = summarize(instance),
+                                 .changed = before != operation.visible};
+        });
+}
+
+Result SceneOperations::move(std::expected<scene::CameraMove, core::Error> move, std::string what) {
+    if (!move) {
+        return std::unexpected(std::move(move.error()));
+    }
+    const scene::OrbitCamera before = viewer_->camera();
+    const bool changed = move->camera != before;
+    if (changed) {
+        viewer_->setCamera(move->camera);
+        editor_->recordOutside(std::move(what), before);
+    }
+    return CameraMoved{.camera = summarize(move->camera),
+                       .changed = changed,
+                       .pitchLimited = move->pitchLimited,
+                       .targetMoved = move->targetMoved,
+                       .hidden = {}};
+}
+
+Result SceneOperations::run(const PlaceCamera& operation) {
+    return move(scene::placedAt(viewer_->camera(), operation.position), "camera position");
+}
+
+Result SceneOperations::run(const LookAt& operation) {
+    return move(scene::lookingAt(viewer_->camera(), operation.point), "camera target");
+}
+
+Result SceneOperations::run(const Orbit& operation) {
+    return move(scene::orbited(viewer_->camera(), operation.right, operation.up), "camera orbit");
+}
+
+Result SceneOperations::run(const ChangeDistance& operation) {
+    if (!(operation.factor >= 1.0F) || !std::isfinite(operation.factor)) {
+        return core::makeError(core::ErrorCode::InvalidArgument,
+                               "The factor must be at least 1: 2 is half as far for closer and "
+                               "twice as far for farther.");
+    }
+    return move(scene::atDistance(viewer_->camera(),
+                                  operation.closer ? 1.0F / operation.factor : operation.factor),
+                operation.closer ? "camera closer" : "camera farther");
+}
+
+Result SceneOperations::run(const ViewFrom& operation) {
+    return move(scene::viewedFrom(viewer_->camera(), operation.view),
+                std::format("camera view from {}",
+                            kViewNames.at(static_cast<std::size_t>(operation.view))));
+}
+
+Result SceneOperations::run(const FrameObject& operation) {
+    const auto id = editor_->resolve(operation.object);
+    if (!id) {
+        return std::unexpected(id.error());
+    }
+    const scene::Scene& scene = editor_->scene();
+    std::vector<scene::SceneInstance> shown;
+    std::optional<std::string> hidden;
+    if (const auto* instance = std::get_if<scene::InstanceId>(&*id); instance != nullptr) {
+        shown.push_back(*scene.find(*instance));
+        if (!shown.front().visible) {
+            hidden = shown.front().name;
+        }
+    } else {
+        shown = scene.instancesOf(std::get<scene::MeshId>(*id));
+        std::erase_if(shown, [](const auto& one) { return !one.visible; });
+        if (shown.empty()) {
+            return core::makeError(
+                core::ErrorCode::InvalidArgument,
+                std::format("The mesh {} has no visible instance.",
+                            scene::label(*scene.find(std::get<scene::MeshId>(*id)))));
+        }
+    }
+    std::optional<scene::Aabb> box;
+    for (const scene::SceneInstance& instance : shown) {
+        const scene::Aabb one =
+            scene::transformedBounds(*scene.find(instance.mesh)->geometry, instance.placement);
+        box = box ? scene::Aabb{.min = glm::min(box->min, one.min),
+                                .max = glm::max(box->max, one.max)}
+                  : one;
+    }
+    const std::string name = shown.size() == 1
+                                 ? scene::label(shown.front())
+                                 : scene::label(*scene.find(std::get<scene::MeshId>(*id)));
+    return move(scene::framed(viewer_->camera(), *box, viewer_->aspectRatio()),
+                "camera framing " + name)
+        .transform([&](Outcome outcome) {
+            std::get<CameraMoved>(outcome).hidden = std::move(hidden);
+            return outcome;
+        });
+}
+
+Result SceneOperations::run(const ResetCamera& /*operation*/) {
+    return move(scene::CameraMove{.camera = viewer_->defaultCamera()}, "camera reset");
+}
+
+Result SceneOperations::run(const SaveSnapshot& operation) {
+    std::string name;
+    if (operation.name) {
+        auto checked = snapshotName(*operation.name);
+        if (!checked) {
+            return std::unexpected(std::move(checked.error()));
+        }
+        name = std::move(*checked);
+    } else {
+        name = snapshotName(localTime());
+    }
+    auto picture = viewer_->takePicture();
+    if (!picture) {
+        return std::unexpected(std::move(picture.error()));
+    }
+    return writeSnapshot(viewer_->snapshotFolder(), name, picture->png)
+        .transform([&](std::filesystem::path path) -> Outcome {
+            return SnapshotSaved{
+                .path = std::move(path), .width = picture->width, .height = picture->height};
+        });
 }
 
 }  // namespace rtx::operations

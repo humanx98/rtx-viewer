@@ -76,9 +76,14 @@ public:
     };
     [[nodiscard]] virtual std::expected<void, SetDeviceError> setDevice(std::uint32_t deviceId) = 0;
 
-    // Whether presentation is synchronised with the display refresh. This is the mode in use:
-    // it stays true after setVsync(false) when the surface offers no unsynchronised mode.
+    // True while the window has no area, so that no frame can be drawn. setDevice() would fail.
+    [[nodiscard]] virtual bool minimized() const = 0;
+
+    // Whether presentation is synchronised with the display refresh, as last requested; it stays
+    // true after setVsync(false) when the surface offers no unsynchronised mode.
     [[nodiscard]] virtual bool vsync() const = 0;
+    // The surface offers an unsynchronised mode.
+    [[nodiscard]] virtual bool vsyncCanBeOff() const = 0;
 
     // Requests synchronised or unlimited presentation. May be called inside a frame; takes
     // effect at the next beginFrame. Only the swapchain is recreated.

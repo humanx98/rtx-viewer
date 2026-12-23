@@ -59,6 +59,8 @@ public:
     [[nodiscard]] vk::SwapchainKHR handle() const noexcept { return swapchain_; }
     [[nodiscard]] vk::Format format() const noexcept { return format_; }
     [[nodiscard]] vk::PresentModeKHR presentMode() const noexcept { return presentMode_; }
+    // The surface offers a mode that does not wait for the display.
+    [[nodiscard]] bool canBeUnlimited() const noexcept { return canBeUnlimited_; }
     [[nodiscard]] vk::Extent2D extent() const noexcept { return extent_; }
     [[nodiscard]] std::uint32_t imageCount() const noexcept {
         return static_cast<std::uint32_t>(images_.size());
@@ -75,6 +77,7 @@ private:
     vk::SwapchainKHR swapchain_;
     vk::Format format_{vk::Format::eUndefined};
     vk::PresentModeKHR presentMode_{vk::PresentModeKHR::eFifo};
+    bool canBeUnlimited_{false};
     vk::Extent2D extent_;
     std::uint32_t minImageCount_{0};
     std::vector<vk::Image> images_;

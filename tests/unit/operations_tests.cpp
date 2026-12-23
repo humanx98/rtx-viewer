@@ -1,5 +1,6 @@
 #include "assistant/command_chat.hpp"
 #include "fake_mirror.hpp"
+#include "fake_viewer.hpp"
 #include "operations/scene_operations.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -23,8 +24,9 @@ struct Fixture {
     rtx::scene::Scene scene;
     FakeMirror mirror;
     rtx::scene::SceneEditor editor{scene, mirror};
+    FakeViewer viewer;
     std::vector<std::filesystem::path> loads;
-    SceneOperations operations{editor,
+    SceneOperations operations{editor, viewer,
                                rtx::scene::ModelCatalog{{.assets = "missing-folder",
                                                          .samples = RTX_TEST_DATA_DIR,
                                                          .sampleNames = {"cube", "lucy"},

@@ -35,12 +35,6 @@ struct Overloaded : Fs... {
     return {.blocks = {std::move(line)}, .error = false};
 }
 
-[[nodiscard]] bool onlyReads(const operations::Operation& operation) {
-    return std::holds_alternative<operations::ListScene>(operation) ||
-           std::holds_alternative<operations::ListModels>(operation) ||
-           std::holds_alternative<operations::DescribeObject>(operation);
-}
-
 }  // namespace
 
 ClaudeChat::ClaudeChat(operations::SceneOperations& operations, mcp::SceneTools& tools,
@@ -226,8 +220,8 @@ void ClaudeChat::finishedCall(std::uint64_t message, const std::string& tool,
             state_ = State::Thinking;
         }
     }
-    if (step != nullptr && !onlyReads(step->operation)) {
-        if (present && step->result) {
+    if (step != nullptr && !operations::onlyReads(step->operation)) {
+        if (present && step->result && operations::isChange(*step->result)) {
             ++changes_;
         }
         answer_(describe(*step));

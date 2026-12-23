@@ -7,6 +7,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <system_error>
@@ -97,10 +98,58 @@ constexpr std::array kCommands = {
                 .summary = "Delete one instance, or a mesh with all its instances",
                 .details = "A mesh stays loaded when its last instance is deleted. Deleting the "
                            "mesh frees its memory."},
+    CommandInfo{.name = "clear",
+                .arguments = "",
+                .summary = "Delete all meshes and instances",
+                .details = "Camera and settings stay. One /undo brings everything back."},
+    CommandInfo{.name = "hide",
+                .arguments = "<instance>",
+                .summary = "Take an instance out of the picture without deleting it",
+                .details = {}},
+    CommandInfo{.name = "show",
+                .arguments = "<instance>",
+                .summary = "Bring a hidden instance back",
+                .details = {}},
+    CommandInfo{
+        .name = "camera",
+        .arguments = "[position <x> <y> <z> | look <x> <y> <z> | orbit <right> [up] | closer "
+                     "[factor] | farther [factor] | front | back | left | right | top | bottom | "
+                     "frame <object> | reset]",
+        .summary = "Show where the camera is, or move it",
+        .details =
+            "The camera looks at a target. 'position' puts it at a point and 'look' turns it to "
+            "one. 'orbit' moves it around the target, in degrees to its right and up; negative: "
+            "left and down. 'closer 2' halves the distance; without a number it changes 1.5 "
+            "times. 'front' and the like look at the target from this side: front is +Z, right is "
+            "+X, top is +Y. 'frame' shows all of an object from the present direction."},
+    CommandInfo{.name = "settings",
+                .arguments = "",
+                .summary = "All settings with their possible values, and the frame rate",
+                .details = {}},
+    CommandInfo{.name = "set",
+                .arguments = "<setting> <value>",
+                .summary = "Change a setting",
+                .details =
+                    "Settings: pause, vsync, shared-buffer and shared-semaphore are on or off; "
+                    "frames-in-flight is 1 or 2; backend is vulkan-rt, vulkan-rq or hiprt; gpu and "
+                    "viewport-gpu take a part of the name, or discrete or integrated."},
+    CommandInfo{.name = "pause",
+                .arguments = "",
+                .summary = "Pause rendering; the last picture stays",
+                .details = {}},
+    CommandInfo{.name = "resume", .arguments = "", .summary = "Continue rendering", .details = {}},
+    CommandInfo{.name = "snapshot",
+                .arguments = "[name]",
+                .summary = "Save the picture of the Viewport as PNG",
+                .details = "In the folder snapshots of the project. Without a name it gets date "
+                           "and time. An existing file is never replaced. /undo does not delete "
+                           "it."},
     CommandInfo{.name = "undo",
                 .arguments = "",
-                .summary = "Take the last change of the scene back",
-                .details = "A deleted mesh is read from its file again."},
+                .summary = "Take the last change back: scene, camera or setting",
+                .details = "One message is one step, and so are movements of the camera by hand "
+                           "with nothing between them. A deleted mesh is read from its file "
+                           "again."},
 };
 
 template <class... Fs>
@@ -271,13 +320,14 @@ struct ArgumentCount {
 
 // Commands whose number of arguments does not depend on numbers.
 [[nodiscard]] std::optional<ArgumentCount> argumentCount(std::string_view name) {
-    if (name == "list" || name == "models" || name == "undo") {
+    if (name == "list" || name == "models" || name == "undo" || name == "clear" ||
+        name == "settings" || name == "pause" || name == "resume") {
         return ArgumentCount{.least = 0, .most = 0};
     }
-    if (name == "help") {
+    if (name == "help" || name == "snapshot") {
         return ArgumentCount{.least = 0, .most = 1};
     }
-    if (name == "info" || name == "bounds") {
+    if (name == "info" || name == "bounds" || name == "hide" || name == "show") {
         return ArgumentCount{.least = 1, .most = 1};
     }
     if (name == "delete") {
@@ -286,7 +336,7 @@ struct ArgumentCount {
     if (name == "add") {
         return ArgumentCount{.least = 1, .most = 3};
     }
-    if (name == "rename") {
+    if (name == "rename" || name == "set") {
         return ArgumentCount{.least = 2, .most = 2};
     }
     if (name == "matrix") {
@@ -334,6 +384,106 @@ struct ArgumentCount {
     return sceneCommand(operations::DeleteInstance{.instance = arguments[1]});
 }
 
+constexpr std::array<std::string_view, 6> kViews = {"front", "back", "left",
+                                                    "right", "top",  "bottom"};
+
+// The part after `/camera`: `arguments` starts with what to do.
+[[nodiscard]] Parsed parseCamera(const CommandInfo& command, Arguments arguments) {
+    if (arguments.empty()) {
+        return sceneCommand(operations::DescribeCamera{});
+    }
+    const auto is = [&](std::string_view word) { return scene::sameName(arguments[0], word); };
+    const Arguments rest = arguments.subspan(1);
+    if (is("frame")) {
+        if (rest.size() != 1) {
+            return wrongUse(command, rest.empty() ? "The object is missing."
+                                                  : "Too many arguments. A name with spaces needs "
+                                                    "double quotes.");
+        }
+        return sceneCommand(operations::FrameObject{.object = rest[0]});
+    }
+    const auto numbers = parseFloats(rest);
+    if (!numbers) {
+        return wrongUse(command, numbers.error());
+    }
+    if (is("position") || is("look")) {
+        if (numbers->size() != 3) {
+            return wrongUse(command, "Three numbers are needed.");
+        }
+        const glm::vec3 point{(*numbers)[0], (*numbers)[1], (*numbers)[2]};
+        if (is("look")) {
+            return sceneCommand(operations::LookAt{.point = point});
+        }
+        return sceneCommand(operations::PlaceCamera{.position = point});
+    }
+    if (is("orbit")) {
+        if (numbers->empty() || numbers->size() > 2) {
+            return wrongUse(command, "One or two angles are needed.");
+        }
+        return sceneCommand(operations::Orbit{.right = numbers->front(),
+                                              .up = numbers->size() == 2 ? numbers->back() : 0.0F});
+    }
+    if (is("closer") || is("farther")) {
+        if (numbers->size() > 1) {
+            return wrongUse(command, "Only one factor is possible.");
+        }
+        return sceneCommand(operations::ChangeDistance{
+            .closer = is("closer"),
+            .factor =
+                numbers->empty() ? operations::ChangeDistance::kDefaultFactor : numbers->front()});
+    }
+    const auto view = std::ranges::find_if(kViews, is);
+    if (view == kViews.end() && !is("reset")) {
+        return wrongUse(command,
+                        std::format("'{}' is nothing that the camera can do.", arguments[0]));
+    }
+    if (!rest.empty()) {
+        return wrongUse(command, std::format("Nothing can follow '{}'.", arguments[0]));
+    }
+    if (view == kViews.end()) {
+        return sceneCommand(operations::ResetCamera{});
+    }
+    return sceneCommand(operations::ViewFrom{
+        .view = static_cast<scene::FixedView>(std::distance(kViews.begin(), view))});
+}
+
+[[nodiscard]] Parsed parseSet(const CommandInfo& command, Arguments arguments) {
+    const auto setting = operations::parseSetting(arguments[0]);
+    if (!setting) {
+        std::string names;
+        for (const operations::Setting one : operations::kSettings) {
+            names += (names.empty() ? "" : ", ") + std::string{operations::settingName(one)};
+        }
+        return wrongUse(
+            command, std::format("There is no setting '{}'. Settings: {}.", arguments[0], names));
+    }
+    return sceneCommand(operations::ChangeSetting{.setting = *setting, .value = arguments[1]});
+}
+
+// Commands of the viewer that have at most a name after them.
+[[nodiscard]] std::optional<Command> parseShort(std::string_view name, Arguments arguments) {
+    using operations::Setting;
+    if (name == "clear") {
+        return sceneCommand(operations::ClearScene{});
+    }
+    if (name == "hide" || name == "show") {
+        return sceneCommand(
+            operations::SetVisible{.instance = arguments[0], .visible = name == "show"});
+    }
+    if (name == "settings") {
+        return sceneCommand(operations::DescribeSettings{});
+    }
+    if (name == "pause" || name == "resume") {
+        return sceneCommand(operations::ChangeSetting{.setting = Setting::Pause,
+                                                      .value = name == "pause" ? "on" : "off"});
+    }
+    if (name == "snapshot") {
+        return sceneCommand(operations::SaveSnapshot{
+            .name = arguments.empty() ? std::nullopt : std::optional{arguments[0]}});
+    }
+    return std::nullopt;
+}
+
 [[nodiscard]] Parsed parseArguments(const CommandInfo& command, Arguments arguments) {
     if (const auto count = argumentCount(command.name); count) {
         if (arguments.size() < count->least) {
@@ -347,8 +497,17 @@ struct ArgumentCount {
         }
     }
     const std::string_view name = command.name;
+    if (auto parsed = parseShort(name, arguments); parsed) {
+        return std::move(*parsed);
+    }
     if (name == "help") {
         return parseHelp(arguments);
+    }
+    if (name == "camera") {
+        return parseCamera(command, arguments);
+    }
+    if (name == "set") {
+        return parseSet(command, arguments);
     }
     if (name == "list") {
         return sceneCommand(operations::ListScene{});
@@ -430,17 +589,47 @@ std::string formatCommand(const operations::Operation& operation) {
                           const std::optional<std::string>& name = std::nullopt) {
         return std::format("{} {}{}", command, quoted(object), name ? " " + quoted(*name) : "");
     };
-    const auto placed = [](std::string_view set, std::string_view change, ChangeMode mode,
-                           const std::string& instance, const glm::vec3& v) {
-        return std::format("{} {} {} {} {}", mode == ChangeMode::Set ? set : change,
-                           quoted(instance), formatNumber(v.x), formatNumber(v.y),
-                           formatNumber(v.z));
+    const auto triple = [](const glm::vec3& v) {
+        return std::format("{} {} {}", formatNumber(v.x), formatNumber(v.y), formatNumber(v.z));
+    };
+    const auto placed = [&](std::string_view set, std::string_view change, ChangeMode mode,
+                            const std::string& instance, const glm::vec3& v) {
+        return std::format("{} {} {}", mode == ChangeMode::Set ? set : change, quoted(instance),
+                           triple(v));
     };
     return std::visit(
         Overloaded{
             [](const ListScene&) { return std::string{"/list"}; },
             [](const ListModels&) { return std::string{"/models"}; },
             [](const Undo&) { return std::string{"/undo"}; },
+            [](const ClearScene&) { return std::string{"/clear"}; },
+            [](const DescribeSettings&) { return std::string{"/settings"}; },
+            [](const DescribeCamera&) { return std::string{"/camera"}; },
+            [](const ResetCamera&) { return std::string{"/camera reset"}; },
+            [&](const SetVisible& o) { return named(o.visible ? "/show" : "/hide", o.instance); },
+            [&](const SaveSnapshot& o) {
+                return o.name ? named("/snapshot", *o.name) : std::string{"/snapshot"};
+            },
+            [](const ChangeSetting& o) {
+                if (o.setting == Setting::Pause && (o.value == "on" || o.value == "off")) {
+                    return std::string{o.value == "on" ? "/pause" : "/resume"};
+                }
+                return std::format("/set {} {}", settingName(o.setting), quoted(o.value));
+            },
+            [&](const FrameObject& o) { return named("/camera frame", o.object); },
+            [](const ViewFrom& o) {
+                return std::format("/camera {}", kViews.at(static_cast<std::size_t>(o.view)));
+            },
+            [&](const PlaceCamera& o) { return "/camera position " + triple(o.position); },
+            [&](const LookAt& o) { return "/camera look " + triple(o.point); },
+            [](const Orbit& o) {
+                return std::format("/camera orbit {}{}", formatNumber(o.right),
+                                   o.up == 0.0F ? "" : " " + formatNumber(o.up));
+            },
+            [](const ChangeDistance& o) {
+                return std::format("/camera {} {}", o.closer ? "closer" : "farther",
+                                   formatNumber(o.factor));
+            },
             [&](const DescribeObject& o) { return named("/info", o.object); },
             [&](const DescribeInstance& o) { return named("/info", o.instance); },
             [&](const AddMesh& o) { return named("/add mesh", o.model, o.name); },

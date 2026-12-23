@@ -115,15 +115,20 @@ makes the measurement itself part of the backend contract.
 
 - The scene is an in-memory list of meshes and a list of instances. An instance refers to one mesh and
   has its own matrix (`glm::mat4`); a mesh can have any number of instances, also none. Supported
-  operations are: load a mesh from a file, add an instance, remove either, rename, edit the matrix of an
-  instance (as position, rotation and scale, or as a whole), and undo.
+  operations are: load a mesh from a file, add an instance, remove either, remove everything, rename, hide and
+  show an instance, edit the matrix of an instance (as position, rotation and scale, or as a whole), and undo.
 - The geometry of a mesh MUST exist once in main memory and once per active renderer, whatever the number
   of its instances. On every backend an instance MUST cost only its entry in the top-level structure.
 - Scene operations MUST be a layer of its own with structured arguments and structured results,
   independent of who asks for them. The user reaches them by writing or talking to the Assistant
   (Principle IX). The UI MUST NOT have an object list panel, a gizmo or numeric edit fields.
 - Every change of the scene MUST go through that layer, so that undo and the active renderer never
-  disagree with the scene. An edit of the instance matrix MUST NOT rebuild geometry on any backend.
+  disagree with the scene. An edit of the instance matrix, hiding and showing MUST NOT rebuild geometry on any
+  backend.
+- The camera and the settings of the viewer (pause, VSync, backend, GPUs, frame path) MUST be readable and
+  changeable through the same layer. Mouse, keyboard and the controls of the Stats panel stay; both ways MUST
+  show the same state. There MUST be one history for undo: it takes back the last thing the user changed, whether
+  scene, camera or setting. A setting that is unavailable MUST be reported with the reason.
 - On load, the mesh's axis-aligned bounding box MUST be computed on the CPU and the initial
   instance matrix MUST be set so that the object is centered at the origin and its largest
   extent fits within [-1.0, 1.0] on x, y, and z, preserving aspect ratio. Mesh vertex data
@@ -134,7 +139,8 @@ makes the measurement itself part of the backend contract.
   without a constitution amendment.
 - The rendered output is the world-space surface normal of the closest hit, mapped to RGB.
   There are no materials, no light sources, and no shading model. The camera is an orbit
-  camera driven by the mouse plus WASD translation and has no physical parameters.
+  camera driven by the mouse, WASD translation and the camera operations; it has no physical parameters
+  and a fixed field of view.
 
 Rationale: a fixed, minimal scene model keeps all backends trivially comparable and keeps
 "load an arbitrary OBJ and look at it" working without per-object fiddling.
@@ -195,7 +201,8 @@ hard-failing configuration beats discovering a missing SDK at link time.
 
 - All CPU-side logic MUST have Catch2 unit tests, at minimum: bounding-box computation and
   normalization matrix, OBJ parsing through the `MeshLoader` interface, scene add/remove/edit
-  operations, undo, text commands, model lookup, device list filtering, and the assistant logic
+  operations, camera and settings operations, undo across all of them, text commands, model lookup, names of
+  written files, device list filtering, and the assistant logic
   (draft and history, vocabulary, model lists, recording rules, what the language model is told and how
   its answer becomes operations), the MCP server (protocol, access checks, tools) and what is said to and
   read from Claude Code.
@@ -212,10 +219,11 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 ### IX. Assistant and Local Speech
 
 - The Assistant panel is the place where the user talks or writes to the viewer, and the only place
-  where the scene is edited. Everything else, opening a model file included, MUST work without it.
+  where the scene is edited. Everything else, opening a model file, moving the camera and changing the settings
+  included, MUST work without it.
   Voice input MUST stay optional: writing works without a microphone and without a speech model.
 - Text commands (messages that start with `/`) MUST work without any AI model. A command is only a
-  way to write a scene operation: logic that another caller would need too belongs to the operation.
+  way to write an operation: logic that another caller would need too belongs to the operation.
 - Ordinary sentences MAY be turned into scene operations by a language model on the user's machine, which
   is the default; their text then MUST NOT leave it. Claude is an alternative under the rules of Principle
   X. The local model only proposes: its answer is data that is checked like a command of the
@@ -228,7 +236,9 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - Speech MUST be recognised on the user's machine. Recorded audio MUST NOT leave the process and
   MUST NOT be written to disk. The microphone MUST record only while the user holds the record
   button.
-- Recognised text MUST NOT be sent or acted upon before the user confirms it.
+- Recognised text MUST NOT be sent or acted upon before the user confirms it, unless the user has switched on
+  that speech is sent at once. That switch MUST be off at every start, and MUST apply only to a recording that
+  ended because the user released the button.
 - Loading a model, recognising speech, asking the language model, opening the microphone and downloading
   MUST NOT block the UI thread. No speech resource (video memory, second `VkInstance`, microphone) is taken before the
   user first uses voice input.
@@ -244,8 +254,11 @@ who only compares backends, and a private microphone recording must stay private
 ### X. Claude and the MCP Server
 
 - The viewer MAY offer its scene operations to other programs through a server for the Model Context
-  Protocol (MCP). Its tools MUST be the scene operations and a picture of the viewport, and nothing else: no
-  files except the models that the scene operations can load by name, no settings, no commands of the system.
+  Protocol (MCP). Its tools MUST be the operations on scene, camera and settings and a picture of the viewport, and
+  nothing else: no commands of the system, no settings of the Assistant, and no files except two: the models
+  that can be loaded by name, and new pictures of the viewport in the folder `snapshots/`.
+- An operation that writes a file MUST NOT be able to write outside its folder, whatever name it is given, and
+  MUST NOT overwrite a file. This holds for every caller.
 - The server MUST be off until the user switches it on or chooses Claude. It MUST listen on the loopback
   address only, MUST require a random key, and MUST refuse requests from web pages (`Origin`) and for
   another `Host`. Keys MUST NOT be written to a file under version control or to the log.
@@ -267,7 +280,7 @@ who only compares backends, and a private microphone recording must stay private
 
 Rationale: a small local model understands single commands; requests with context need a stronger one. The
 owner pays for Claude already, so it must not cost anything more, and a model that reads untrusted names and
-pictures must not be able to do anything but change the scene.
+pictures must not be able to do anything but use the viewer.
 
 ## Technology Stack & Platform Constraints
 
@@ -301,7 +314,7 @@ pictures must not be able to do anything but change the scene.
   for the process of Claude Code, `assistant`, `ui`, `app`),
   `shaders/` for GLSL, `prompts/` for the instructions of the language model and of Claude, `config/` for files the
   user edits, `models/` for downloaded models and `llama-server` (not in git), `tools/` for developer
-  scripts, `assets/` for the user's own meshes (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
+  scripts, `assets/` for the user's own meshes (not in git), `snapshots/` for saved pictures (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
   public headers of `render/vulkan_common` (opaque instance handle) may be included from
   shared code; its internal header is for Vulkan implementation directories.
 
@@ -334,7 +347,13 @@ pictures must not be able to do anything but change the scene.
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.5.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+**Version**: 2.6.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+
+Amendment 2.6.0 (2026-12-23): Principle V brings the camera and the settings into the operations and demands one
+history for undo; Principle IX allows sending speech at once when the user switches it on; Principle X
+allows Claude the camera, the settings and new pictures in `snapshots/`. Rationale: the owner wants to control the
+whole viewer by talking to it, and a wrong step must be easy to take back whatever it changed. Existing code
+needs no migration.
 
 Amendment 2.5.0 (2026-12-23): adds Principle X for the MCP server and for Claude as an alternative to the
 local model; Principles VII, VIII and IX and the repository layout refer to it. Rationale: the owner wants to

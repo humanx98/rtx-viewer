@@ -97,3 +97,15 @@ Radeon RX 6800M + integrated Radeon, AMD driver 26.10.1, Vulkan SDK 1.4.370, Vis
   0.05 s for lucy (449k triangles), 0.15 s instead of 0.05 s for 1M triangles.
 - **Alternatives considered**: changing the submodule (not wanted), retrying `ParseFile` (does not
   help while an editor keeps the file open).
+
+## R10. HIPRT version on Windows
+
+- **Decision**: Windows uses the same pinned HIPRT as Linux, 3.2.0 (`3.2.0.ceba893`).
+- **Rationale**: the owner remembers that a recent HIPRT once failed on Windows for an unknown reason
+  and that a 2.5 release was the last one that worked. The failure did not appear here with HIP 7.15
+  on the RX 6800M: kernels compile, 90 builds of lucy with three build qualities gave the same hits,
+  and the viewer passes the checks in [validation.md](validation.md). Other HIP runtimes, such as the
+  one installed by the display driver, and other GPUs were not tried.
+- **Alternatives considered**: HIPRT 2.5 on Windows only. It needs a second submodule and possibly
+  changes in `src/render/hiprt` for its API. It stays the fallback if 3.2.0 fails and the cause cannot
+  be fixed simply; ask the owner first.

@@ -110,6 +110,8 @@ tests/                                 # new cases; Python lookup per platform
 handle type as suffix, not by `#ifdef` inside shared files. The interfaces are free functions over
 plain data; no class hierarchy is needed for something fixed at build time.
 
+**HIPRT version**: the pinned 3.2.0 on both platforms; 2.5 on Windows is only a fallback (research R10).
+
 ## Complexity Tracking
 
 No violations.

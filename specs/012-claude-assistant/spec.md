@@ -50,7 +50,7 @@ tools that the process reports; send requests to the port without the key and wi
    **When** the viewer starts Claude, **Then** none of them is used.
 3. **Given** the running server, **When** a web page or a program without the key sends a request, **Then** it is
    refused.
-4. **Given** a working or waiting Claude process, **When** the viewer is closed, crashes or is killed, **Then** the
+4. **Given** a working Claude process, **When** the viewer is closed, crashes or is killed, **Then** the
    process ends too.
 
 ---
@@ -101,8 +101,8 @@ tools that the process reports; send requests to the port without the key and wi
 
 ### Conversation
 
-- **FR-005**: Claude MUST remember the earlier messages to it in this run of the viewer, also after `Stop`, after an
-  idle time and after a change of the model. The user MUST be able to begin a new conversation.
+- **FR-005**: Claude MUST remember the earlier messages to it in this run of the viewer, also after `Stop`
+  and after a change of the model. The user MUST be able to begin a new conversation.
 - **FR-006**: The answer MUST appear while it is written. The panel MUST show the state with the elapsed time and
   offer to stop.
 - **FR-007**: Every change MUST be shown as the text command that does the same, with its result.
@@ -131,10 +131,10 @@ tools that the process reports; send requests to the port without the key and wi
 ### Process
 
 - **FR-017**: Claude MUST have the tools of the viewer only. When the process reports any other tool, it MUST be
-  ended before it gets the message.
+  ended at once, before Claude can have answered.
 - **FR-018**: Settings, hooks, plugins, skills, memory and MCP servers of the user or of a folder MUST NOT be loaded.
-- **FR-019**: The process MUST start with the first message, without a window, and end after a time without use,
-  with `Stop`, when the local model is chosen, and with the viewer in every case.
+- **FR-019**: The process MUST exist only while a message is worked on, without a window, and MUST end with `Stop`
+  and with the viewer in every case.
 - **FR-020**: Only a sign-in with a Claude subscription MUST be used. When Claude Code reports paid usage beyond the
   limit, the message MUST be ended and the user told.
 - **FR-021**: The user interface MUST NOT wait for Claude, the process or the network.

@@ -261,7 +261,7 @@ who only compares backends, and a private microphone recording must stay private
   list of tools that the process reports and end it when there is another one. Modes that skip permission
   checks MUST NOT be used.
 - For the process, the rules of Principle IX for the process of the language model apply: no window, only
-  when a message needs it, an end after a time without use, and never longer than the viewer.
+  while a message is worked on, and never longer than the viewer.
 - Everything one message to Claude changed MUST be one step of undo, and the chat MUST show the changes as
   text commands, as with the local model.
 

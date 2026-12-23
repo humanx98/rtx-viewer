@@ -83,7 +83,7 @@ public:
 
     // Creates `count` (1 or 2) shared RGBA32F frames of `extent` plus the two timelines
     // (exported when `exportSemaphores`), destroying previous ones, and exports one set of
-    // handles of `kind`. The receiver owns the fds.
+    // handles of `kind`. The receiver owns them.
     [[nodiscard]] virtual std::expected<std::vector<render::SharedFrameHandle>, core::Error>
     createSharedFrames(render::Extent2D extent, std::uint32_t count, bool exportSemaphores,
                        render::HandleKind kind) = 0;

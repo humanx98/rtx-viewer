@@ -14,6 +14,7 @@ using vulkan_common::Dispatch;
 class RqPipeline {
 public:
     struct Context {
+        vk::PhysicalDevice physicalDevice;
         vk::Device device;
         const Dispatch* dispatch{nullptr};
         VmaAllocator allocator{nullptr};

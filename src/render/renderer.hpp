@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/error.hpp"
+#include "core/native_handle.hpp"
 #include "render/device_info.hpp"
 #include "scene/camera.hpp"
 #include "scene/mesh.hpp"
@@ -47,17 +48,18 @@ struct FrameView {
 };
 
 // GPU frame path (feature 005): the viewport exports its frame memory and two timeline
-// semaphores as file descriptors; a renderer imports them and writes the frame in place.
-enum class HandleKind : std::uint8_t { OpaqueFd, DmaBuf };
+// semaphores as native handles (file descriptors on Linux, Win32 handles on Windows); a renderer
+// imports them and writes the frame in place.
+enum class HandleKind : std::uint8_t { OpaqueFd, DmaBuf, OpaqueWin32 };
 
 struct SharedFrameHandle {
-    int memoryFd{-1};  // owned by the receiver of attachSharedFrame (closed after import)
+    core::NativeHandle memory;  // owned by the receiver of attachSharedFrame
     HandleKind kind{HandleKind::OpaqueFd};
     std::uint64_t bytes{0};
     Extent2D extent;
     std::uint32_t slot{0};
-    int renderDoneFd{-1};  // timeline semaphores; -1 when the shared semaphore is off
-    int readDoneFd{-1};
+    core::NativeHandle renderDone;  // timeline semaphores; empty when the shared semaphore is off
+    core::NativeHandle readDone;
 };
 
 // How one render() call takes part in the GPU path.
@@ -109,9 +111,9 @@ public:
         return render(camera, extent, nullptr);
     }
 
-    // Imports the shared frame slots (memory, and the timelines when their fds are >= 0),
-    // taking ownership of the fds. Replaces a previous attachment. On failure the renderer
-    // stays on the CPU path. Error{Interop, "<step> failed: <reason>"}.
+    // Imports the shared frame slots (memory, and the timelines when their handles are
+    // valid), taking ownership of the handles. Replaces a previous attachment. On failure the
+    // renderer stays on the CPU path. Error{Interop, "<step> failed: <reason>"}.
     [[nodiscard]] virtual std::expected<void, core::Error>
     attachSharedFrame(std::span<const SharedFrameHandle> slots) = 0;
     // Releases the imports (after waiting for the renderer's own work); back on the CPU path.

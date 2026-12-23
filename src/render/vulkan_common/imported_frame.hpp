@@ -33,8 +33,8 @@ public:
     ~ImportedFrame() { destroy(); }
 
     // Imports every handle (memory bound to a storage/device-address buffer; timelines when
-    // the fds are >= 0). Takes ownership of the fds: consumed by Vulkan on success, closed on
-    // failure. On any failure everything imported so far is destroyed.
+    // the handles are valid). Takes ownership of the handles: consumed by the import on success,
+    // closed on failure. On any failure everything imported so far is destroyed.
     [[nodiscard]] std::expected<void, core::Error>
     import(vk::PhysicalDevice physicalDevice, vk::Device device, const Dispatch& dispatch,
            std::span<const SharedFrameHandle> handles);
@@ -51,9 +51,9 @@ public:
     [[nodiscard]] vk::Semaphore readDone() const noexcept { return readDone_; }
 
 private:
-    [[nodiscard]] std::expected<Slot, core::Error> importSlot(const SharedFrameHandle& handle);
-    [[nodiscard]] std::expected<vk::Semaphore, core::Error> importSemaphore(int fd,
-                                                                            const char* what);
+    [[nodiscard]] std::expected<Slot, core::Error> importSlot(SharedFrameHandle& handle);
+    [[nodiscard]] std::expected<vk::Semaphore, core::Error>
+    importSemaphore(core::NativeHandle& handle, const char* what);
 
     vk::PhysicalDevice physicalDevice_;
     vk::Device device_;

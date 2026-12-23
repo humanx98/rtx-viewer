@@ -1,8 +1,6 @@
 #include "render/vulkan_common/imported_frame.hpp"
 
-#include "render/vulkan_common/interop_extensions.hpp"
-
-#include <unistd.h>
+#include "render/vulkan_common/external_handles.hpp"
 
 #include <format>
 
@@ -15,25 +13,16 @@ namespace {
     return core::makeError(core::ErrorCode::Interop, std::format("{} failed: {}", what, why));
 }
 
-void closeFd(int& fd) noexcept {
-    if (fd >= 0) {
-        ::close(fd);
-        fd = -1;
-    }
-}
-
 }  // namespace
 
 std::expected<ImportedFrame::Slot, core::Error>
-ImportedFrame::importSlot(const SharedFrameHandle& handle) {
+ImportedFrame::importSlot(SharedFrameHandle& handle) {
     const Dispatch& d = *dispatch_;
-    int fd = handle.memoryFd;
-    const vk::ExternalMemoryHandleTypeFlagBits type = toVulkan(handle.kind);
     Slot slot;
     slot.bytes = handle.bytes;
     slot.extent = handle.extent;
 
-    const vk::ExternalMemoryBufferCreateInfo external{type};
+    const vk::ExternalMemoryBufferCreateInfo external{toVulkan(handle.kind)};
     vk::BufferCreateInfo bufferInfo{
         {},
         handle.bytes,
@@ -43,22 +32,18 @@ ImportedFrame::importSlot(const SharedFrameHandle& handle) {
     bufferInfo.pNext = &external;
     auto buffer = device_.createBuffer(bufferInfo, nullptr, d);
     if (buffer.result != vk::Result::eSuccess) {
-        closeFd(fd);
         return interopError("vkCreateBuffer(imported frame)", vk::to_string(buffer.result));
     }
     slot.buffer = buffer.value;
 
     const vk::MemoryRequirements requirements = device_.getBufferMemoryRequirements(slot.buffer, d);
     std::uint32_t typeBits = requirements.memoryTypeBits;
-    if (handle.kind == HandleKind::DmaBuf) {
-        const auto props = device_.getMemoryFdPropertiesKHR(type, fd, d);
-        if (props.result != vk::Result::eSuccess) {
-            device_.destroyBuffer(slot.buffer, nullptr, d);
-            closeFd(fd);
-            return interopError("vkGetMemoryFdPropertiesKHR", vk::to_string(props.result));
-        }
-        typeBits &= props.value.memoryTypeBits;
+    const auto importable = importableMemoryTypes(device_, handle.memory, handle.kind, d);
+    if (!importable) {
+        device_.destroyBuffer(slot.buffer, nullptr, d);
+        return std::unexpected(importable.error());
     }
+    typeBits &= *importable;
     // Same physical device as the exporter: a device-local type compatible with the buffer.
     const vk::PhysicalDeviceMemoryProperties memProps = physicalDevice_.getMemoryProperties();
     std::uint32_t typeIndex = VK_MAX_MEMORY_TYPES;
@@ -71,25 +56,21 @@ ImportedFrame::importSlot(const SharedFrameHandle& handle) {
     }
     if (typeIndex == VK_MAX_MEMORY_TYPES) {
         device_.destroyBuffer(slot.buffer, nullptr, d);
-        closeFd(fd);
         return interopError("memory type", "no device-local type accepts the imported memory");
     }
 
     vk::MemoryDedicatedAllocateInfo dedicated{{}, slot.buffer};
-    vk::ImportMemoryFdInfoKHR importInfo{type, fd};
-    importInfo.pNext = &dedicated;
     vk::MemoryAllocateFlagsInfo flagsInfo{vk::MemoryAllocateFlagBits::eDeviceAddress};
-    flagsInfo.pNext = &importInfo;
+    flagsInfo.pNext = &dedicated;
     vk::MemoryAllocateInfo allocInfo{std::max(requirements.size, vk::DeviceSize{handle.bytes}),
                                      typeIndex};
     allocInfo.pNext = &flagsInfo;
-    auto memory = device_.allocateMemory(allocInfo, nullptr, d);
-    if (memory.result != vk::Result::eSuccess) {
+    const auto memory = allocateImportedMemory(device_, handle.memory, handle.kind, allocInfo, d);
+    if (!memory) {
         device_.destroyBuffer(slot.buffer, nullptr, d);
-        closeFd(fd);  // the import failed: the fd is still ours
-        return interopError("vkAllocateMemory(import fd)", vk::to_string(memory.result));
+        return std::unexpected(memory.error());
     }
-    slot.memory = memory.value;  // Vulkan owns the fd now
+    slot.memory = *memory;
     if (const vk::Result r = device_.bindBufferMemory(slot.buffer, slot.memory, 0, d);
         r != vk::Result::eSuccess) {
         device_.freeMemory(slot.memory, nullptr, d);
@@ -100,25 +81,22 @@ ImportedFrame::importSlot(const SharedFrameHandle& handle) {
     return slot;
 }
 
-std::expected<vk::Semaphore, core::Error> ImportedFrame::importSemaphore(int fd, const char* what) {
+std::expected<vk::Semaphore, core::Error> ImportedFrame::importSemaphore(core::NativeHandle& handle,
+                                                                         const char* what) {
     const Dispatch& d = *dispatch_;
     const vk::SemaphoreTypeCreateInfo typeInfo{vk::SemaphoreType::eTimeline, 0};
     vk::SemaphoreCreateInfo info{};
     info.pNext = &typeInfo;
     auto semaphore = device_.createSemaphore(info, nullptr, d);
     if (semaphore.result != vk::Result::eSuccess) {
-        closeFd(fd);
         return interopError(what, "vkCreateSemaphore: " + vk::to_string(semaphore.result));
     }
-    const vk::ImportSemaphoreFdInfoKHR importInfo{
-        semaphore.value, {}, vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd, fd};
-    if (const vk::Result r = device_.importSemaphoreFdKHR(importInfo, d);
-        r != vk::Result::eSuccess) {
+    if (const auto imported = importSemaphoreHandle(device_, semaphore.value, handle, d);
+        !imported) {
         device_.destroySemaphore(semaphore.value, nullptr, d);
-        closeFd(fd);
-        return interopError(what, "vkImportSemaphoreFdKHR: " + vk::to_string(r));
+        return interopError(what, imported.error().message);
     }
-    return semaphore.value;  // Vulkan owns the fd now
+    return semaphore.value;
 }
 
 std::expected<void, core::Error> ImportedFrame::import(vk::PhysicalDevice physicalDevice,
@@ -129,53 +107,43 @@ std::expected<void, core::Error> ImportedFrame::import(vk::PhysicalDevice physic
     device_ = device;
     dispatch_ = &dispatch;
 
-    // Every fd must be consumed or closed exactly once, whatever happens.
+    // Every handle must be consumed or closed exactly once, whatever happens. A successful
+    // import resets the handle, so closing all of them closes what is left.
     std::vector<SharedFrameHandle> owned{handles.begin(), handles.end()};
-    const auto closeRemaining = [&](std::size_t fromSlot, bool semaphoresToo) {
-        for (std::size_t i = fromSlot; i < owned.size(); ++i) {
-            closeFd(owned[i].memoryFd);
-        }
-        if (semaphoresToo) {
-            for (SharedFrameHandle& h : owned) {
-                closeFd(h.renderDoneFd);
-                closeFd(h.readDoneFd);
-            }
+    const auto closeRemaining = [&] {
+        for (SharedFrameHandle& h : owned) {
+            core::closeNativeHandle(h.memory);
+            core::closeNativeHandle(h.renderDone);
+            core::closeNativeHandle(h.readDone);
         }
     };
 
-    for (std::size_t i = 0; i < owned.size(); ++i) {
-        auto slot = importSlot(owned[i]);
-        owned[i].memoryFd = -1;  // consumed or closed by importSlot
+    for (SharedFrameHandle& h : owned) {
+        auto slot = importSlot(h);
         if (!slot) {
-            closeRemaining(i + 1, true);
+            closeRemaining();
             destroy();
             return std::unexpected(slot.error());
         }
         slots_.push_back(*slot);
     }
-    if (!owned.empty() && owned.front().renderDoneFd >= 0) {
-        auto renderDone = importSemaphore(owned.front().renderDoneFd, "import renderDone");
-        owned.front().renderDoneFd = -1;
+    if (!owned.empty() && owned.front().renderDone.valid()) {
+        auto renderDone = importSemaphore(owned.front().renderDone, "import renderDone");
         if (!renderDone) {
-            closeRemaining(owned.size(), true);
+            closeRemaining();
             destroy();
             return std::unexpected(renderDone.error());
         }
         renderDone_ = *renderDone;
-        auto readDone = importSemaphore(owned.front().readDoneFd, "import readDone");
-        owned.front().readDoneFd = -1;
+        auto readDone = importSemaphore(owned.front().readDone, "import readDone");
         if (!readDone) {
-            closeRemaining(owned.size(), true);
+            closeRemaining();
             destroy();
             return std::unexpected(readDone.error());
         }
         readDone_ = *readDone;
     }
-    // Only the first handle carries semaphore fds; close any duplicates defensively.
-    for (std::size_t i = 1; i < owned.size(); ++i) {
-        closeFd(owned[i].renderDoneFd);
-        closeFd(owned[i].readDoneFd);
-    }
+    closeRemaining();  // only the first slot carries semaphores; close any duplicates
     return {};
 }
 

@@ -4,7 +4,12 @@
 
 find_package(Vulkan 1.3 COMPONENTS glslc)
 
-if(NOT Vulkan_FOUND)
+if(NOT Vulkan_FOUND AND WIN32)
+    message(FATAL_ERROR
+        "Vulkan SDK (headers + loader) not found.\n"
+        "Install the LunarG Vulkan SDK for Windows (https://vulkan.lunarg.com) and open a new\n"
+        "prompt, so that the VULKAN_SDK environment variable points at the SDK directory.")
+elseif(NOT Vulkan_FOUND)
     message(FATAL_ERROR
         "Vulkan SDK (headers + loader) not found.\n"
         "Install the LunarG Vulkan SDK and set it up for this shell, e.g.\n"
@@ -13,7 +18,12 @@ if(NOT Vulkan_FOUND)
         "or install the system packages: libvulkan-dev vulkan-headers.")
 endif()
 
-if(NOT Vulkan_glslc_FOUND OR NOT Vulkan_GLSLC_EXECUTABLE)
+if(WIN32 AND NOT Vulkan_GLSLC_EXECUTABLE)
+    message(FATAL_ERROR
+        "glslc (GLSL to SPIR-V compiler) not found.\n"
+        "It ships with the LunarG Vulkan SDK as Bin/glslc.exe: reinstall the SDK. Shaders are\n"
+        "compiled at build time; runtime shader compilation is not permitted.")
+elseif(NOT Vulkan_glslc_FOUND OR NOT Vulkan_GLSLC_EXECUTABLE)
     message(FATAL_ERROR
         "glslc (GLSL to SPIR-V compiler) not found.\n"
         "It ships with the LunarG Vulkan SDK (source <sdk>/setup-env.sh) or install the\n"
@@ -23,6 +33,11 @@ endif()
 
 message(STATUS "Vulkan headers: ${Vulkan_INCLUDE_DIRS}")
 message(STATUS "glslc: ${Vulkan_GLSLC_EXECUTABLE}")
+
+# The remaining packages are needed on Linux only; the Windows SDK comes with MSVC.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    return()
+endif()
 
 find_package(PkgConfig REQUIRED)
 

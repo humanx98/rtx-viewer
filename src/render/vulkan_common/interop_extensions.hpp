@@ -3,6 +3,7 @@
 // Internal header (Vulkan types): optional device extensions of the GPU frame path.
 
 #include "render/renderer.hpp"
+#include "render/vulkan_common/external_handles.hpp"
 #include "render/vulkan_common/vk_internal.hpp"
 
 #include <algorithm>
@@ -13,19 +14,19 @@
 namespace rtx::render::vulkan_common {
 
 struct InteropExtensions {
-    bool externalMemoryFd{false};     // VK_KHR_external_memory_fd
-    bool externalSemaphoreFd{false};  // VK_KHR_external_semaphore_fd
-    bool dmaBuf{false};               // VK_EXT_external_memory_dma_buf
+    bool externalMemory{false};     // kExternalMemoryExtension
+    bool externalSemaphore{false};  // kExternalSemaphoreExtension
+    bool dmaBuf{false};             // VK_EXT_external_memory_dma_buf (Linux)
 
-    [[nodiscard]] bool exportMemory() const noexcept { return externalMemoryFd; }
-    [[nodiscard]] bool exportSemaphores() const noexcept { return externalSemaphoreFd; }
+    [[nodiscard]] bool exportMemory() const noexcept { return externalMemory; }
+    [[nodiscard]] bool exportSemaphores() const noexcept { return externalSemaphore; }
     [[nodiscard]] std::string missing() const {
         std::string text;
-        if (!externalMemoryFd) {
-            text += "VK_KHR_external_memory_fd";
+        if (!externalMemory) {
+            text += kExternalMemoryExtension;
         }
-        if (!externalSemaphoreFd) {
-            text += (text.empty() ? "" : ", ") + std::string{"VK_KHR_external_semaphore_fd"};
+        if (!externalSemaphore) {
+            text += (text.empty() ? "" : ", ") + std::string{kExternalSemaphoreExtension};
         }
         return text.empty() ? text : "missing " + text;
     }
@@ -44,24 +45,19 @@ queryInteropExtensions(vk::PhysicalDevice physicalDevice, std::vector<const char
             return std::string_view{e.extensionName.data()} == name;
         });
     };
-    if (has(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME)) {
-        result.externalMemoryFd = true;
-        extensions.push_back(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
+    if (has(kExternalMemoryExtension)) {
+        result.externalMemory = true;
+        extensions.push_back(kExternalMemoryExtension);
         if (has(VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)) {
             result.dmaBuf = true;
             extensions.push_back(VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME);
         }
     }
-    if (has(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME)) {
-        result.externalSemaphoreFd = true;
-        extensions.push_back(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME);
+    if (has(kExternalSemaphoreExtension)) {
+        result.externalSemaphore = true;
+        extensions.push_back(kExternalSemaphoreExtension);
     }
     return result;
-}
-
-[[nodiscard]] inline vk::ExternalMemoryHandleTypeFlagBits toVulkan(HandleKind kind) noexcept {
-    return kind == HandleKind::DmaBuf ? vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT
-                                      : vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd;
 }
 
 }  // namespace rtx::render::vulkan_common

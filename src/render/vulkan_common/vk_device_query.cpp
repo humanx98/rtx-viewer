@@ -35,7 +35,7 @@ DeviceInfo queryDevice(vk::PhysicalDevice physicalDevice, std::uint32_t id) {
     info.type = mapType(props.deviceType);
     info.apiVersion = props.apiVersion;
 
-    // Identity: driver UUID (core 1.1) and, when exposed, the PCI address.
+    // Identity: driver UUID (core 1.1) and, when exposed, the LUID and the PCI address.
     {
         vk::PhysicalDeviceIDProperties idProps;
         vk::PhysicalDevicePCIBusInfoPropertiesEXT pciProps;
@@ -54,6 +54,9 @@ DeviceInfo queryDevice(vk::PhysicalDevice physicalDevice, std::uint32_t id) {
         if (props.apiVersion >= VK_API_VERSION_1_1) {
             physicalDevice.getProperties2(&props2);
             std::ranges::copy(idProps.deviceUUID, info.identity.uuid.begin());
+            if (idProps.deviceLUIDValid == VK_TRUE) {
+                std::ranges::copy(idProps.deviceLUID, info.identity.luid.emplace().begin());
+            }
             if (hasPciInfo) {
                 info.identity.pci = PciAddress{.domain = pciProps.pciDomain,
                                                .bus = pciProps.pciBus,

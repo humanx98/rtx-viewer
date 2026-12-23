@@ -14,6 +14,7 @@ add_executable(rtx_unit_tests
     unit/backend_registry_tests.cpp
     unit/hiprt_support_tests.cpp
     unit/frame_path_tests.cpp
+    unit/platform_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core
@@ -25,16 +26,22 @@ target_link_libraries(rtx_unit_tests PRIVATE
 target_compile_definitions(rtx_unit_tests PRIVATE
     RTX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 rtx_set_warnings(rtx_unit_tests)
+rtx_use_utf8_code_page(rtx_unit_tests)
 
 catch_discover_tests(rtx_unit_tests)
 
-# Frame comparison script self-test (developer tool; needs python3, skipped otherwise).
-find_program(Python3_EXECUTABLE NAMES python3)
+# Frame comparison script self-test (developer tool; needs Python 3, skipped otherwise).
+if(WIN32)
+    # python3.exe may be the placeholder of the Microsoft Store, which is not an interpreter.
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+else()
+    find_program(Python3_EXECUTABLE NAMES python3)
+endif()
 if(Python3_EXECUTABLE)
     add_test(NAME compare_frames_selftest
         COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/compare_frames.py" --self-test)
 else()
-    message(STATUS "python3 not found: compare_frames_selftest skipped")
+    message(STATUS "Python 3 not found: compare_frames_selftest skipped")
 endif()
 
 # Header isolation check: shared headers must not mention backend/window/UI types.

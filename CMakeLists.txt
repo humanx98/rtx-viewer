@@ -14,6 +14,7 @@ endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 
+include(Toolchain)
 include(Warnings)
 include(FindVulkanTools)
 include(FindHipRuntime)
@@ -25,6 +26,7 @@ include(QualityGates)
 # Compile options shared by every project target (third_party is exempt).
 add_library(rtx_project_options INTERFACE)
 target_compile_features(rtx_project_options INTERFACE cxx_std_23)
+target_link_libraries(rtx_project_options INTERFACE rtx_platform_options)
 target_compile_definitions(rtx_project_options INTERFACE
     GLM_FORCE_RADIANS
     GLM_FORCE_DEPTH_ZERO_TO_ONE

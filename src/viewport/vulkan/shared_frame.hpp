@@ -38,14 +38,14 @@ public:
     SharedFrameSet& operator=(SharedFrameSet&&) = delete;
     ~SharedFrameSet() { destroy(); }
 
-    // Creates `count` slot buffers of `extent` (exportable as opaque fd and, when supported,
-    // dma-buf) and the two timeline semaphores (exportable when `exportSemaphores`). Destroys
-    // a previous set first. Caller guarantees the device is idle.
+    // Creates `count` slot buffers of `extent` (exportable as opaque handles and, when
+    // supported, dma-buf) and the two timeline semaphores (exportable when `exportSemaphores`).
+    // Destroys a previous set first. Caller guarantees the device is idle.
     [[nodiscard]] std::expected<void, core::Error>
     create(const Context& ctx, render::Extent2D extent, std::uint32_t count, bool exportSemaphores);
     void destroy() noexcept;
 
-    // Fresh fds for one importer (memory per slot; semaphore fds on the first handle only).
+    // Fresh handles for one importer (memory per slot; semaphores on the first slot only).
     [[nodiscard]] std::expected<std::vector<render::SharedFrameHandle>, core::Error>
     exportHandles(render::HandleKind kind) const;
 

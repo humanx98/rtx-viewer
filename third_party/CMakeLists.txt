@@ -1,7 +1,11 @@
 # Submodule targets. This directory is added with SYSTEM from cmake/ThirdParty.cmake and all
 # warnings are suppressed here (directory scope only).
 
-add_compile_options(-w)
+if(MSVC)
+    add_compile_options(/w /utf-8)
+else()
+    add_compile_options(-w)
+endif()
 
 find_package(Threads REQUIRED)
 
@@ -15,8 +19,10 @@ set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_WAYLAND ON CACHE BOOL "" FORCE)
-set(GLFW_BUILD_X11 ON CACHE BOOL "" FORCE)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GLFW_BUILD_WAYLAND ON CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_X11 ON CACHE BOOL "" FORCE)
+endif()
 add_subdirectory(glfw)
 
 # --- VulkanMemoryAllocator (header-only; implementation in src/render/vulkan_common) ----------
@@ -36,7 +42,7 @@ target_include_directories(rtx_rapidobj SYSTEM INTERFACE
 target_link_libraries(rtx_rapidobj INTERFACE Threads::Threads)
 add_library(rapidobj::rapidobj ALIAS rtx_rapidobj)
 
-# --- nativefiledialog-extended (GTK3 backend) -------------------------------------------------
+# --- nativefiledialog-extended (Linux: GTK3 backend, Windows: system dialogs) -----------------
 set(NFD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(NFD_BUILD_SDL2_TESTS OFF CACHE BOOL "" FORCE)
 set(NFD_PORTAL OFF CACHE BOOL "" FORCE)
@@ -116,6 +122,12 @@ if(RTX_HAVE_HIPRT)
         "${_hiprt_dir}"
         "${_hiprt_dir}/contrib/Orochi")
     target_link_libraries(rtx_hiprt_lib PUBLIC ${CMAKE_DL_LIBS} Threads::Threads)
+    if(WIN32)
+        # As in HIPRT's own build; hipew reads the version resource of the HIP library.
+        target_compile_definitions(rtx_hiprt_lib PRIVATE __WINDOWS__ NOMINMAX)
+        target_compile_options(rtx_hiprt_lib PRIVATE /Zc:__cplusplus)
+        target_link_libraries(rtx_hiprt_lib PUBLIC version)
+    endif()
     add_library(hiprt::hiprt ALIAS rtx_hiprt_lib)
 endif()
 

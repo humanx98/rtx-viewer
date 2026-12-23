@@ -4,15 +4,28 @@
 set(RTX_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(RTX_SHADER_DIR "${CMAKE_SOURCE_DIR}/shaders")
 
-# --- core (header-only: Error, logging) -------------------------------------------------------
-add_library(rtx_core INTERFACE)
-target_include_directories(rtx_core INTERFACE "${RTX_SRC_DIR}")
-target_link_libraries(rtx_core INTERFACE rtx_project_options)
+# Suffix of the source files that exist once per platform (feature 006).
+if(WIN32)
+    set(RTX_PLATFORM windows)
+    set(RTX_HANDLE_KIND win32)
+else()
+    set(RTX_PLATFORM linux)
+    set(RTX_HANDLE_KIND fd)
+endif()
+
+# --- core (Error, logging, process information and native handles of the platform) -------------
+add_library(rtx_core STATIC
+    core/platform_${RTX_PLATFORM}.cpp
+)
+target_include_directories(rtx_core PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_core PUBLIC rtx_project_options)
+rtx_set_warnings(rtx_core)
 
 # --- scene (pure CPU) -------------------------------------------------------------------------
 add_library(rtx_scene STATIC
     scene/bounds.cpp
     scene/obj_mesh_loader.cpp
+    scene/obj_parse_${RTX_PLATFORM}.cpp
     scene/scene.cpp
     scene/camera.cpp
 )
@@ -54,13 +67,19 @@ add_library(rtx_vulkan_common STATIC
     render/vulkan_common/frame_targets.cpp
     render/vulkan_common/vulkan_renderer_base.cpp
     render/vulkan_common/imported_frame.cpp
+    render/vulkan_common/external_handles_${RTX_HANDLE_KIND}.cpp
 )
 target_include_directories(rtx_vulkan_common PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_vulkan_common
     PUBLIC rtx_render_api Vulkan::Vulkan vma::vma)
+if(WIN32)
+    # Public: every user of vulkan.hpp must see the same dispatcher and structures.
+    target_compile_definitions(rtx_vulkan_common PUBLIC VK_USE_PLATFORM_WIN32_KHR)
+endif()
 rtx_set_warnings(rtx_vulkan_common)
 # The VMA implementation is third-party code: no warnings for that one file.
-set_source_files_properties(render/vulkan_common/vma_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
+set_source_files_properties(render/vulkan_common/vma_impl.cpp PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
 
 # --- Vulkan ray tracing pipeline backend ------------------------------------------------------
 add_library(rtx_vulkan_rt STATIC
@@ -91,17 +110,21 @@ rtx_embed_shaders(TARGET rtx_vulkan_rq
 )
 rtx_set_warnings(rtx_vulkan_rq)
 
-# --- HIPRT backend (only with ROCm/HIP; cmake/FindHipRuntime.cmake) --------------------------
+# --- HIPRT backend (only with HIP; cmake/FindHipRuntime.cmake) --------------------------
 if(RTX_HAVE_HIPRT)
     add_library(rtx_hiprt STATIC
         render/hiprt/hip_runtime.cpp
         render/hiprt/hiprt_renderer.cpp
+        render/hiprt/hip_platform_${RTX_PLATFORM}.cpp
     )
     target_include_directories(rtx_hiprt PUBLIC "${RTX_SRC_DIR}")
     target_link_libraries(rtx_hiprt
         PUBLIC rtx_render_api rtx_hiprt_support rtx_scene
         PRIVATE hiprt::hiprt)
-    target_compile_definitions(rtx_hiprt PRIVATE "RTX_HIP_LIB_DIR=\"${RTX_HIP_LIB_DIR}\"")
+    target_compile_definitions(rtx_hiprt PRIVATE
+        "RTX_HIP_LIB_DIR=\"${RTX_HIP_LIB_DIR}\""
+        "RTX_HIP_LIBRARY=\"${RTX_HIP_LIBRARY}\""
+        "RTX_HIPRTC_LIBRARY=\"${RTX_HIPRTC_LIBRARY}\"")
     rtx_embed_text(TARGET rtx_hiprt FILE "${CMAKE_SOURCE_DIR}/kernels/hiprt/normals.h"
         SYMBOL kNormalsKernelSource NAMESPACE rtx::render::hiprt)
     rtx_set_warnings(rtx_hiprt)
@@ -154,3 +177,4 @@ if(RTX_HAVE_HIPRT)
     set_property(TARGET rtx-viewer APPEND PROPERTY BUILD_RPATH "${RTX_HIP_LIB_DIR}")
 endif()
 rtx_set_warnings(rtx-viewer)
+rtx_use_utf8_code_page(rtx-viewer)

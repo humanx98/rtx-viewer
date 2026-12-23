@@ -25,8 +25,8 @@ namespace rtx::render {
 [[nodiscard]] std::expected<DeviceInfo, core::Error>
 pickDefaultDevice(std::span<const DeviceCandidate> candidates);
 
-// Same physical device: equal PCI addresses when both are known, else equal non-zero UUIDs,
-// else equal names.
+// Same physical device: equal LUIDs when both are known, else equal PCI addresses when both are
+// known, else equal non-zero UUIDs, else equal names.
 [[nodiscard]] bool sameDevice(const DeviceInfo& a, const DeviceInfo& b) noexcept;
 [[nodiscard]] bool sameIdentity(const DeviceIdentity& a, std::string_view nameA,
                                 const DeviceIdentity& b, std::string_view nameB) noexcept;

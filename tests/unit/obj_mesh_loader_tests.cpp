@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <fstream>
 #include <string>
 
 using Catch::Approx;
@@ -99,6 +100,15 @@ TEST_CASE("ObjMeshLoader loads a flat mesh", "[obj]") {
     const auto mesh = loader.load(dataFile("plane.obj"));
     REQUIRE(mesh.has_value());
     CHECK(mesh->triangleCount() == 2);
+}
+
+TEST_CASE("ObjMeshLoader loads a file that is open elsewhere", "[obj]") {
+    std::ifstream reader(dataFile("cube.obj"));
+    REQUIRE(reader.is_open());
+    const ObjMeshLoader loader;
+    const auto mesh = loader.load(dataFile("cube.obj"));
+    REQUIRE(mesh.has_value());
+    CHECK(mesh->triangleCount() == 12);
 }
 
 TEST_CASE("ObjMeshLoader reports a missing file with its name", "[obj]") {

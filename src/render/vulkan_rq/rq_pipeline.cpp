@@ -2,9 +2,27 @@
 
 #include "shaders/normals_comp_spv.hpp"
 
+#include <array>
+#include <cstdint>
+
 namespace rtx::render::vulkan_rq {
 
 using vulkan_common::unwrap;
+
+namespace {
+
+// AMD's proprietary driver (seen on Windows, 26.10.1) fails vkCreateComputePipelines with
+// ErrorUnknown for a ray query shader unless the pipeline layout declares an acceleration
+// structure binding, even though the shader reaches the TLAS through its device address.
+bool needsAccelerationStructureBinding(vk::PhysicalDevice physicalDevice) {
+    vk::PhysicalDeviceDriverProperties driver;
+    vk::PhysicalDeviceProperties2 props;
+    props.pNext = &driver;
+    physicalDevice.getProperties2(&props);
+    return driver.driverID == vk::DriverId::eAmdProprietary;
+}
+
+}  // namespace
 
 RqPipeline::~RqPipeline() {
     destroy();
@@ -17,11 +35,19 @@ RqPipeline::create(const Context& context, vk::Buffer uniformBuffer, vk::DeviceS
     vk::Device device = ctx_.device;
 
     // The only descriptor: the uniform buffer shared with every Vulkan backend.
-    const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eUniformBuffer, 1,
-                                                 vk::ShaderStageFlagBits::eCompute};
+    // The second entry reserves a binding number with no descriptor in it (count 0); only the
+    // driver named above gets it.
+    const std::array bindings{
+        vk::DescriptorSetLayoutBinding{0, vk::DescriptorType::eUniformBuffer, 1,
+                                       vk::ShaderStageFlagBits::eCompute},
+        vk::DescriptorSetLayoutBinding{1, vk::DescriptorType::eAccelerationStructureKHR, 0,
+                                       vk::ShaderStageFlagBits::eCompute}};
+    const std::uint32_t bindingCount =
+        needsAccelerationStructureBinding(ctx_.physicalDevice) ? 2U : 1U;
     RTX_VK_ASSIGN(setLayout_,
                   unwrap(device.createDescriptorSetLayout(
-                             vk::DescriptorSetLayoutCreateInfo{{}, binding}, nullptr, d),
+                             vk::DescriptorSetLayoutCreateInfo{{}, bindingCount, bindings.data()},
+                             nullptr, d),
                          "vkCreateDescriptorSetLayout(rq)"));
     const vk::DescriptorPoolSize poolSize{vk::DescriptorType::eUniformBuffer, 1};
     RTX_VK_ASSIGN(descriptorPool_,

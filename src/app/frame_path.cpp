@@ -102,15 +102,13 @@ void FramePathController::selfCheck(render::Renderer& renderer, viewport::Viewpo
         result.buffer = {.available = false, .reason = "unsupported: " + support.reason};
     } else {
         std::string lastFailure;
-        for (const render::HandleKind kind :
-             {render::HandleKind::OpaqueFd, render::HandleKind::DmaBuf}) {
+        for (const render::HandleKind kind : render::platformHandleKinds()) {
             lastFailure = probe(renderer, viewport, camera, kind, false);
-            core::logInfo("interop check: shared buffer via {}: {}",
-                          kind == render::HandleKind::OpaqueFd ? "opaque fd" : "dma-buf",
+            core::logInfo("interop check: shared buffer via {}: {}", render::handleKindName(kind),
                           lastFailure.empty() ? "ok" : lastFailure);
             if (lastFailure.empty()) {
                 result.buffer = {.available = true, .reason = {}};
-                result.bufferVia = kind == render::HandleKind::OpaqueFd ? "opaque fd" : "dma-buf";
+                result.bufferVia = render::handleKindName(kind);
                 kind_ = kind;
                 break;
             }

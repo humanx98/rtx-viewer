@@ -25,7 +25,8 @@ void shutdownDialogs() {
 
 std::expected<std::optional<std::filesystem::path>, core::Error> openObjDialog() {
     // nativefiledialog-extended appends an "All files" entry on GTK automatically.
-    const std::array<nfdu8filteritem_t, 1> filters = {nfdu8filteritem_t{"OBJ files", "obj"}};
+    const std::array<nfdu8filteritem_t, 1> filters = {
+        nfdu8filteritem_t{.name = "OBJ files", .spec = "obj"}};
     nfdopendialogu8args_t args{};
     args.filterList = filters.data();
     args.filterCount = static_cast<nfdfiltersize_t>(filters.size());

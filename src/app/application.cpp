@@ -2,6 +2,7 @@
 
 #include "app/backends.hpp"
 #include "core/log.hpp"
+#include "core/process.hpp"
 #include "render/backend_registry.hpp"
 #include "render/device_info.hpp"
 #include "render/device_selection.hpp"
@@ -31,21 +32,6 @@ void glfwErrorCallback(int code, const char* description) {
 }
 
 constexpr float kDefaultAspect = 16.0F / 9.0F;
-
-// Resident set size in MB (Linux /proc), for the scripted switch test; 0 when unavailable.
-[[nodiscard]] long residentMemoryMb() {
-    std::ifstream status("/proc/self/status");
-    std::string line;
-    while (std::getline(status, line)) {
-        if (line.starts_with("VmRSS:")) {
-            long kb = 0;
-            if (std::sscanf(line.c_str() + 6, "%ld", &kb) == 1) {  // NOLINT(cert-err34-c)
-                return kb / 1024;
-            }
-        }
-    }
-    return 0;
-}
 
 }  // namespace
 
@@ -201,10 +187,12 @@ bool Application::initialize(const StartupOptions& options) {
     // preferred backend when a device supports it (constitution VI; spec FR-014, FR-016a).
     // Every backend reports its own device list (feature 004).
     const auto describePci = [](const render::DeviceInfo& d) {
-        return d.identity.pci ? std::format("{:04x}:{:02x}:{:02x}.{}", d.identity.pci->domain,
-                                            d.identity.pci->bus, d.identity.pci->device,
-                                            d.identity.pci->function)
-                              : std::string{"no pci"};
+        if (d.identity.pci) {
+            return std::format("{:04x}:{:02x}:{:02x}.{}", d.identity.pci->domain,
+                               d.identity.pci->bus, d.identity.pci->device,
+                               d.identity.pci->function);
+        }
+        return std::string{d.identity.luid ? "no pci, luid known" : "no pci"};
     };
     deviceLists_ = enumerateBackendDeviceLists(*instance_);
     for (const auto& d : instance_->devices()) {
@@ -347,10 +335,14 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         }
     }
     if (const char* switches = std::getenv("RTX_VIEWER_SWITCH_TEST"); switches != nullptr) {
+        // Anything that is not a number means no switches.
+        // NOLINTNEXTLINE(bugprone-unchecked-string-to-number-conversion)
         switchTestRemaining_ = std::max(0, std::atoi(switches));
     }
     if (const char* switches = std::getenv("RTX_VIEWER_VIEWPORT_SWITCH_TEST");
         switches != nullptr) {
+        // Anything that is not a number means no switches.
+        // NOLINTNEXTLINE(bugprone-unchecked-string-to-number-conversion)
         viewportSwitchTestRemaining_ = std::max(0, std::atoi(switches));
     }
     if (const char* logStats = std::getenv("RTX_VIEWER_LOG_STATS");
@@ -572,7 +564,8 @@ void Application::performSwitch() {
         refreshFramePath();
         if (previous) {
             core::logInfo("Backend switched to {} ({} objects re-added) in {:.3f} s, RSS {} MB",
-                          targetName, scene_.size(), glfwGetTime() - start, residentMemoryMb());
+                          targetName, scene_.size(), glfwGetTime() - start,
+                          core::residentMemoryMb());
         } else {
             core::logInfo("Renderer started: {} in {:.3f} s", targetName, glfwGetTime() - start);
         }
@@ -641,7 +634,7 @@ void Application::performViewportRebuild() {
     refreshFramePath();
     if (result) {
         core::logInfo("Viewport moved to {} in {:.3f} s, RSS {} MB", targetName,
-                      glfwGetTime() - start, residentMemoryMb());
+                      glfwGetTime() - start, core::residentMemoryMb());
         return;
     }
     const std::string text = std::format("Failed to move the viewport to {}: {}", targetName,

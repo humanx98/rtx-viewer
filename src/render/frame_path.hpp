@@ -1,8 +1,11 @@
 #pragma once
 
+#include "render/renderer.hpp"
+
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -12,6 +15,11 @@
 // types. See specs/005-gpu-frame-path/data-model.md.
 
 namespace rtx::render {
+
+// The handle kinds of this platform in the order the self-check tries them.
+[[nodiscard]] std::span<const HandleKind> platformHandleKinds() noexcept;
+// "opaque fd" | "dma-buf" | "opaque win32"
+[[nodiscard]] std::string_view handleKindName(HandleKind kind) noexcept;
 
 enum class InteropLevel : std::uint8_t { SharedBuffer, SharedSemaphore, FramesInFlight };
 
@@ -25,7 +33,7 @@ struct InteropAvailability {
     LevelAvailability buffer;
     LevelAvailability semaphore;
     LevelAvailability pipeline;  // available when buffer and semaphore are
-    std::string bufferVia;       // "opaque fd" | "dma-buf" when the buffer check passed
+    std::string bufferVia;       // handleKindName() of the kind whose buffer check passed
 };
 
 // Startup options; nullopt / Auto leave the decision to the self-checks and the checkboxes.

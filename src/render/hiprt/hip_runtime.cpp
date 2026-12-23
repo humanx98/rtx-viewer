@@ -1,9 +1,12 @@
 #include "render/hiprt/hip_runtime.hpp"
 
 #include "core/log.hpp"
+#include "render/hiprt/hip_platform.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -16,6 +19,17 @@ namespace {
     return std::string{std::string_view{chars.data(), strnlen(chars.data(), chars.size())}};
 }
 
+// The adapter LUID; HIP leaves it zero where the platform has none (Linux).
+[[nodiscard]] std::optional<std::array<std::uint8_t, 8>> luidOf(const oroDeviceProp& props) {
+    std::array<std::uint8_t, 8> luid{};
+    static_assert(sizeof(props.luid) == sizeof(luid));
+    std::memcpy(luid.data(), &props.luid, sizeof(luid));
+    if (std::ranges::all_of(luid, [](std::uint8_t v) { return v == 0; })) {
+        return std::nullopt;
+    }
+    return luid;
+}
+
 }  // namespace
 
 HipRuntime& HipRuntime::instance() {
@@ -26,13 +40,9 @@ HipRuntime& HipRuntime::instance() {
 void HipRuntime::initialize() {
     initialized_ = true;
 
-    // Candidates fixed at build time first; the bare names fall back to the executable's
-    // RUNPATH (research R3). hipew initialises once per process.
-    static const std::string hipPath = std::string{RTX_HIP_LIB_DIR} + "/libamdhip64.so";
-    static const std::string hiprtcPath = std::string{RTX_HIP_LIB_DIR} + "/libhiprtc.so";
-    static std::array<const char*, 3> hipPaths = {hipPath.c_str(), "libamdhip64.so", nullptr};
-    static std::array<const char*, 3> hiprtcPaths = {hiprtcPath.c_str(), "libhiprtc.so", nullptr};
-    if (oroInitialize(ORO_API_HIP, 0, hipPaths.data(), hiprtcPaths.data()) != ORO_SUCCESS) {
+    // hipew initialises once per process.
+    prepareHipLibraries();
+    if (oroInitialize(ORO_API_HIP, 0, hipLibraries(), hiprtcLibraries()) != ORO_SUCCESS) {
         error_ = core::Error{.code = core::ErrorCode::NoCapableDevice,
                              .message = "HIP runtime not found"};
         core::logWarn("HIPRT: HIP runtime not found (looked in {})", RTX_HIP_LIB_DIR);
@@ -68,6 +78,7 @@ void HipRuntime::initialize() {
             .pciDomain = static_cast<std::uint32_t>(props.pciDomainID),
             .pciBus = static_cast<std::uint32_t>(props.pciBusID),
             .pciDevice = static_cast<std::uint32_t>(props.pciDeviceID),
+            .luid = luidOf(props),
             .runtimeVersion = static_cast<std::uint32_t>(runtimeVersion),
         };
         devices_.push_back(

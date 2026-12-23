@@ -52,7 +52,7 @@ constexpr DeviceCapabilities& operator|=(DeviceCapabilities& a, DeviceCapabiliti
     return (set & bits) != DeviceCapabilities::None;
 }
 
-// PCI address of a GPU, the one identity both Vulkan and HIP expose.
+// PCI address of a GPU; Vulkan and HIP both expose it on Linux.
 struct PciAddress {
     std::uint32_t domain{0};
     std::uint32_t bus{0};
@@ -64,6 +64,8 @@ struct PciAddress {
 
 // Identity of a physical device across backends and APIs (see sameDevice()).
 struct DeviceIdentity {
+    // Locally unique id of the adapter; Vulkan and HIP both expose it on Windows.
+    std::optional<std::array<std::uint8_t, 8>> luid;
     std::optional<PciAddress> pci;        // when the API exposes it
     std::array<std::uint8_t, 16> uuid{};  // driver device UUID; all zero = unknown
 };

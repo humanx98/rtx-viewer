@@ -1,8 +1,7 @@
 #include "scene/obj_mesh_loader.hpp"
 
 #include "scene/bounds.hpp"
-
-#include <rapidobj/rapidobj.hpp>
+#include "scene/obj_parse.hpp"
 
 #include <array>
 #include <format>
@@ -71,7 +70,7 @@ std::expected<Mesh, core::Error> ObjMeshLoader::load(const std::filesystem::path
     // Materials are ignored entirely (a missing or broken .mtl must not fail the load).
     // Note: rapidobj::Triangulate() dereferences the (empty) material id array when the
     // material library is ignored (rapidobj v1.1), so polygons are fan-triangulated below.
-    rapidobj::Result result = rapidobj::ParseFile(path, rapidobj::MaterialLibrary::Ignore());
+    rapidobj::Result result = parseObjFile(path);
     if (result.error) {
         return loadError(path, result.error, exists);
     }

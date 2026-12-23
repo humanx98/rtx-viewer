@@ -148,3 +148,11 @@ TEST_CASE("parseFramePathOptions accepts the documented values", "[framepath]") 
     CHECK_THAT(parseFramePathOptions("", "gpu", "").error(), ContainsSubstring("--frame-sync"));
     CHECK_THAT(parseFramePathOptions("", "", "3").error(), ContainsSubstring("--frames-in-flight"));
 }
+
+TEST_CASE("The platform offers at least one handle kind, each with a name", "[frame_path]") {
+    const auto kinds = rtx::render::platformHandleKinds();
+    REQUIRE_FALSE(kinds.empty());
+    for (const auto kind : kinds) {
+        CHECK(rtx::render::handleKindName(kind) != "unknown");
+    }
+}

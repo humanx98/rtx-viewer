@@ -1,15 +1,15 @@
 #include "render/hiprt/hiprt_renderer.hpp"
 
 #include "core/log.hpp"
+#include "core/process.hpp"
 #include "render/backend_registry.hpp"
 #include "render/device_selection.hpp"
+#include "render/hiprt/hip_platform.hpp"
 #include "render/hiprt/hip_runtime.hpp"
 #include "render/hiprt/hiprt_internal.hpp"
 #include "render/hiprt/support.hpp"
 
 #include <glm/glm.hpp>
-
-#include <unistd.h>
 
 #include <array>
 #include <chrono>
@@ -212,23 +212,15 @@ private:
     void destroyImports() noexcept;
 };
 
-// Closes a file descriptor that was not consumed by an import.
-void closeFd(int fd) noexcept {
-    if (fd >= 0) {
-        ::close(fd);
-    }
-}
-
 std::expected<void, core::Error>
 HiprtRenderer::attachSharedFrame(std::span<const SharedFrameHandle> slots) {
     detachSharedFrame();
     std::vector<SharedFrameHandle> owned{slots.begin(), slots.end()};
     const auto closeAll = [&] {
         for (SharedFrameHandle& h : owned) {
-            closeFd(h.memoryFd);
-            closeFd(h.renderDoneFd);
-            closeFd(h.readDoneFd);
-            h.memoryFd = h.renderDoneFd = h.readDoneFd = -1;
+            core::closeNativeHandle(h.memory);
+            core::closeNativeHandle(h.renderDone);
+            core::closeNativeHandle(h.readDone);
         }
     };
     const auto fail = [&](std::string_view what, oroError_t e) {
@@ -240,15 +232,11 @@ HiprtRenderer::attachSharedFrame(std::span<const SharedFrameHandle> slots) {
     for (SharedFrameHandle& h : owned) {
         ImportedSlot slot{
             .memory = nullptr, .pointer = nullptr, .bytes = h.bytes, .extent = h.extent};
-        oroExternalMemoryHandleDesc desc{};
-        desc.type = oroExternalMemoryHandleTypeOpaqueFd;  // HIP treats both kinds as an fd
-        desc.handle.fd = h.memoryFd;
-        desc.size = h.bytes;
-        desc.flags = 0;
+        const oroExternalMemoryHandleDesc desc = externalMemoryDesc(h.memory, h.bytes);
         if (const oroError_t e = oroImportExternalMemory(&slot.memory, &desc); e != oroSuccess) {
             return fail("hipImportExternalMemory", e);
         }
-        h.memoryFd = -1;  // HIP owns the fd now
+        core::releaseImportedHandle(h.memory);
         oroExternalMemoryBufferDesc bufferDesc{};
         bufferDesc.offset = 0;
         bufferDesc.size = h.bytes;
@@ -261,29 +249,25 @@ HiprtRenderer::attachSharedFrame(std::span<const SharedFrameHandle> slots) {
         }
         importedSlots_.push_back(slot);
     }
-    if (!owned.empty() && owned.front().renderDoneFd >= 0) {
-        for (auto [fdRef, target, what] : {std::tuple{&owned.front().renderDoneFd, &renderDone_,
-                                                      "hipImportExternalSemaphore(renderDone)"},
-                                           std::tuple{&owned.front().readDoneFd, &readDone_,
-                                                      "hipImportExternalSemaphore(readDone)"}}) {
-            // The viewport exports Vulkan timeline semaphores (drm syncobjs). Try the timeline
-            // handle type first, then the plain opaque-fd type some HIP versions expect.
-            oroExternalSemaphoreHandleDesc desc{};
-            desc.type = oroExternalSemaphoreHandleTypeTimelineSemaphoreFd;
-            desc.handle.fd = *fdRef;
-            desc.flags = 0;
-            oroError_t e = oroImportExternalSemaphore(target, &desc);
+    if (!owned.empty() && owned.front().renderDone.valid()) {
+        for (auto [handle, target, what] : {std::tuple{&owned.front().renderDone, &renderDone_,
+                                                       "hipImportExternalSemaphore(renderDone)"},
+                                            std::tuple{&owned.front().readDone, &readDone_,
+                                                       "hipImportExternalSemaphore(readDone)"}}) {
+            // The viewport exports Vulkan timeline semaphores. Try the timeline handle type
+            // first, then the plain opaque type some HIP versions expect.
+            const auto [timeline, opaque] = externalSemaphoreDescs(*handle);
+            oroError_t e = oroImportExternalSemaphore(target, &timeline);
             if (e != oroSuccess) {
-                desc.type = oroExternalSemaphoreHandleTypeOpaqueFd;
-                e = oroImportExternalSemaphore(target, &desc);
+                e = oroImportExternalSemaphore(target, &opaque);
                 if (e == oroSuccess) {
-                    core::logInfo("HIPRT: imported {} as an opaque fd semaphore", what);
+                    core::logInfo("HIPRT: imported {} as an opaque semaphore", what);
                 }
             }
             if (e != oroSuccess) {
                 return fail(what, e);
             }
-            *fdRef = -1;
+            core::releaseImportedHandle(*handle);
         }
     }
     closeAll();  // whatever was not consumed (duplicates on later handles)
@@ -712,12 +696,7 @@ std::expected<std::vector<DeviceInfo>, core::Error> enumerateHipDevices() {
 }
 
 std::filesystem::path kernelCacheDirectory() {
-    std::error_code ec;
-    const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
-    if (ec) {
-        return std::filesystem::path{"hiprt_cache"};
-    }
-    return exe.parent_path() / "hiprt_cache";
+    return core::executableDirectory() / "hiprt_cache";  // relative when the directory is unknown
 }
 
 bool kernelCacheWarm() {

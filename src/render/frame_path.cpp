@@ -1,8 +1,30 @@
 #include "render/frame_path.hpp"
 
+#include <array>
 #include <format>
 
 namespace rtx::render {
+
+std::span<const HandleKind> platformHandleKinds() noexcept {
+#ifdef _WIN32
+    static constexpr std::array kKinds = {HandleKind::OpaqueWin32};
+#else
+    static constexpr std::array kKinds = {HandleKind::OpaqueFd, HandleKind::DmaBuf};
+#endif
+    return kKinds;
+}
+
+std::string_view handleKindName(HandleKind kind) noexcept {
+    switch (kind) {
+    case HandleKind::OpaqueFd:
+        return "opaque fd";
+    case HandleKind::DmaBuf:
+        return "dma-buf";
+    case HandleKind::OpaqueWin32:
+        return "opaque win32";
+    }
+    return "unknown";
+}
 
 FrameConfiguration decideFramePath(bool sameGpu, const InteropAvailability& avail,
                                    const InteropUserState& user, const FramePathOptions& options) {

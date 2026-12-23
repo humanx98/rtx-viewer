@@ -15,8 +15,8 @@
 
 namespace rtx::render::hiprt {
 
-// Process-wide HIP runtime: loads libamdhip64 / libhiprtc from the directory fixed at build
-// time (RTX_HIP_LIB_DIR, research R3) once, and enumerates the devices once.
+// Process-wide HIP runtime: loads the HIP and hiprtc libraries fixed at build time (see
+// hip_platform.hpp) once, and enumerates the devices once.
 class HipRuntime {
 public:
     static HipRuntime& instance();

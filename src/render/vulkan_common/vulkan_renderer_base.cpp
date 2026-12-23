@@ -3,8 +3,6 @@
 #include "core/log.hpp"
 #include "render/device_selection.hpp"
 
-#include <unistd.h>
-
 #include <array>
 #include <cstring>
 #include <span>
@@ -97,12 +95,10 @@ std::expected<void, core::Error>
 VulkanRendererBase::attachSharedFrame(std::span<const SharedFrameHandle> slots) {
     detachSharedFrame();
     if (!device_.interop().exportMemory()) {
-        for (const SharedFrameHandle& h : slots) {  // nothing imports them: close
-            for (int fd : {h.memoryFd, h.renderDoneFd, h.readDoneFd}) {
-                if (fd >= 0) {
-                    ::close(fd);
-                }
-            }
+        for (SharedFrameHandle h : slots) {  // nothing imports them: close
+            core::closeNativeHandle(h.memory);
+            core::closeNativeHandle(h.renderDone);
+            core::closeNativeHandle(h.readDone);
         }
         return core::makeError(core::ErrorCode::Interop,
                                "import failed: " + device_.interop().missing());

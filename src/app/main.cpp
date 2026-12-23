@@ -76,6 +76,8 @@ std::optional<std::string> envOption(const char* name) {
 }  // namespace
 
 // Usage: rtx-viewer [--backend <id>] [--gpu <text>] [--viewport-gpu <text>] [model.obj ...]
+// An exception that reaches main ends the program, as intended.
+// NOLINTNEXTLINE(bugprone-exception-escape)
 int main(int argc, char** argv) {
     std::vector<std::filesystem::path> paths;
     rtx::app::StartupOptions options{

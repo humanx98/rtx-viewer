@@ -1,6 +1,6 @@
 #include "viewport/vulkan/shared_frame.hpp"
 
-#include <unistd.h>
+#include "render/vulkan_common/external_handles.hpp"
 
 #include <cstring>
 #include <format>
@@ -9,7 +9,10 @@
 namespace rtx::viewport::vulkan {
 
 using render::vulkan_common::check;
-using render::vulkan_common::toVulkan;
+using render::vulkan_common::exportMemoryHandle;
+using render::vulkan_common::exportSemaphoreHandle;
+using render::vulkan_common::opaqueMemoryType;
+using render::vulkan_common::opaqueSemaphoreType;
 using render::vulkan_common::unwrap;
 
 namespace {
@@ -23,8 +26,7 @@ namespace {
 
 std::expected<vk::Semaphore, core::Error> SharedFrameSet::createTimeline(bool exportable) const {
     const Dispatch& d = *ctx_.dispatch;
-    const vk::ExportSemaphoreCreateInfo exportInfo{
-        vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd};
+    const vk::ExportSemaphoreCreateInfo exportInfo{opaqueSemaphoreType()};
     vk::SemaphoreTypeCreateInfo typeInfo{vk::SemaphoreType::eTimeline, 0};
     if (exportable) {
         typeInfo.pNext = &exportInfo;
@@ -44,15 +46,19 @@ std::expected<void, core::Error> SharedFrameSet::create(const Context& ctx, rend
     ctx_ = ctx;
     const Dispatch& d = *ctx_.dispatch;
     if (!ctx_.extensions.exportMemory()) {
-        return interopError("shared frame", "VK_KHR_external_memory_fd not available");
+        return interopError("shared frame",
+                            std::string{render::vulkan_common::kExternalMemoryExtension} +
+                                " not available");
     }
     if (exportSemaphores && !ctx_.extensions.exportSemaphores()) {
-        return interopError("shared frame", "VK_KHR_external_semaphore_fd not available");
+        return interopError("shared frame",
+                            std::string{render::vulkan_common::kExternalSemaphoreExtension} +
+                                " not available");
     }
     ++generation_;
 
     const vk::ExternalMemoryHandleTypeFlags handleTypes =
-        vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd |
+        opaqueMemoryType() |
         (ctx_.extensions.dmaBuf
              ? vk::ExternalMemoryHandleTypeFlags{vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT}
              : vk::ExternalMemoryHandleTypeFlags{});
@@ -143,43 +149,37 @@ SharedFrameSet::exportHandles(render::HandleKind kind) const {
     std::vector<render::SharedFrameHandle> handles;
     const auto closeAll = [&] {
         for (render::SharedFrameHandle& h : handles) {
-            for (int* fd : {&h.memoryFd, &h.renderDoneFd, &h.readDoneFd}) {
-                if (*fd >= 0) {
-                    ::close(*fd);
-                    *fd = -1;
-                }
-            }
+            core::closeNativeHandle(h.memory);
+            core::closeNativeHandle(h.renderDone);
+            core::closeNativeHandle(h.readDone);
         }
     };
     for (std::uint32_t i = 0; i < slots_.size(); ++i) {
         VmaAllocationInfo info{};
         vmaGetAllocationInfo(ctx_.allocator, slots_[i].buffer.allocation, &info);
-        const auto fd = ctx_.device.getMemoryFdKHR(
-            vk::MemoryGetFdInfoKHR{vk::DeviceMemory{info.deviceMemory}, toVulkan(kind)}, d);
-        if (fd.result != vk::Result::eSuccess) {
+        const auto memory =
+            exportMemoryHandle(ctx_.device, vk::DeviceMemory{info.deviceMemory}, kind, d);
+        if (!memory) {
             closeAll();
-            return interopError("vkGetMemoryFdKHR", vk::to_string(fd.result));
+            return std::unexpected(memory.error());
         }
-        handles.push_back(render::SharedFrameHandle{.memoryFd = fd.value,
+        handles.push_back(render::SharedFrameHandle{.memory = *memory,
                                                     .kind = kind,
                                                     .bytes = slots_[i].buffer.size,
                                                     .extent = extent_,
                                                     .slot = i,
-                                                    .renderDoneFd = -1,
-                                                    .readDoneFd = -1});
+                                                    .renderDone = {},
+                                                    .readDone = {}});
     }
     if (semaphoresExportable_ && !handles.empty()) {
-        for (auto [semaphore, target] : {std::pair{renderDone_, &handles.front().renderDoneFd},
-                                         std::pair{readDone_, &handles.front().readDoneFd}}) {
-            const auto fd = ctx_.device.getSemaphoreFdKHR(
-                vk::SemaphoreGetFdInfoKHR{semaphore,
-                                          vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd},
-                d);
-            if (fd.result != vk::Result::eSuccess) {
+        for (auto [semaphore, target] : {std::pair{renderDone_, &handles.front().renderDone},
+                                         std::pair{readDone_, &handles.front().readDone}}) {
+            const auto handle = exportSemaphoreHandle(ctx_.device, semaphore, d);
+            if (!handle) {
                 closeAll();
-                return interopError("vkGetSemaphoreFdKHR", vk::to_string(fd.result));
+                return std::unexpected(handle.error());
             }
-            *target = fd.value;
+            *target = *handle;
         }
     }
     return handles;

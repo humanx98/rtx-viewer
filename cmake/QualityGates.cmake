@@ -4,6 +4,14 @@
 find_program(RTX_CLANG_FORMAT NAMES clang-format clang-format-20 clang-format-19 clang-format-18)
 find_program(RTX_CLANG_TIDY NAMES clang-tidy clang-tidy-20 clang-tidy-19 clang-tidy-18)
 
+if(WIN32)
+    set(RTX_CLANG_FORMAT_HINT "winget install LLVM.LLVM")
+    set(RTX_CLANG_TIDY_HINT "winget install LLVM.LLVM")
+else()
+    set(RTX_CLANG_FORMAT_HINT "sudo apt install clang-format")
+    set(RTX_CLANG_TIDY_HINT "sudo apt install clang-tidy")
+endif()
+
 set(RTX_FORMAT_GLOBS
     "${CMAKE_SOURCE_DIR}/src/*.cpp"
     "${CMAKE_SOURCE_DIR}/src/*.hpp"
@@ -24,6 +32,14 @@ set(RTX_TIDY_GLOBS
     "${CMAKE_SOURCE_DIR}/src/*.cpp"
 )
 file(GLOB_RECURSE RTX_TIDY_FILES CONFIGURE_DEPENDS ${RTX_TIDY_GLOBS})
+# Source files of the other platform are not part of this build and cannot be analysed here.
+if(WIN32)
+    list(FILTER RTX_TIDY_FILES EXCLUDE REGEX "_(linux|fd)\\.cpp$")
+    # clang-tidy reads the MSVC command lines and does not know all of their options.
+    set(RTX_TIDY_ARGS --extra-arg=-Wno-unused-command-line-argument)
+else()
+    list(FILTER RTX_TIDY_FILES EXCLUDE REGEX "_(windows|win32)\\.cpp$")
+endif()
 
 if(RTX_CLANG_FORMAT)
     add_custom_target(format-check
@@ -41,20 +57,20 @@ if(RTX_CLANG_FORMAT)
 else()
     add_custom_target(format-check
         COMMAND "${CMAKE_COMMAND}" -E echo
-            "clang-format not found. Install it: sudo apt install clang-format"
+            "clang-format not found. Install it: ${RTX_CLANG_FORMAT_HINT}"
         COMMAND "${CMAKE_COMMAND}" -E false
         COMMENT "clang-format check (tool missing)"
     )
     add_custom_target(format
         COMMAND "${CMAKE_COMMAND}" -E echo
-            "clang-format not found. Install it: sudo apt install clang-format"
+            "clang-format not found. Install it: ${RTX_CLANG_FORMAT_HINT}"
         COMMAND "${CMAKE_COMMAND}" -E false
     )
 endif()
 
 if(RTX_CLANG_TIDY)
     add_custom_target(tidy
-        COMMAND "${RTX_CLANG_TIDY}" -p "${CMAKE_BINARY_DIR}" --quiet ${RTX_TIDY_FILES}
+        COMMAND "${RTX_CLANG_TIDY}" -p "${CMAKE_BINARY_DIR}" --quiet ${RTX_TIDY_ARGS} ${RTX_TIDY_FILES}
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
         COMMENT "clang-tidy"
         VERBATIM
@@ -62,7 +78,7 @@ if(RTX_CLANG_TIDY)
 else()
     add_custom_target(tidy
         COMMAND "${CMAKE_COMMAND}" -E echo
-            "clang-tidy not found. Install it: sudo apt install clang-tidy"
+            "clang-tidy not found. Install it: ${RTX_CLANG_TIDY_HINT}"
         COMMAND "${CMAKE_COMMAND}" -E false
         COMMENT "clang-tidy (tool missing)"
     )

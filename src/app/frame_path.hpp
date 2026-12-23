@@ -81,7 +81,7 @@ private:
     bool sameGpu_{false};
     std::string pairKey_;
     std::map<std::string, render::InteropAvailability> cache_;
-    render::HandleKind kind_{render::HandleKind::OpaqueFd};
+    render::HandleKind kind_{render::platformHandleKinds().front()};
 
     // Debug aid (debug builds): RTX_VIEWER_INTEROP_FAIL=buffer|semaphore|runtime makes the
     // corresponding self-check fail, or injects a runtime failure on the 100th GPU frame.

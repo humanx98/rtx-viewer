@@ -45,11 +45,12 @@ public:
 
 protected:
     [[nodiscard]] std::expected<void, core::Error> createPipeline() override {
-        return pipeline_.create(RqPipeline::Context{.device = vulkanDevice().device(),
-                                                    .dispatch = &vulkanDevice().dispatch(),
-                                                    .allocator = vulkanDevice().allocator()},
-                                targets().uniforms().handle,
-                                sizeof(vulkan_common::RtFrameUniforms));
+        return pipeline_.create(
+            RqPipeline::Context{.physicalDevice = vulkanDevice().physicalDevice(),
+                                .device = vulkanDevice().device(),
+                                .dispatch = &vulkanDevice().dispatch(),
+                                .allocator = vulkanDevice().allocator()},
+            targets().uniforms().handle, sizeof(vulkan_common::RtFrameUniforms));
     }
 
     void destroyPipeline() override { pipeline_.destroy(); }

@@ -135,6 +135,9 @@ pickDefaultDevice(std::span<const DeviceCandidate> candidates) {
 
 bool sameIdentity(const DeviceIdentity& a, std::string_view nameA, const DeviceIdentity& b,
                   std::string_view nameB) noexcept {
+    if (a.luid && b.luid) {
+        return *a.luid == *b.luid;
+    }
     if (a.pci && b.pci) {
         return *a.pci == *b.pci;
     }
@@ -161,7 +164,7 @@ std::expected<std::uint32_t, MatchError> matchDevice(std::span<const DeviceInfo>
     const std::string want = lower(needle);
     std::optional<std::uint32_t> found;
     for (const DeviceInfo& d : devices) {
-        if (!want.empty() && lower(d.name).find(want) != std::string::npos) {
+        if (!want.empty() && lower(d.name).contains(want)) {
             if (found) {
                 return std::unexpected(MatchError::Ambiguous);
             }

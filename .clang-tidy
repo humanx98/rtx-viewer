@@ -9,6 +9,7 @@ Checks: >
   -cppcoreguidelines-pro-type-union-access,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-owning-memory,
   -cppcoreguidelines-non-private-member-variables-in-classes,
@@ -26,9 +27,12 @@ Checks: >
   -readability-named-parameter,
   -readability-convert-member-functions-to-static
 WarningsAsErrors: '*'
-HeaderFilterRegex: '(^|/)rtx-viewer/src/(core|scene|render|viewport|ui|app)/'
+HeaderFilterRegex: '[/\\]src[/\\](core|scene|render|viewport|ui|app)[/\\]'
 FormatStyle: file
 CheckOptions:
+  # Out of memory ends the program; the MSVC library declares it in every container.
+  - key: bugprone-exception-escape.IgnoredExceptions
+    value: 'bad_alloc,bad_array_new_length,std::bad_alloc,std::bad_array_new_length'
   - key: readability-identifier-naming.NamespaceCase
     value: lower_case
   - key: readability-identifier-naming.ClassCase

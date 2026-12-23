@@ -137,6 +137,11 @@ DeviceInfo withPci(DeviceInfo d, std::uint32_t bus) {
     return d;
 }
 
+DeviceInfo withLuid(DeviceInfo d, std::uint8_t first) {
+    d.identity.luid.emplace().front() = first;
+    return d;
+}
+
 DeviceInfo withUuid(DeviceInfo d, std::uint8_t first) {
     d.identity.uuid[0] = first;
     return d;
@@ -162,6 +167,19 @@ TEST_CASE("sameDevice compares PCI addresses first, then UUIDs, then names", "[d
     const DeviceInfo n3 = device(8, "other", DeviceType::Cpu);
     CHECK(sameDevice(n1, n2));  // both unknown: names compared
     CHECK_FALSE(sameDevice(n1, n3));
+}
+
+TEST_CASE("sameDevice prefers the LUID when both devices have one", "[devices]") {
+    // Windows: HIP reports LUID and PCI address, Vulkan the LUID and a UUID of its own format.
+    const DeviceInfo hip = withPci(withLuid(device(0, "Card", DeviceType::Discrete), 5), 3);
+    const DeviceInfo vulkan = withUuid(withLuid(device(1, "Card", DeviceType::Discrete), 5), 9);
+    const DeviceInfo twin = withUuid(withLuid(device(2, "Card", DeviceType::Discrete), 6), 8);
+    CHECK(sameDevice(hip, vulkan));
+    CHECK_FALSE(sameDevice(hip, twin));  // same name, another adapter
+
+    // A LUID on one side only is ignored: the PCI address decides.
+    const DeviceInfo pciOnly = withPci(device(3, "Other name", DeviceType::Discrete), 3);
+    CHECK(sameDevice(hip, pciOnly));
 }
 
 TEST_CASE("Presentation policy allows integrated and software devices", "[devices]") {

@@ -23,6 +23,7 @@ HipDeviceDescription rx6800m() {
                                 .pciDomain = 0,
                                 .pciBus = 3,
                                 .pciDevice = 0,
+                                .luid = std::nullopt,
                                 .runtimeVersion = 71600000};
 }
 
@@ -43,6 +44,13 @@ TEST_CASE("describeHipDevice maps a discrete HIP device", "[hiprt]") {
     }
 }
 
+TEST_CASE("describeHipDevice passes the LUID on when HIP reports one", "[hiprt]") {
+    HipDeviceDescription d = rx6800m();
+    CHECK_FALSE(describeHipDevice(0, d).identity.luid.has_value());
+    d.luid = {0x00, 0x0D, 0x01, 0x00, 0, 0, 0, 0};
+    CHECK(describeHipDevice(0, d).identity.luid == d.luid);
+}
+
 TEST_CASE("describeHipDevice marks APUs as integrated", "[hiprt]") {
     HipDeviceDescription d = rx6800m();
     d.name = "AMD Radeon Graphics";
@@ -61,7 +69,8 @@ TEST_CASE("A HIP device and a Vulkan device with the same PCI address are the sa
         .type = DeviceType::Discrete,
         .apiVersion = makeApiVersion(1, 4),
         .capabilities = DeviceCapabilities::RayQuery,
-        .identity = {.pci = PciAddress{.domain = 0, .bus = 3, .device = 0, .function = 0},
+        .identity = {.luid = std::nullopt,
+                     .pci = PciAddress{.domain = 0, .bus = 3, .device = 0, .function = 0},
                      .uuid = {}},
     };
     CHECK(sameDevice(hip, vulkan));

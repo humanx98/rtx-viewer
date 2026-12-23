@@ -6,6 +6,10 @@ out/
 *.o
 *.a
 *.so
+*.exe
+*.dll
+*.lib
+*.pdb
 *.spv
 
 # Tooling caches
@@ -15,6 +19,7 @@ compile_commands.json
 .env*
 
 # Editors / OS
+.vs/
 .vscode/
 .idea/
 .DS_Store

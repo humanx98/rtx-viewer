@@ -26,3 +26,6 @@ compile_commands.json
 Thumbs.db
 *.tmp
 *.swp
+
+# Downloaded speech models (feature 008)
+/models/

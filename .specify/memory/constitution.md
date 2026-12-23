@@ -72,9 +72,12 @@ to add.
   the formats the surface reports and MUST NOT require a specific one. On-screen color MUST NOT
   depend on the chosen surface format: the Viewport MUST compensate for sRGB encoding so that a
   frame value of 0.5 is displayed as mid-intensity on both sRGB and linear surfaces.
-- Exactly one `VkInstance` MUST exist per process. The Viewport and each Vulkan-based
-  Renderer MUST create their own logical `VkDevice`; they MAY target different physical
-  devices.
+- Exactly one `VkInstance` MUST exist per process for the project's own code. The Viewport and
+  each Vulkan-based Renderer MUST create their own logical `VkDevice`; they MAY target different
+  physical devices. The only exception is the speech-to-text library (Principle IX), which owns a
+  second, private `VkInstance`: its symbols MUST stay inside its own shared libraries, it MUST share
+  no Vulkan object with the project, and it MUST NOT create the instance before the user first uses
+  voice input.
 - The GPU frame path (the frame handed over on the same physical GPU through shared memory
   and semaphores) is optional: it MUST be selectable by the user, MUST keep the CPU path as the
   fallback whenever it is unavailable or fails, MUST be verified by a run-time self-check
@@ -146,11 +149,19 @@ disabled explains to the user why they cannot be chosen instead of silently hidi
 - Third-party source dependencies MUST be git submodules under `third_party/`. No package
   manager (vcpkg, Conan, FetchContent downloads) is used for them.
 - Approved submodules: glm, Dear ImGui (docking branch), ImGuizmo, GLFW,
-  VulkanMemoryAllocator, HIPRT, rapidobj, nativefiledialog-extended, Catch2. spdlog is
-  approved as optional; `std::print` is the baseline logging facility.
+  VulkanMemoryAllocator, HIPRT, rapidobj, nativefiledialog-extended, Catch2, whisper.cpp
+  (speech-to-text, with its bundled ggml), miniaudio (microphone capture). spdlog is approved as
+  optional; `std::print` is the baseline logging facility.
+- The UI font MUST contain the Ukrainian alphabet and MUST have a licence that allows
+  redistribution. Approved: Roboto Medium (Apache License 2.0) from the Dear ImGui submodule.
+- Files too large for the repository (speech models) MUST NOT be committed. The application MAY
+  download them, only after the user asks for it in the UI, over HTTPS from a pinned revision, and
+  MUST check the result. The download uses the `curl` command-line tool of the system: part of
+  Windows, an optional run-time tool on Linux. Everything except the download MUST work offline.
 - System-level dependencies on every platform are: a Vulkan SDK or system Vulkan loader with
-  headers and `glslc` (or `glslangValidator`), and HIP for the HIPRT backend (ROCm on Linux, the
-  HIP SDK or an equivalent HIP distribution on Windows).
+  headers, `glslc` (or `glslangValidator`) and the SPIR-V headers with their CMake package (needed
+  by whisper.cpp, part of the Vulkan SDK), and HIP for the HIPRT backend (ROCm on Linux, the HIP SDK
+  or an equivalent HIP distribution on Windows).
 - The approved submodules also need platform packages. Linux: GTK3 (nativefiledialog-extended)
   and the X11, Wayland and xkbcommon headers (GLFW). Windows: the Windows SDK that is installed
   with the MSVC toolchain, and nothing else.
@@ -170,9 +181,10 @@ hard-failing configuration beats discovering a missing SDK at link time.
 
 - All CPU-side logic MUST have Catch2 unit tests, at minimum: bounding-box computation and
   normalization matrix, OBJ parsing through the `MeshLoader` interface, scene add/remove/edit
-  operations, and device list filtering.
-- Unit tests MUST run without a GPU, without a display, and without HIP or Vulkan runtime
-  libraries present, on every supported platform. Tests MUST be runnable via `ctest` from the
+  operations, device list filtering, and the assistant logic (draft and history, vocabulary, model
+  list, recording rules).
+- Unit tests MUST run without a GPU, a display, a microphone, a speech model or a network, and
+  without HIP or Vulkan runtime libraries present, on every supported platform. Tests MUST be runnable via `ctest` from the
   build directory.
 - GPU rendering paths are verified manually in this phase. Automated GPU or image-comparison
   tests are out of scope and MAY be added later without an amendment, provided the unit test
@@ -180,6 +192,26 @@ hard-failing configuration beats discovering a missing SDK at link time.
 
 Rationale: the parts that can be tested cheaply are tested always; the parts that need
 hardware are kept thin and behind interfaces so that the testable surface stays large.
+
+### IX. Assistant and Local Speech
+
+- The Assistant panel is the place where the user talks or writes to the viewer. It MUST stay
+  optional: every other function works without it, without a microphone and without a speech model.
+- Speech MUST be recognised on the user's machine. Recorded audio MUST NOT leave the process and
+  MUST NOT be written to disk. The microphone MUST record only while the user holds the record
+  button.
+- Recognised text MUST NOT be sent or acted upon before the user confirms it.
+- Loading a model, recognising speech, opening the microphone and downloading MUST NOT block the UI
+  thread. No speech resource (video memory, second `VkInstance`, microphone) is taken before the
+  user first uses voice input.
+- Types of the speech and audio libraries MUST NOT appear outside their implementation directories;
+  shared code depends on plain project interfaces, as in Principle II.
+- Speech may use any GPU, integrated ones included, or the CPU; Principle VI covers renderers only.
+  Speech on the renderer's GPU changes measured times while it runs, so the UI MUST show when
+  recognition is active.
+
+Rationale: the assistant is the future way to control the scene. It must not cost anything to a user
+who only compares backends, and a private microphone recording must stay private.
 
 ## Technology Stack & Platform Constraints
 
@@ -206,8 +238,10 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - Repository layout: `src/` for project code organized by module (`core` for the shared
   `Error` type and logging, `scene`, `render`, `render/vulkan_common` for the single
   `VkInstance`, device query and helpers shared by Vulkan implementations only,
-  `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `ui`, `app`),
-  `shaders/` for GLSL, `tests/` for Catch2 tests, `third_party/` for submodules. Only the
+  `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `speech` for the speech and
+  microphone interfaces, `speech/whisper`, `speech/miniaudio`, `assistant`, `ui`, `app`),
+  `shaders/` for GLSL, `config/` for files the user edits, `models/` for downloaded speech models
+  (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
   public headers of `render/vulkan_common` (opaque instance handle) may be included from
   shared code; its internal header is for Vulkan implementation directories.
 
@@ -240,7 +274,14 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+**Version**: 2.1.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+
+Amendment 2.1.0 (2026-12-23): adds Principle IX for the Assistant panel and local speech recognition;
+Principle III lets the speech library own a second, private `VkInstance`; Principle VII approves
+whisper.cpp, miniaudio, the UI font, the SPIR-V headers and the model download; Principle VIII and the
+repository layout name the new parts. Rationale: the owner wants to control the scene by talking to an
+assistant, and the first step is to judge how well speech is recognised. whisper.cpp creates its own
+Vulkan instance and offers no way to pass one in. Existing code needs no migration.
 
 Amendment 2.0.0 (2026-12-23): Linux and Windows are both first-class platforms; the Linux-only
 constraint and the ban on Windows branches are removed. Principle I names a toolchain per platform,

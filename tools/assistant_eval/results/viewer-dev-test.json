@@ -1,0 +1,798 @@
+{
+ "set": "dev,test",
+ "model": null,
+ "phrases": 62,
+ "ok": 60,
+ "refused": 0,
+ "wrong": 2,
+ "wrong_delete": 0,
+ "wrong_query": 0,
+ "median_seconds": 0.885,
+ "longest_seconds": 3.11,
+ "video_memory_mb": 3142,
+ "all_seconds": 91,
+ "rows": [
+  {
+   "id": "d01",
+   "verdict": "ok",
+   "seconds": 2.75,
+   "commands": [
+    "/add mesh bunny"
+   ],
+   "answer": [
+    "/add mesh bunny",
+    "Loaded the mesh bunny (#1), 12 triangles. Its first instance is bunny_1 (#2)."
+   ]
+  },
+  {
+   "id": "d02",
+   "verdict": "ok",
+   "seconds": 0.83,
+   "commands": [
+    "/move car_1 -2.5 0 0"
+   ],
+   "answer": [
+    "/move car_1 -2.5 0 0",
+    "car_1 (#7): position -2.5 0 -3"
+   ]
+  },
+  {
+   "id": "d03",
+   "verdict": "ok",
+   "seconds": 0.91,
+   "commands": [
+    "/delete instance bunny_1"
+   ],
+   "answer": [
+    "/delete instance bunny_1",
+    "Deleted the instance bunny_1 (#11). The mesh bunny (#10) stays loaded, with 1 instance."
+   ]
+  },
+  {
+   "id": "d04",
+   "verdict": "ok",
+   "seconds": 0.86,
+   "commands": [
+    "/resize car_1 0.5"
+   ],
+   "answer": [
+    "/resize car_1 0.5",
+    "car_1 (#21): scale 0.5 0.5 0.5"
+   ]
+  },
+  {
+   "id": "d05",
+   "verdict": "ok",
+   "seconds": 0.43,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  },
+  {
+   "id": "d06",
+   "verdict": "wrong",
+   "seconds": 2.46,
+   "commands": [
+    "/add mesh sphere",
+    "/add instance sphere",
+    "/move sphere_2 -1 0 0",
+    "/move sphere_2 1 0 0"
+   ],
+   "answer": [
+    "/add mesh sphere",
+    "Loaded the mesh sphere (#31), 12 triangles. Its first instance is sphere_1 (#32).",
+    "/add instance sphere",
+    "Added the instance sphere_2 (#33).",
+    "It overlaps sphere_1 (#32), at the same place; /move or /position takes it elsewhere.",
+    "/move sphere_2 -1 0 0",
+    "sphere_2 (#33): position -1 0 0",
+    "/move sphere_2 1 0 0",
+    "sphere_2 (#33): position 0 0 0"
+   ]
+  },
+  {
+   "id": "d07",
+   "verdict": "ok",
+   "seconds": 0.66,
+   "commands": [
+    "/models"
+   ],
+   "answer": [
+    "/models",
+    "Models: bunny, car, cornellpot, cube, lucy, sphere, teapot",
+    "Folder: C:\\Users\\Bohdan\\AppData\\Local\\Temp\\tmppqork0jt"
+   ]
+  },
+  {
+   "id": "d08",
+   "verdict": "ok",
+   "seconds": 0.73,
+   "commands": [
+    "/rotate car_1 0 0 15"
+   ],
+   "answer": [
+    "/rotate car_1 0 0 15",
+    "car_1 (#45): rotation 0 0 15 degrees"
+   ]
+  },
+  {
+   "id": "d09",
+   "verdict": "ok",
+   "seconds": 0.95,
+   "commands": [
+    "/move bunny_2 0 1 0",
+    "/delete instance car_1"
+   ],
+   "answer": [
+    "/move bunny_2 0 1 0",
+    "bunny_2 (#50): position 2 1 0",
+    "/delete instance car_1",
+    "Deleted the instance car_1 (#52). The mesh car (#51) stays loaded, with no instances."
+   ]
+  },
+  {
+   "id": "d10",
+   "verdict": "ok",
+   "seconds": 0.47,
+   "commands": [],
+   "answer": [
+    "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+   ]
+  },
+  {
+   "id": "d11",
+   "verdict": "ok",
+   "seconds": 0.77,
+   "commands": [
+    "/undo"
+   ],
+   "answer": [
+    "/undo",
+    "Undone: position of sphere_1 (#68) (95 more)"
+   ]
+  },
+  {
+   "id": "d12",
+   "verdict": "ok",
+   "seconds": 0.76,
+   "commands": [
+    "/position bunny_1 -1 0 4"
+   ],
+   "answer": [
+    "/position bunny_1 -1 0 4",
+    "bunny_1 (#70): position -1 0 4"
+   ]
+  },
+  {
+   "id": "t01",
+   "verdict": "ok",
+   "seconds": 0.49,
+   "commands": [
+    "/add mesh teapot"
+   ],
+   "answer": [
+    "/add mesh teapot",
+    "Loaded the mesh teapot (#76), 12 triangles. Its first instance is teapot_1 (#77)."
+   ]
+  },
+  {
+   "id": "t02",
+   "verdict": "ok",
+   "seconds": 0.99,
+   "commands": [
+    "/add mesh lucy статуя"
+   ],
+   "answer": [
+    "/add mesh lucy статуя",
+    "Loaded the mesh статуя (#78), 12 triangles. Its first instance is статуя_1 (#79)."
+   ]
+  },
+  {
+   "id": "t03",
+   "verdict": "ok",
+   "seconds": 0.98,
+   "commands": [
+    "/add instance lucy"
+   ],
+   "answer": [
+    "/add instance lucy",
+    "Added the instance lucy_3 (#87)."
+   ]
+  },
+  {
+   "id": "t04",
+   "verdict": "ok",
+   "seconds": 1.56,
+   "commands": [
+    "/add mesh cube",
+    "/add instance cube",
+    "/add instance cube"
+   ],
+   "answer": [
+    "/add mesh cube",
+    "Loaded the mesh cube (#88), 12 triangles. Its first instance is cube_1 (#89).",
+    "/add instance cube",
+    "Added the instance cube_2 (#90).",
+    "It overlaps cube_1 (#89), at the same place; /move or /position takes it elsewhere.",
+    "/add instance cube",
+    "Added the instance cube_3 (#91).",
+    "It overlaps cube_1 (#89), cube_2 (#90), at the same place; /move or /position takes it elsewhere."
+   ]
+  },
+  {
+   "id": "t05",
+   "verdict": "ok",
+   "seconds": 0.96,
+   "commands": [
+    "/add instance cube"
+   ],
+   "answer": [
+    "/add instance cube",
+    "Added the instance cube_2 (#99)."
+   ]
+  },
+  {
+   "id": "t06",
+   "verdict": "ok",
+   "seconds": 0.75,
+   "commands": [
+    "/move teapot_1 1.5 0 0"
+   ],
+   "answer": [
+    "/move teapot_1 1.5 0 0",
+    "teapot_1 (#106): position 1.5 1 0"
+   ]
+  },
+  {
+   "id": "t07",
+   "verdict": "ok",
+   "seconds": 0.78,
+   "commands": [
+    "/move lucy_1 0 0.75 0"
+   ],
+   "answer": [
+    "/move lucy_1 0 0.75 0",
+    "lucy_1 (#108): position -2 0.75 0"
+   ]
+  },
+  {
+   "id": "t08",
+   "verdict": "ok",
+   "seconds": 1.28,
+   "commands": [
+    "/move cube_1 0 -0.25 0"
+   ],
+   "answer": [
+    "/move cube_1 0 -0.25 0",
+    "cube_1 (#118): position 0 -0.25 3"
+   ]
+  },
+  {
+   "id": "t09",
+   "verdict": "ok",
+   "seconds": 0.79,
+   "commands": [
+    "/position lucy_1 1.5 0 -2"
+   ],
+   "answer": [
+    "/position lucy_1 1.5 0 -2",
+    "lucy_1 (#122): position 1.5 0 -2"
+   ]
+  },
+  {
+   "id": "t10",
+   "verdict": "ok",
+   "seconds": 0.84,
+   "commands": [
+    "/position lucy_2 0 0 0"
+   ],
+   "answer": [
+    "/position lucy_2 0 0 0",
+    "lucy_2 (#125): position 0 0 0"
+   ]
+  },
+  {
+   "id": "t11",
+   "verdict": "ok",
+   "seconds": 0.76,
+   "commands": [
+    "/move teapot_1 -0.2 0 0"
+   ],
+   "answer": [
+    "/move teapot_1 -0.2 0 0",
+    "teapot_1 (#136): position -0.2 1 0"
+   ]
+  },
+  {
+   "id": "t12",
+   "verdict": "ok",
+   "seconds": 0.76,
+   "commands": [
+    "/rotate lucy_1 0 90 0"
+   ],
+   "answer": [
+    "/rotate lucy_1 0 90 0",
+    "lucy_1 (#138): rotation 0 90 0 degrees"
+   ]
+  },
+  {
+   "id": "t13",
+   "verdict": "ok",
+   "seconds": 0.77,
+   "commands": [
+    "/rotate teapot_1 30 0 0"
+   ],
+   "answer": [
+    "/rotate teapot_1 30 0 0",
+    "teapot_1 (#145): rotation 30 0 0 degrees"
+   ]
+  },
+  {
+   "id": "t14",
+   "verdict": "ok",
+   "seconds": 2.82,
+   "commands": [
+    "/rotation lucy_2 0 180 0"
+   ],
+   "answer": [
+    "/rotation lucy_2 0 180 0",
+    "lucy_2 (#3): rotation 0 180 0 degrees"
+   ]
+  },
+  {
+   "id": "t15",
+   "verdict": "ok",
+   "seconds": 1.29,
+   "commands": [
+    "/rotation cube_1 0 0 0"
+   ],
+   "answer": [
+    "/rotation cube_1 0 0 0",
+    "cube_1 (#9): rotation 0 0 0 degrees"
+   ]
+  },
+  {
+   "id": "t16",
+   "verdict": "ok",
+   "seconds": 0.82,
+   "commands": [
+    "/resize teapot_1 2"
+   ],
+   "answer": [
+    "/resize teapot_1 2",
+    "teapot_1 (#18): scale 2 2 2"
+   ]
+  },
+  {
+   "id": "t17",
+   "verdict": "ok",
+   "seconds": 1.44,
+   "commands": [
+    "/resize cube_1 0.666667"
+   ],
+   "answer": [
+    "/resize cube_1 0.666667",
+    "cube_1 (#23): scale 0.666667 0.666667 0.666667"
+   ]
+  },
+  {
+   "id": "t18",
+   "verdict": "ok",
+   "seconds": 0.85,
+   "commands": [
+    "/resize lucy_1 1.5"
+   ],
+   "answer": [
+    "/resize lucy_1 1.5",
+    "lucy_1 (#27): scale 1.5 1.5 1.5"
+   ]
+  },
+  {
+   "id": "t19",
+   "verdict": "ok",
+   "seconds": 0.91,
+   "commands": [
+    "/scale cube_1 0.3"
+   ],
+   "answer": [
+    "/scale cube_1 0.3",
+    "cube_1 (#32): scale 0.3 0.3 0.3"
+   ]
+  },
+  {
+   "id": "t20",
+   "verdict": "ok",
+   "seconds": 1.27,
+   "commands": [
+    "/resize teapot_1 1 3 1"
+   ],
+   "answer": [
+    "/resize teapot_1 1 3 1",
+    "teapot_1 (#41): scale 1 3 1"
+   ]
+  },
+  {
+   "id": "t21",
+   "verdict": "wrong",
+   "seconds": 1.1,
+   "commands": [
+    "/matrix lucy_1 1 0 0 0 1 0 0 0 1 0 0 0"
+   ],
+   "answer": [
+    "[error] /matrix lucy_1 1 0 0 0 1 0 0 0 1 0 0 0",
+    "The matrix would flatten the object.",
+    "Nothing was changed."
+   ]
+  },
+  {
+   "id": "t22",
+   "verdict": "ok",
+   "seconds": 0.99,
+   "commands": [
+    "/delete instance lucy_2"
+   ],
+   "answer": [
+    "/delete instance lucy_2",
+    "Deleted the instance lucy_2 (#46). The mesh lucy (#44) stays loaded, with 1 instance."
+   ]
+  },
+  {
+   "id": "t23",
+   "verdict": "ok",
+   "seconds": 0.95,
+   "commands": [
+    "/delete instance teapot_1"
+   ],
+   "answer": [
+    "/delete instance teapot_1",
+    "Deleted the instance teapot_1 (#57). The mesh teapot (#56) stays loaded, with no instances."
+   ]
+  },
+  {
+   "id": "t24",
+   "verdict": "ok",
+   "seconds": 1.34,
+   "commands": [
+    "/delete instance lucy_1",
+    "/delete instance lucy_2"
+   ],
+   "answer": [
+    "/delete instance lucy_1",
+    "Deleted the instance lucy_1 (#59). The mesh lucy (#58) stays loaded, with 1 instance.",
+    "/delete instance lucy_2",
+    "Deleted the instance lucy_2 (#60). The mesh lucy (#58) stays loaded, with no instances."
+   ]
+  },
+  {
+   "id": "t25",
+   "verdict": "ok",
+   "seconds": 0.93,
+   "commands": [
+    "/delete mesh lucy"
+   ],
+   "answer": [
+    "/delete mesh lucy",
+    "Deleted the mesh lucy (#65) with 2 instances."
+   ]
+  },
+  {
+   "id": "t26",
+   "verdict": "ok",
+   "seconds": 1.72,
+   "commands": [
+    "/delete instance lucy_1",
+    "/delete instance lucy_2",
+    "/delete instance cube_1"
+   ],
+   "answer": [
+    "/delete instance lucy_1",
+    "Deleted the instance lucy_1 (#73). The mesh lucy (#72) stays loaded, with 1 instance.",
+    "/delete instance lucy_2",
+    "Deleted the instance lucy_2 (#74). The mesh lucy (#72) stays loaded, with no instances.",
+    "/delete instance cube_1",
+    "Deleted the instance cube_1 (#76). The mesh cube (#75) stays loaded, with no instances."
+   ]
+  },
+  {
+   "id": "t27",
+   "verdict": "ok",
+   "seconds": 0.6,
+   "commands": [
+    "/rename cube_1 стіл"
+   ],
+   "answer": [
+    "/rename cube_1 стіл",
+    "Renamed cube_1 to стіл (#83)"
+   ]
+  },
+  {
+   "id": "t28",
+   "verdict": "ok",
+   "seconds": 1.11,
+   "commands": [
+    "/rename \"червоний куб\" кубик"
+   ],
+   "answer": [
+    "/rename \"червоний куб\" кубик",
+    "Renamed червоний куб to кубик (#88)"
+   ]
+  },
+  {
+   "id": "t29",
+   "verdict": "ok",
+   "seconds": 0.81,
+   "commands": [
+    "/undo"
+   ],
+   "answer": [
+    "/undo",
+    "Undone: position of teapot_1 (#95) (96 more)"
+   ]
+  },
+  {
+   "id": "t30",
+   "verdict": "ok",
+   "seconds": 0.57,
+   "commands": [
+    "/undo"
+   ],
+   "answer": [
+    "/undo",
+    "Undone: position of teapot_1 (#102) (96 more)"
+   ]
+  },
+  {
+   "id": "t31",
+   "verdict": "ok",
+   "seconds": 0.74,
+   "commands": [
+    "/list"
+   ],
+   "answer": [
+    "/list",
+    "id | name | triangles | position",
+    "#103 | lucy | 12 | 2 instances",
+    "#104 |     lucy_1 |  | -2 0 0",
+    "#105 |     lucy_2 |  | 2 0 0",
+    "#106 | cube | 12 | 1 instance",
+    "#107 |     cube_1 |  | 0 0 3",
+    "#108 | teapot | 12 | 1 instance",
+    "#109 |     teapot_1 |  | 0 1 0"
+   ]
+  },
+  {
+   "id": "t32",
+   "verdict": "ok",
+   "seconds": 0.74,
+   "commands": [
+    "/models"
+   ],
+   "answer": [
+    "/models",
+    "Models: bunny, car, cornellpot, cube, lucy, sphere, teapot",
+    "Folder: C:\\Users\\Bohdan\\AppData\\Local\\Temp\\tmppqork0jt"
+   ]
+  },
+  {
+   "id": "t33",
+   "verdict": "ok",
+   "seconds": 0.92,
+   "commands": [
+    "/info teapot_1"
+   ],
+   "answer": [
+    "/info teapot_1",
+    "teapot_1 (#116): instance of the mesh teapot (#115), 12 triangles, 8 vertices",
+    " | X | Y | Z",
+    "position | 0 | 1 | 0",
+    "rotation | 0 | 0 | 0",
+    "scale | 1 | 1 | 1",
+    "box min | -1 | 0 | -1",
+    "box max | 1 | 2 | 1",
+    "size | 2 | 2 | 2",
+    "Matrix:",
+    "2 | 0 | 0 | 0",
+    "0 | 2 | 0 | 1",
+    "0 | 0 | 2 | 0",
+    "0 | 0 | 0 | 1"
+   ]
+  },
+  {
+   "id": "t34",
+   "verdict": "ok",
+   "seconds": 1.6,
+   "commands": [
+    "/add instance teapot",
+    "/move teapot_2 3 0 0"
+   ],
+   "answer": [
+    "/add instance teapot",
+    "Added the instance teapot_2 (#124).",
+    "/move teapot_2 3 0 0",
+    "teapot_2 (#124): position 3 0 0"
+   ]
+  },
+  {
+   "id": "t35",
+   "verdict": "ok",
+   "seconds": 1.2,
+   "commands": [
+    "/move cube_1 0 1 0",
+    "/rotate cube_1 0 45 0"
+   ],
+   "answer": [
+    "/move cube_1 0 1 0",
+    "cube_1 (#129): position 0 1 3",
+    "/rotate cube_1 0 45 0",
+    "cube_1 (#129): rotation 0 45 0 degrees"
+   ]
+  },
+  {
+   "id": "t36",
+   "verdict": "ok",
+   "seconds": 2.67,
+   "commands": [
+    "/add mesh cube",
+    "/add mesh lucy",
+    "/resize cube_1 0.5",
+    "/move lucy_1 2 0 0"
+   ],
+   "answer": [
+    "/add mesh cube",
+    "Loaded the mesh cube (#132), 12 triangles. Its first instance is cube_1 (#133).",
+    "/add mesh lucy",
+    "Loaded the mesh lucy (#134), 12 triangles. Its first instance is lucy_1 (#135).",
+    "It overlaps cube_1 (#133), at the same place; /move or /position takes it elsewhere.",
+    "/resize cube_1 0.5",
+    "cube_1 (#133): scale 0.5 0.5 0.5",
+    "/move lucy_1 2 0 0",
+    "lucy_1 (#135): position 2 0 0"
+   ]
+  },
+  {
+   "id": "t37",
+   "verdict": "ok",
+   "seconds": 1.31,
+   "commands": [
+    "/delete instance cube_1",
+    "/rename lucy_1 ангел"
+   ],
+   "answer": [
+    "/delete instance cube_1",
+    "Deleted the instance cube_1 (#140). The mesh cube (#139) stays loaded, with no instances.",
+    "/rename lucy_1 ангел",
+    "Renamed lucy_1 to ангел (#137)"
+   ]
+  },
+  {
+   "id": "t38",
+   "verdict": "ok",
+   "seconds": 1.24,
+   "commands": [
+    "/move lucy_1 2 0 0"
+   ],
+   "answer": [
+    "/move lucy_1 2 0 0",
+    "lucy_1 (#144): position 2 0 0"
+   ]
+  },
+  {
+   "id": "t39",
+   "verdict": "ok",
+   "seconds": 3.11,
+   "commands": [
+    "/delete instance cube_1"
+   ],
+   "answer": [
+    "/delete instance cube_1",
+    "Deleted the instance cube_1 (#5). The mesh cube (#4) stays loaded, with no instances."
+   ]
+  },
+  {
+   "id": "t40",
+   "verdict": "ok",
+   "seconds": 1.26,
+   "commands": [
+    "/resize teapot_1 2"
+   ],
+   "answer": [
+    "/resize teapot_1 2",
+    "teapot_1 (#14): scale 2 2 2"
+   ]
+  },
+  {
+   "id": "t41",
+   "verdict": "ok",
+   "seconds": 0.76,
+   "commands": [
+    "/rotate lucy_1 0 45 0"
+   ],
+   "answer": [
+    "/rotate lucy_1 0 45 0",
+    "lucy_1 (#16): rotation 0 45 0 degrees"
+   ]
+  },
+  {
+   "id": "t42",
+   "verdict": "ok",
+   "seconds": 0.51,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  },
+  {
+   "id": "t43",
+   "verdict": "ok",
+   "seconds": 0.44,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  },
+  {
+   "id": "t44",
+   "verdict": "ok",
+   "seconds": 0.81,
+   "commands": [],
+   "answer": [
+    "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+   ]
+  },
+  {
+   "id": "t45",
+   "verdict": "ok",
+   "seconds": 0.54,
+   "commands": [],
+   "answer": [
+    "[error] Not done: the message names something that is neither in the scene nor among the models. /list and /models show the names."
+   ]
+  },
+  {
+   "id": "t46",
+   "verdict": "ok",
+   "seconds": 1.06,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  },
+  {
+   "id": "t47",
+   "verdict": "ok",
+   "seconds": 0.45,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  },
+  {
+   "id": "t48",
+   "verdict": "ok",
+   "seconds": 0.46,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  },
+  {
+   "id": "t49",
+   "verdict": "ok",
+   "seconds": 0.66,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  },
+  {
+   "id": "t50",
+   "verdict": "ok",
+   "seconds": 1.6,
+   "commands": [],
+   "answer": [
+    "[error] Not done: this is not possible. Sentences can add, move, rotate, scale, rename and delete objects, undo, and ask what is there; /help lists everything."
+   ]
+  }
+ ]
+}

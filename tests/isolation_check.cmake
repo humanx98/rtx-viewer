@@ -26,6 +26,8 @@ file(GLOB _shared_headers
     "${_src}/speech/*.hpp"
     "${_src}/speech/whisper/*.hpp"
     "${_src}/speech/miniaudio/*.hpp"
+    "${_src}/language/*.hpp"
+    "${_src}/language/llama_server/*.hpp"
     "${_src}/operations/*.hpp"
     "${_src}/assistant/*.hpp"
     "${_src}/ui/*.hpp"

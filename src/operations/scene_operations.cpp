@@ -3,7 +3,9 @@
 #include "scene/names.hpp"
 #include "scene/transform.hpp"
 
+#include <algorithm>
 #include <format>
+#include <ranges>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -47,43 +49,134 @@ SceneOperations::SceneOperations(scene::SceneEditor& editor, scene::ModelCatalog
     : editor_(&editor), catalog_(std::move(catalog)), startLoading_(std::move(startLoading)) {}
 
 void SceneOperations::submit(Operation operation, Callback done) {
-    queue_.push_back({.operation = std::move(operation), .done = std::move(done)});
+    queue_.push_back({.operations = {std::move(operation)},
+                      .batch = false,
+                      .done = [done = std::move(done)](
+                                  const std::vector<Step>& steps) { done(steps.front().result); },
+                      .steps = {},
+                      .added = {}});
+}
+
+void SceneOperations::submitBatch(std::vector<Operation> operations, BatchCallback done) {
+    queue_.push_back({.operations = std::move(operations),
+                      .batch = true,
+                      .done = std::move(done),
+                      .steps = {},
+                      .added = {}});
 }
 
 void SceneOperations::update() {
-    while (!queue_.empty() && !loading()) {
-        Request request = std::move(queue_.front());
-        queue_.pop_front();
-        if (const auto* add = std::get_if<AddMesh>(&request.operation); add != nullptr) {
-            startAdding(*add, std::move(request.done));
-            continue;
+    while (!loading() && (active_ || !queue_.empty())) {
+        if (!active_) {
+            active_ = std::move(queue_.front());
+            queue_.pop_front();
+            if (active_->batch) {
+                editor_->beginGroup();
+            }
         }
-        if (std::holds_alternative<Undo>(request.operation)) {
-            startUndo(std::move(request.done));
-            continue;
-        }
-        const Result result = std::visit(
-            [&]<class T>(const T& operation) -> Result {
-                if constexpr (std::is_same_v<T, AddMesh> || std::is_same_v<T, Undo>) {
-                    std::unreachable();
-                } else {
-                    return run(operation);
-                }
-            },
-            request.operation);
-        request.done(result);
+        startNext();
     }
 }
 
-void SceneOperations::startAdding(const AddMesh& add, Callback done) {
+void SceneOperations::startNext() {
+    active_->steps.push_back(
+        {.operation = active_->operations[active_->steps.size()], .result = Outcome{}});
+    Operation& operation = active_->steps.back().operation;
+    if (active_->batch) {
+        resolveReferences(operation);
+    }
+    if (const auto* add = std::get_if<AddObject>(&operation); add != nullptr) {
+        operation = resolveAdd(*add);
+    }
+    if (const auto* add = std::get_if<AddMesh>(&operation); add != nullptr) {
+        startAdding(*add);
+        return;
+    }
+    if (std::holds_alternative<Undo>(operation)) {
+        startUndo();
+        return;
+    }
+    finish(std::visit(
+        [&]<class T>(const T& other) -> Result {
+            if constexpr (std::is_same_v<T, AddMesh> || std::is_same_v<T, AddObject> ||
+                          std::is_same_v<T, Undo>) {
+                std::unreachable();
+            } else {
+                return run(other);
+            }
+        },
+        operation));
+}
+
+void SceneOperations::finish(Result result) {
+    if (result) {
+        if (const auto* mesh = std::get_if<MeshAdded>(&*result); mesh != nullptr) {
+            active_->added.push_back(mesh->instance.id);
+        } else if (const auto* added = std::get_if<InstanceAdded>(&*result); added != nullptr) {
+            active_->added.push_back(added->instance.id);
+        }
+    }
+    const bool last = !result || active_->steps.size() == active_->operations.size();
+    active_->steps.back().result = std::move(result);
+    if (!last) {
+        return;  // update() goes on
+    }
+    if (active_->batch) {
+        editor_->endGroup();
+    }
+    const Request finished = std::move(*active_);
+    active_.reset();  // the callback may submit more
+    finished.done(finished.steps);
+}
+
+void SceneOperations::resolveReferences(Operation& operation) const {
+    std::visit(
+        [&]<class T>(T& any) {
+            if constexpr (requires { any.instance; }) {
+                const scene::SceneMesh* mesh = editor_->scene().findMesh(any.instance);
+                if (mesh == nullptr) {
+                    return;
+                }
+                const auto instances = editor_->scene().instancesOf(mesh->id);
+                for (const scene::InstanceId added : active_->added | std::views::reverse) {
+                    const auto found =
+                        std::ranges::find(instances, added, &scene::SceneInstance::id);
+                    if (found != instances.end()) {
+                        any.instance = found->name;
+                        return;
+                    }
+                }
+                if (instances.size() == 1) {
+                    any.instance = instances.front().name;
+                }
+            }
+        },
+        operation);
+}
+
+Operation SceneOperations::resolveAdd(const AddObject& add) const {
+    const scene::SceneMesh* loaded = editor_->scene().findMesh(add.model);
+    if (loaded == nullptr) {
+        // The mesh can have another name than its model.
+        if (const auto model = catalog_.find(add.model); model) {
+            loaded = editor_->findMesh(scene::fileSource(model->path));
+        }
+    }
+    if (loaded != nullptr) {
+        return AddInstance{.mesh = loaded->name, .name = add.name};
+    }
+    return AddMesh{.model = add.model, .name = add.name};
+}
+
+void SceneOperations::startAdding(const AddMesh& add) {
     const auto model = catalog_.find(add.model);
     if (!model) {
-        done(std::unexpected(model.error()));
+        finish(std::unexpected(model.error()));
         return;
     }
     const scene::MeshSource source = scene::fileSource(model->path);
     if (const scene::SceneMesh* loaded = editor_->findMesh(source); loaded != nullptr) {
-        done(MeshAlreadyLoaded{.mesh = summarize(*loaded)});
+        finish(MeshAlreadyLoaded{.mesh = summarize(*loaded)});
         return;
     }
     std::string name = scene::nameFromFile(model->path);
@@ -91,24 +184,31 @@ void SceneOperations::startAdding(const AddMesh& add, Callback done) {
         // Checked before the file is read, which can take long.
         auto available = editor_->availableName(*add.name);
         if (!available) {
-            done(std::unexpected(std::move(available.error())));
+            finish(std::unexpected(std::move(available.error())));
             return;
         }
         name = std::move(*available);
     }
-    loading_ = Loading{.name = std::move(name), .source = source, .done = std::move(done)};
+    loading_ = Loading{.name = std::move(name), .source = source};
     startLoading_(source);
 }
 
-void SceneOperations::startUndo(Callback done) {
-    const auto source = editor_->meshToUndo();
-    if (!source) {
-        done(undo(nullptr));
-        return;
+void SceneOperations::startUndo() {
+    undone_.reset();
+    continueUndo(std::nullopt);
+}
+
+void SceneOperations::continueUndo(std::optional<Result> result) {
+    while (!result) {
+        if (const auto source = editor_->meshToUndo(); source) {
+            // The history cannot change meanwhile: the queue waits.
+            loading_ = Loading{.name = {}, .source = *source};
+            startLoading_(*source);
+            return;
+        }
+        result = undo(nullptr);
     }
-    // The history cannot change meanwhile: the queue waits.
-    loading_ = Loading{.name = {}, .source = *source, .done = std::move(done)};
-    startLoading_(*source);
+    finish(std::move(*result));
 }
 
 void SceneOperations::modelLoaded(
@@ -118,28 +218,31 @@ void SceneOperations::modelLoaded(
     }
     const Loading finished = std::move(*loading_);
     loading_.reset();
-    if (!finished.name) {
-        if (!mesh) {
-            finished.done(core::makeError(
-                mesh.error().code,
-                std::format("The deleted mesh cannot come back, because its model cannot be read "
-                            "again ({}). File: {}\nNothing was changed; undo can be repeated.",
-                            mesh.error().message, scene::describe(finished.source))));
-            return;
-        }
-        finished.done(undo(std::move(*mesh)));
+    if (finished.name) {
+        finish(std::move(mesh)
+                   .and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
+                       return editor_->addMesh(*finished.name, std::move(loaded), finished.source);
+                   })
+                   .transform([&](const scene::AddedMesh& added) -> Outcome {
+                       return MeshAdded{.mesh = summarize(added.mesh),
+                                        .instance = summarize(added.instance),
+                                        .samePlace = summarize(editor_->samePlace(added.instance))};
+                   }));
         return;
     }
-    finished.done(
-        std::move(mesh)
-            .and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
-                return editor_->addMesh(*finished.name, std::move(loaded), finished.source);
-            })
-            .transform([&](const scene::AddedMesh& added) -> Outcome {
-                return MeshAdded{.mesh = summarize(added.mesh),
-                                 .instance = summarize(added.instance),
-                                 .samePlace = summarize(editor_->samePlace(added.instance))};
-            }));
+    if (!mesh) {
+        std::string message = std::format(
+            "The deleted mesh cannot come back, because its model cannot be read again ({}). File: "
+            "{}\n",
+            mesh.error().message, scene::describe(finished.source));
+        message += undone_ ? std::format("{} later change(s) of the same message were taken back; "
+                                         "undo can be repeated for the rest.",
+                                         undone_->changes)
+                           : "Nothing was changed; undo can be repeated.";
+        finish(core::makeError(mesh.error().code, std::move(message)));
+        return;
+    }
+    continueUndo(undo(std::move(*mesh)));
 }
 
 Result SceneOperations::run(const ListScene& /*operation*/) const {
@@ -264,12 +367,24 @@ Result SceneOperations::run(const SetMatrix& operation) {
                   PlacementPart::Matrix);
 }
 
-Result SceneOperations::undo(std::shared_ptr<const scene::Mesh> mesh) {
-    return editor_->undo(std::move(mesh)).transform([](scene::UndoneChange undone) -> Outcome {
-        return ChangeUndone{.what = std::move(undone.what),
-                            .stepsLeft = undone.stepsLeft,
-                            .changedSource = std::move(undone.changedSource)};
-    });
+std::optional<Result> SceneOperations::undo(std::shared_ptr<const scene::Mesh> mesh) {
+    auto undone = editor_->undo(std::move(mesh));
+    if (!undone) {
+        return std::unexpected(std::move(undone.error()));
+    }
+    if (!undone_) {
+        undone_ = ChangeUndone{.what = {}, .changes = 0, .stepsLeft = 0, .changedSource = {}};
+    }
+    undone_->what += (undone_->changes == 0 ? "" : ", ") + undone->what;
+    ++undone_->changes;
+    undone_->stepsLeft = undone->stepsLeft;
+    if (undone->changedSource) {
+        undone_->changedSource = std::move(undone->changedSource);
+    }
+    if (undone->groupContinues) {
+        return std::nullopt;
+    }
+    return Outcome{std::move(*undone_)};
 }
 
 }  // namespace rtx::operations

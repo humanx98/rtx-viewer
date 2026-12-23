@@ -42,4 +42,13 @@ using Command = std::variant<SceneCommand, HelpCommand>;
 // Parses a message that starts with `/`. The error is an answer for the user.
 [[nodiscard]] std::expected<Command, std::string> parseCommand(std::string_view text);
 
+// The command that does the same as `operation`; parseCommand() gives the operation back.
+[[nodiscard]] std::string formatCommand(const operations::Operation& operation);
+
+// A name as it is written in a command: with double quotes when it needs them.
+[[nodiscard]] std::string quoted(const std::string& word);
+
+// Up to six significant digits, never "-0".
+[[nodiscard]] std::string formatNumber(float value);
+
 }  // namespace rtx::assistant

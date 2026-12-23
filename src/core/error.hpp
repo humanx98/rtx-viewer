@@ -25,6 +25,8 @@ enum class ErrorCode {
     Process,          // a child process could not be started
     Audio,            // microphone or audio file failure
     Speech,           // speech model or recognition failure
+    Language,         // language model or its server failed
+    Network,          // no connection to a local server, or it broke
     InvalidArgument,  // a value the user gave cannot be used
     NotFound,         // no object or model with the given name
 };
@@ -64,6 +66,10 @@ struct Error {
         return "audio error";
     case ErrorCode::Speech:
         return "speech error";
+    case ErrorCode::Language:
+        return "language model error";
+    case ErrorCode::Network:
+        return "network error";
     case ErrorCode::InvalidArgument:
         return "invalid argument";
     case ErrorCode::NotFound:

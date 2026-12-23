@@ -88,12 +88,13 @@ std::string_view modelSource() noexcept {
     return kSource;
 }
 
-std::string modelUrl(const ModelInfo& model) {
-    return std::format("https://{}/resolve/{}/{}", kSource, kRevision, model.fileName());
-}
-
-std::string formatSize(std::uintmax_t bytes) {
-    return std::format("{} MB", (bytes + 500'000) / 1'000'000);
+core::RemoteFile remoteFile(const ModelInfo& model, const std::filesystem::path& directory) {
+    return {.name = model.name,
+            .url = std::format("https://{}/resolve/{}/{}", kSource, kRevision, model.fileName()),
+            .source = std::string{kSource},
+            .path = directory / model.fileName(),
+            .bytes = model.bytes,
+            .sha256 = {}};
 }
 
 }  // namespace rtx::speech

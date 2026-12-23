@@ -4,7 +4,7 @@
 
 ```text
 llama-server --model <file> --ctx-size 4096 --parallel 1 --host 127.0.0.1 --port <free port> --api-key <random>
-  --no-ui --offline --no-mmproj --reasoning off --fit off --cache-ram 0
+  --no-ui --offline --no-mmproj --reasoning off --reasoning-budget 0 --fit off --cache-ram 0
   --device <VulkanN> --n-gpu-layers all        (CPU: --device none --n-gpu-layers 0)
 ```
 

@@ -21,9 +21,12 @@ add_executable(rtx_unit_tests
     unit/hiprt_support_tests.cpp
     unit/frame_path_tests.cpp
     unit/platform_tests.cpp
+    unit/core_tests.cpp
     unit/child_process_tests.cpp
     unit/speech_tests.cpp
     unit/assistant_tests.cpp
+    unit/language_tests.cpp
+    unit/sentence_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core
@@ -31,6 +34,7 @@ target_link_libraries(rtx_unit_tests PRIVATE
     rtx_render_api
     rtx_hiprt_support
     rtx_speech
+    rtx_language
     rtx_operations
     rtx_assistant
     Catch2::Catch2WithMain

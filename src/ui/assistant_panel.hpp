@@ -1,6 +1,8 @@
 #pragma once
 
 #include "assistant/assistant.hpp"
+#include "assistant/sentence_chat.hpp"
+#include "language/language_setup.hpp"
 
 namespace rtx::ui {
 
@@ -12,7 +14,8 @@ inline constexpr const char* kAssistantTitle = "Assistant";
 class AssistantPanel {
 public:
     // Draws the panel and updates `assistant`, once per frame.
-    void draw(assistant::Assistant& assistant);
+    void draw(assistant::Assistant& assistant, language::LanguageSetup& setup,
+              assistant::SentenceChat& sentences);
 
 private:
     void drawInput(assistant::Assistant& assistant);

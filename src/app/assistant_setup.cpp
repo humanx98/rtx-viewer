@@ -1,9 +1,12 @@
 #include "app/assistant_setup.hpp"
 
 #include "core/log.hpp"
+#include "language/llama_server/llama_server.hpp"
 #include "speech/miniaudio/microphone.hpp"
 #include "speech/whisper/whisper_transcriber.hpp"
 
+#include <charconv>
+#include <chrono>
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -21,21 +24,44 @@ constexpr double kTestPause = 3.0;
     return value != nullptr ? value : "";
 }
 
-}  // namespace
-
-std::unique_ptr<assistant::Assistant> createAssistant(std::span<const render::DeviceInfo> gpus) {
-    std::vector<speech::GpuDescription> descriptions;
+[[nodiscard]] std::vector<core::ComputeDevice>
+computeDevices(std::span<const render::DeviceInfo> gpus) {
+    std::vector<core::GpuDescription> descriptions;
     descriptions.reserve(gpus.size());
     for (const render::DeviceInfo& gpu : gpus) {
         descriptions.push_back({.name = gpu.name,
                                 .discrete = gpu.type == render::DeviceType::Discrete,
                                 .integrated = gpu.type == render::DeviceType::Integrated});
     }
-    const auto project = std::filesystem::path{RTX_PROJECT_DIR}.make_preferred();
+    return core::makeComputeDevices(descriptions);
+}
+
+[[nodiscard]] std::filesystem::path projectFolder() {
+    return std::filesystem::path{RTX_PROJECT_DIR}.make_preferred();
+}
+
+// The device that a variable names, or the default one.
+[[nodiscard]] std::size_t chosenDevice(const char* variable,
+                                       std::span<const core::ComputeDevice> devices) {
+    const std::string name = environment(variable);
+    if (name.empty()) {
+        return 0;
+    }
+    const auto index = core::findComputeDevice(devices, name);
+    if (!index) {
+        core::logWarn("{}: no device matches '{}'", variable, name);
+    }
+    return index.value_or(0);
+}
+
+}  // namespace
+
+std::unique_ptr<assistant::Assistant> createAssistant(std::span<const render::DeviceInfo> gpus) {
+    const auto project = projectFolder();
     assistant::AssistantConfig config{
         .modelDirectory = project / "models",
         .vocabularyFile = project / "config" / "voice_terms.txt",
-        .devices = speech::makeSpeechDevices(descriptions),
+        .devices = computeDevices(gpus),
         .device = 0,
         .language = speech::Language::Ukrainian,
         .model = environment("RTX_VIEWER_VOICE_MODEL"),
@@ -44,13 +70,7 @@ std::unique_ptr<assistant::Assistant> createAssistant(std::span<const render::De
     if (const std::string terms = environment("RTX_VIEWER_VOICE_TERMS"); !terms.empty()) {
         config.vocabularyFile = terms;
     }
-    if (const std::string device = environment("RTX_VIEWER_VOICE_DEVICE"); !device.empty()) {
-        if (const auto index = speech::findSpeechDevice(config.devices, device); index) {
-            config.device = *index;
-        } else {
-            core::logWarn("RTX_VIEWER_VOICE_DEVICE: no device matches '{}'", device);
-        }
-    }
+    config.device = chosenDevice("RTX_VIEWER_VOICE_DEVICE", config.devices);
     if (const std::string language = environment("RTX_VIEWER_VOICE_LANGUAGE"); language == "en") {
         config.language = speech::Language::English;
     } else if (language == "auto") {
@@ -60,6 +80,32 @@ std::unique_ptr<assistant::Assistant> createAssistant(std::span<const render::De
     }
     return std::make_unique<assistant::Assistant>(std::move(config), speech::createMicrophone(),
                                                   speech::createWhisperTranscriber());
+}
+
+std::unique_ptr<language::LanguageSetup>
+createLanguageSetup(std::span<const render::DeviceInfo> gpus) {
+    const auto models = projectFolder() / "models";
+    language::SetupConfig config{.modelDirectory = models / "llm",
+                                 .serverDirectory = models / "llama.cpp",
+                                 .devices = computeDevices(gpus),
+                                 .device = 0,
+                                 .model = environment("RTX_VIEWER_LLM_MODEL")};
+    config.device = chosenDevice("RTX_VIEWER_LLM_DEVICE", config.devices);
+    return std::make_unique<language::LanguageSetup>(std::move(config));
+}
+
+std::unique_ptr<language::LanguageModel> createLanguageModel() {
+    language::LlamaServerTimes times;
+    if (const std::string idle = environment("RTX_VIEWER_LLM_IDLE_SECONDS"); !idle.empty()) {
+        int seconds = 0;
+        const char* end = idle.data() + idle.size();
+        if (std::from_chars(idle.data(), end, seconds).ptr == end && seconds > 0) {
+            times.unused = std::chrono::seconds{seconds};
+        } else {
+            core::logWarn("RTX_VIEWER_LLM_IDLE_SECONDS: '{}' is not a number of seconds", idle);
+        }
+    }
+    return language::createLlamaServer(times);
 }
 
 VoiceTest::VoiceTest() : exit_(environment("RTX_VIEWER_VOICE_TEST_EXIT") == "1") {

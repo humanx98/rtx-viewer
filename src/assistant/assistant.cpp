@@ -56,6 +56,13 @@ bool Assistant::send() {
         return false;
     }
     const std::string message{text};
+    if (sentenceHandler_ && !isCommand(message)) {
+        if (auto problem = sentenceHandler_(message); problem) {
+            warn(std::move(*problem));
+            return false;
+        }
+        notice_ = {};
+    }
     history_.emplace_back(Message{.text = message, .phrases = std::move(draft_.phrases)});
     draft_.text.clear();
     draft_.phrases.clear();
@@ -247,18 +254,18 @@ void Assistant::selectLanguage(speech::Language language) {
 void Assistant::startDownload() {
     if (models_[model_].downloadable && !models_[model_].installed) {
         notice_ = {};
-        download_.start(models_[model_], config_.modelDirectory);
+        download_.start(speech::remoteFile(models_[model_], config_.modelDirectory));
     }
 }
 
 void Assistant::pollDownload() {
-    if (download_.state() != speech::ModelDownload::State::Running) {
+    if (!download_.busy()) {
         return;
     }
     download_.poll();
-    if (download_.state() == speech::ModelDownload::State::Finished) {
+    if (download_.state() == core::FileDownload::State::Finished) {
         refreshModels();
-        inform(std::format("The model {} is ready", download_.modelName()));
+        inform(std::format("The model {} is ready", download_.name()));
     }
 }
 

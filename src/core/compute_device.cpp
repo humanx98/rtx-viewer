@@ -1,8 +1,8 @@
-#include "speech/speech_device.hpp"
+#include "core/compute_device.hpp"
 
 #include <algorithm>
 
-namespace rtx::speech {
+namespace rtx::core {
 
 namespace {
 
@@ -16,9 +16,9 @@ namespace {
 
 }  // namespace
 
-std::vector<SpeechDevice> makeSpeechDevices(std::span<const GpuDescription> gpus) {
-    std::vector<SpeechDevice> discrete;
-    std::vector<SpeechDevice> integrated;
+std::vector<ComputeDevice> makeComputeDevices(std::span<const GpuDescription> gpus) {
+    std::vector<ComputeDevice> discrete;
+    std::vector<ComputeDevice> integrated;
     for (std::size_t i = 0; i < gpus.size(); ++i) {
         const GpuDescription& gpu = gpus[i];
         if (!gpu.discrete && !gpu.integrated) {
@@ -26,19 +26,19 @@ std::vector<SpeechDevice> makeSpeechDevices(std::span<const GpuDescription> gpus
         }
         const auto same = std::ranges::count(gpus.first(i), gpu.name, &GpuDescription::name);
         (gpu.discrete ? discrete : integrated)
-            .push_back({.kind = SpeechDevice::Kind::Gpu,
+            .push_back({.kind = ComputeDevice::Kind::Gpu,
                         .name = gpu.name,
                         .occurrence = static_cast<std::size_t>(same)});
     }
-    std::vector<SpeechDevice> devices = std::move(discrete);
+    std::vector<ComputeDevice> devices = std::move(discrete);
     devices.insert(devices.end(), integrated.begin(), integrated.end());
     devices.emplace_back();  // the CPU
     return devices;
 }
 
-std::optional<std::size_t> matchGpu(const SpeechDevice& device,
+std::optional<std::size_t> matchGpu(const ComputeDevice& device,
                                     std::span<const std::string> gpuNames) {
-    if (device.kind != SpeechDevice::Kind::Gpu) {
+    if (device.kind != ComputeDevice::Kind::Gpu) {
         return std::nullopt;
     }
     std::size_t seen = 0;
@@ -50,13 +50,13 @@ std::optional<std::size_t> matchGpu(const SpeechDevice& device,
     return std::nullopt;
 }
 
-std::optional<std::size_t> findSpeechDevice(std::span<const SpeechDevice> devices,
-                                            std::string_view text) {
+std::optional<std::size_t> findComputeDevice(std::span<const ComputeDevice> devices,
+                                             std::string_view text) {
     if (text.empty()) {
         return std::nullopt;
     }
     for (std::size_t i = 0; i < devices.size(); ++i) {
-        const bool cpu = devices[i].kind == SpeechDevice::Kind::Cpu;
+        const bool cpu = devices[i].kind == ComputeDevice::Kind::Cpu;
         // The CPU only by its exact name: GPU names could contain "cpu" by accident.
         if (cpu ? (text.size() == 3 && containsIgnoringCase(text, "cpu"))
                 : containsIgnoringCase(devices[i].name, text)) {
@@ -66,4 +66,4 @@ std::optional<std::size_t> findSpeechDevice(std::span<const SpeechDevice> device
     return std::nullopt;
 }
 
-}  // namespace rtx::speech
+}  // namespace rtx::core

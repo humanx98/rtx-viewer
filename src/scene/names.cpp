@@ -25,13 +25,13 @@ constexpr std::size_t kLongestName = 64;
     return (c >= 0 && c < ' ') || c == '\x7F';
 }
 
-// UTF-8: every byte except the continuation bytes starts a character.
-[[nodiscard]] std::size_t characterCount(std::string_view text) {
+}  // namespace
+
+std::size_t characterCount(std::string_view text) {
+    // UTF-8: every byte except the continuation bytes starts a character.
     return static_cast<std::size_t>(std::ranges::count_if(
         text, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; }));
 }
-
-}  // namespace
 
 bool sameName(std::string_view a, std::string_view b) noexcept {
     return std::ranges::equal(a, b, {}, lower, lower);

@@ -1,5 +1,6 @@
 #include "app/scene_setup.hpp"
 
+#include "assistant/commands.hpp"
 #include "core/log.hpp"
 
 #include <chrono>
@@ -124,6 +125,13 @@ CommandTest::CommandTest() {
 }
 
 void CommandTest::update(assistant::Assistant& assistant, bool idle) {
+    // Around a sentence everything happens in order, as if the user waited for the answers.
+    const auto isSentence = [&](std::size_t i) {
+        return i < commands_.size() && !assistant::isCommand(commands_[i]);
+    };
+    if (!idle && (isSentence(next_) || (next_ > 0 && isSentence(next_ - 1)))) {
+        return;
+    }
     if (next_ < commands_.size()) {
         core::logInfo("chat < {}", commands_[next_]);
         assistant.draft().text = commands_[next_++];

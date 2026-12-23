@@ -17,8 +17,10 @@ namespace rtx::ui {
 namespace {
 
 using assistant::Assistant;
+using assistant::SentenceChat;
+using core::FileDownload;
+using language::LanguageSetup;
 using speech::Language;
-using speech::ModelDownload;
 using speech::VoiceRecorder;
 
 constexpr ImU32 kErrorColor = IM_COL32(255, 153, 102, 255);
@@ -165,21 +167,95 @@ void drawStatus(const Assistant& assistant) {
     }
 }
 
+void drawProgress(const FileDownload& download) {
+    if (download.state() == FileDownload::State::Checking) {
+        ImGui::Text("Checking %s…", download.name().c_str());
+        return;
+    }
+    const auto fraction = static_cast<float>(static_cast<double>(download.bytesDone()) /
+                                             static_cast<double>(download.bytesTotal()));
+    ImGui::Text("Downloading %s", download.name().c_str());
+    const std::string label = std::format("{} of {}", core::formatSize(download.bytesDone()),
+                                          core::formatSize(download.bytesTotal()));
+    ImGui::ProgressBar(fraction, ImVec2(-1.0F, 0.0F), label.c_str());
+}
+
+void drawSentenceStatus(SentenceChat& sentences) {
+    const char* what = nullptr;
+    switch (sentences.state()) {
+    case SentenceChat::State::Idle:
+        break;
+    case SentenceChat::State::Waiting:
+        what = "Waiting for earlier commands…";
+        break;
+    case SentenceChat::State::Loading:
+        what = "Loading the language model…";
+        break;
+    case SentenceChat::State::Thinking:
+        what = "Thinking…";
+        break;
+    case SentenceChat::State::Running:
+        ImGui::TextUnformatted("Changing the scene…");
+        return;
+    }
+    if (what != nullptr) {
+        ImGui::Text("%s %.0f s", what, sentences.seconds());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Stop")) {
+            sentences.stop();
+        }
+    }
+    if (!sentences.fallbackReason().empty()) {
+        textErrorWrapped(std::format("The language model runs on the CPU, which is much slower: {}",
+                                     sentences.fallbackReason()));
+    }
+}
+
+void drawInstallation(LanguageSetup& setup) {
+    if (setup.busy()) {
+        ImGui::PushID("installation");
+        if (setup.state() == LanguageSetup::State::Unpacking) {
+            ImGui::TextUnformatted("Unpacking llama.cpp…");
+        } else {
+            drawProgress(setup.download());
+        }
+        if (ImGui::Button("Cancel")) {
+            setup.cancel();
+        }
+        ImGui::PopID();
+        return;
+    }
+    if (setup.state() == LanguageSetup::State::Failed) {
+        textErrorWrapped(setup.error());
+    }
+    const auto missing = setup.missing();
+    if (missing.empty()) {
+        return;
+    }
+    std::string text =
+        "Sentences without / need a language model on this computer. Downloaded once:";
+    std::uintmax_t bytes = 0;
+    for (const core::RemoteFile& file : missing) {
+        text += std::format("\n{} from {}", file.name, file.source);
+        bytes += file.bytes;
+    }
+    ImGui::TextWrapped("%s", text.c_str());
+    const std::string label = std::format("Download ({})###install", core::formatSize(bytes));
+    if (ImGui::Button(label.c_str())) {
+        setup.install();
+    }
+}
+
 void drawDownload(Assistant& assistant) {
-    const ModelDownload& download = assistant.download();
-    if (download.state() == ModelDownload::State::Running) {
-        const auto fraction = static_cast<float>(static_cast<double>(download.bytesDone()) /
-                                                 static_cast<double>(download.bytesTotal()));
-        ImGui::Text("Downloading %s", download.modelName().c_str());
-        const std::string label = std::format("{} of {}", speech::formatSize(download.bytesDone()),
-                                              speech::formatSize(download.bytesTotal()));
-        ImGui::ProgressBar(fraction, ImVec2(-1.0F, 0.0F), label.c_str());
+    const FileDownload& download = assistant.download();
+    if (download.busy()) {
+        drawProgress(download);
         if (ImGui::Button("Cancel")) {
             assistant.cancelDownload();
         }
         return;
     }
-    if (download.state() == ModelDownload::State::Failed) {
+    if (download.state() == FileDownload::State::Failed) {
         textErrorWrapped(download.error());
     }
     const speech::ModelInfo& model = assistant.models()[assistant.model()];
@@ -188,19 +264,19 @@ void drawDownload(Assistant& assistant) {
     }
     ImGui::TextWrapped("Voice input needs the speech model %s. It is downloaded once from %s.",
                        model.name.c_str(), std::string{speech::modelSource()}.c_str());
-    const std::string label = std::format("Download ({})", speech::formatSize(model.bytes));
+    const std::string label = std::format("Download ({})", core::formatSize(model.bytes));
     if (ImGui::Button(label.c_str())) {
         assistant.startDownload();
     }
 }
 
-std::string modelLabel(const speech::ModelInfo& model) {
+std::string modelLabel(const auto& model) {
     std::string label = model.name;
     if (!model.note.empty()) {
         label += std::format(" ({})", model.note);
     }
     if (!model.installed) {
-        label += std::format(" - not installed, {}", speech::formatSize(model.bytes));
+        label += std::format(" - not installed, {}", core::formatSize(model.bytes));
     }
     return label;
 }
@@ -247,6 +323,48 @@ void drawSettings(Assistant& assistant) {
     if (!assistant.vocabularyProblem().empty()) {
         textErrorWrapped(assistant.vocabularyProblem());
     }
+}
+
+void drawLanguageSettings(LanguageSetup& setup, SentenceChat& sentences) {
+    if (!ImGui::CollapsingHeader("Language model settings")) {
+        return;
+    }
+    ImGui::PushID("language");
+    ImGui::BeginDisabled(sentences.busy() || setup.busy());
+    if (ImGui::BeginCombo("Model", setup.models()[setup.model()].name.c_str())) {
+        if (ImGui::IsWindowAppearing()) {
+            setup.refresh();
+        }
+        for (std::size_t i = 0; i < setup.models().size(); ++i) {
+            if (ImGui::Selectable(modelLabel(setup.models()[i]).c_str(), i == setup.model())) {
+                setup.selectModel(i);
+                sentences.release();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    const auto devices = setup.devices();
+    if (ImGui::BeginCombo("Device", devices[setup.device()].name.c_str())) {
+        for (std::size_t i = 0; i < devices.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));  // names may repeat
+            if (ImGui::Selectable(devices[i].name.c_str(), i == setup.device())) {
+                setup.selectDevice(i);
+                sentences.release();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (sentences.loadedOn().empty()) {
+        textDisabledWrapped("Not in memory; the next sentence loads it.");
+    } else {
+        textDisabledWrapped(std::format("In memory: {}", sentences.loadedOn()));
+        if (ImGui::Button("Free the memory")) {
+            sentences.release();
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::PopID();
 }
 
 }  // namespace
@@ -308,7 +426,7 @@ bool AssistantPanel::drawButtons(Assistant& assistant) {
     return held;
 }
 
-void AssistantPanel::draw(Assistant& assistant) {
+void AssistantPanel::draw(Assistant& assistant, LanguageSetup& setup, SentenceChat& sentences) {
     bool held = false;
     if (ImGui::Begin(kAssistantTitle, nullptr, ImGuiWindowFlags_NoCollapse)) {
         const float available = ImGui::GetContentRegionAvail().y;
@@ -317,8 +435,10 @@ void AssistantPanel::draw(Assistant& assistant) {
                           ImGuiChildFlags_Borders);
         const auto history = assistant.history();
         if (history.empty()) {
-            textDisabledWrapped("Type /help for the commands. Messages without / are not answered "
-                                "yet.");
+            textDisabledWrapped("Say or write what should happen to the scene, for example "
+                                "\u201cДодай чайник і підніми його на 0,5\u201d. Every message is "
+                                "understood on its own. /help shows the commands that work without "
+                                "the language model.");
         }
         for (std::size_t i = 0; i < history.size(); ++i) {
             if (const auto* message = std::get_if<assistant::Message>(&history[i]);
@@ -342,10 +462,13 @@ void AssistantPanel::draw(Assistant& assistant) {
         const float footerStart = ImGui::GetCursorPosY();
         // Lines that come and go are above the input field, so that the buttons stay in place.
         drawStatus(assistant);
+        drawSentenceStatus(sentences);
         drawDownload(assistant);
+        drawInstallation(setup);
         drawInput(assistant);
         held = drawButtons(assistant);
         drawSettings(assistant);
+        drawLanguageSettings(setup, sentences);
         footerHeight_ = ImGui::GetCursorPosY() - footerStart + ImGui::GetStyle().ItemSpacing.y;
     }
     ImGui::End();

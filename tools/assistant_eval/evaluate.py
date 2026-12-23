@@ -42,7 +42,7 @@ def user_text(scene, message):
     lines = ["Models: " + ", ".join(scene.models)]
     if scene.meshes:
         lines.append("Scene:")
-        lines += [f"- mesh {mesh}: {', '.join(instances) or 'no instances'}"
+        lines += [f"- mesh {quoted(mesh)}: {', '.join(map(quoted, instances)) or 'no instances'}"
                   for mesh, instances in scene.meshes.items()]
     else:
         lines.append("Scene: empty")
@@ -62,6 +62,7 @@ class Translator:
     def __init__(self, scene):
         self.scene = scene
         self.newest = None
+        self.added = {}  # mesh -> its instance that this answer added last
 
     @staticmethod
     def new_name(op):
@@ -73,6 +74,8 @@ class Translator:
         if name.lower() == "new" and self.newest:
             return self.newest
         for mesh, instances in self.scene.meshes.items():
+            if mesh.lower() == name.lower() and mesh in self.added:
+                return self.added[mesh]
             if mesh.lower() == name.lower() and len(instances) == 1:
                 return next(iter(instances))
         return name
@@ -117,6 +120,7 @@ class Translator:
             added = set(self.scene.instances()) - known
             if op["op"] == "add" and added:
                 self.newest = added.pop()
+                self.added[self.scene._instance(self.newest)[0]] = self.newest
         if len(self.scene.history) > steps:  # one sentence is one step of undo
             del self.scene.history[steps:]
             self.scene.history.append(before)

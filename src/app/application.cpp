@@ -50,6 +50,8 @@ Application::~Application() {
     }
     renderer_.reset();
     viewport_.reset();
+    sentenceChat_.reset();  // ends the process of the language model
+    languageSetup_.reset();
     assistant_.reset();  // ends recording, recognition and a running download
     instance_.reset();
     if (dialogsInitialized_) {
@@ -373,6 +375,8 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         waitWhilePaused();
         if (!viewport_->beginFrame()) {
             assistant_->update(false);  // a minimised window ends the recording
+            languageSetup_->update();
+            sentenceChat_->update();
             continue;
         }
         const double now = glfwGetTime();
@@ -397,8 +401,8 @@ void Application::waitWhilePaused() {
     auto activity = render::UiActivity::Idle;
     if (state_ == State::Switching || state_ == State::RebuildingViewport) {
         activity = render::UiActivity::Busy;
-    } else if (state_ == State::Loading || assistant_->busy() ||
-               assistant_->download().state() == speech::ModelDownload::State::Running) {
+    } else if (state_ == State::Loading || assistant_->busy() || assistant_->download().busy() ||
+               languageSetup_->busy() || sentenceChat_->busy()) {
         activity = render::UiActivity::Progress;
     }
     const auto timeout = pause_.nextWait(activity);
@@ -584,7 +588,9 @@ void Application::frame(float dtSeconds) {
 }
 
 void Application::drawAssistant() {
-    assistantPanel_.draw(*assistant_);
+    assistantPanel_.draw(*assistant_, *languageSetup_, *sentenceChat_);
+    languageSetup_->update();
+    sentenceChat_->update();
     if (state_ == State::Idle && pendingPaths_.empty() &&
         voiceTest_.update(*assistant_, glfwGetTime())) {
         viewport_->requestClose();
@@ -596,15 +602,30 @@ void Application::setUpOperations() {
         editor_, createModelCatalog(loader_), [this](const scene::MeshSource& source) {
             startLoad(std::get<scene::FileSource>(source).path, LoadPurpose::Operation);
         });
-    commandChat_ =
-        std::make_unique<assistant::CommandChat>(*operations_, [this](assistant::Reply reply) {
-            if (commandTest_.active()) {
-                core::logInfo("chat > {}{}", reply.error ? "[error] " : "",
-                              assistant::plainText(reply));
-            }
-            assistant_->addReply(std::move(reply));
-        });
+    const auto answer = [this](assistant::Reply reply) {
+        if (commandTest_.active()) {
+            core::logInfo("chat > {}{}", reply.error ? "[error] " : "",
+                          assistant::plainText(reply));
+        }
+        assistant_->addReply(std::move(reply));
+    };
+    commandChat_ = std::make_unique<assistant::CommandChat>(*operations_, answer);
     assistant_->onCommand([this](std::string_view text) { commandChat_->run(text); });
+
+    languageSetup_ = createLanguageSetup(instance_->devices());
+    sentenceChat_ =
+        std::make_unique<assistant::SentenceChat>(*operations_, createLanguageModel(), answer);
+    assistant_->onSentence([this](std::string_view text) -> std::optional<std::string> {
+        if (!languageSetup_->ready()) {
+            return "Sentences need a language model; it can be downloaded below. Commands with / "
+                   "work without it";
+        }
+        auto refusal = sentenceChat_->refusal(text);
+        if (!refusal) {
+            sentenceChat_->run(text, languageSetup_->engine());
+        }
+        return refusal;
+    });
 }
 
 bool Application::scriptedSceneReady() const {
@@ -615,7 +636,7 @@ void Application::updateOperations() {
     if ((state_ != State::Idle && state_ != State::NoDevice) || !pendingPaths_.empty()) {
         return;
     }
-    commandTest_.update(*assistant_, operations_->idle());
+    commandTest_.update(*assistant_, operations_->idle() && !sentenceChat_->busy());
     operations_->update();
 }
 

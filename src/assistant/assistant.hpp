@@ -2,8 +2,8 @@
 
 #include "assistant/draft.hpp"
 #include "assistant/reply.hpp"
-#include "speech/model_download.hpp"
-#include "speech/speech_device.hpp"
+#include "core/compute_device.hpp"
+#include "core/file_download.hpp"
 #include "speech/speech_model.hpp"
 #include "speech/transcriber.hpp"
 #include "speech/voice_recorder.hpp"
@@ -34,7 +34,7 @@ using ChatEntry = std::variant<Message, Reply>;
 struct AssistantConfig {
     std::filesystem::path modelDirectory;
     std::filesystem::path vocabularyFile;
-    std::vector<speech::SpeechDevice> devices;  // the default one first; not empty
+    std::vector<core::ComputeDevice> devices;  // the default one first; not empty
     std::size_t device{0};
     speech::Language language{speech::Language::Ukrainian};
     std::string model;           // name of the model to start with; empty: the default
@@ -59,12 +59,17 @@ public:
 
     // --- Chat ---
     [[nodiscard]] Draft& draft() noexcept { return draft_; }
-    // Moves the text of the draft to the history. Returns false when it is empty.
+    // Moves the text of the draft to the history. Returns false when it is empty, or when it is a
+    // sentence that cannot be taken now: it then stays in the draft with a notice.
     bool send();
     [[nodiscard]] std::span<const ChatEntry> history() const noexcept { return history_; }
     // Receives every sent message that starts with `/` (after it is in the history).
     using CommandHandler = std::function<void(std::string_view)>;
     void onCommand(CommandHandler handler) { commandHandler_ = std::move(handler); }
+    // Receives every other message, before it is in the history. Answers later, or returns why the
+    // message cannot be taken.
+    using SentenceHandler = std::function<std::optional<std::string>(std::string_view)>;
+    void onSentence(SentenceHandler handler) { sentenceHandler_ = std::move(handler); }
     void addReply(Reply reply) { history_.emplace_back(std::move(reply)); }
 
     // --- Voice input ---
@@ -86,7 +91,7 @@ public:
     void selectModel(std::size_t index);
     // Looks at the model folder again.
     void refreshModels();
-    [[nodiscard]] std::span<const speech::SpeechDevice> devices() const noexcept {
+    [[nodiscard]] std::span<const core::ComputeDevice> devices() const noexcept {
         return config_.devices;
     }
     [[nodiscard]] std::size_t device() const noexcept { return config_.device; }
@@ -107,7 +112,7 @@ public:
     // --- Model download ---
     void startDownload();
     void cancelDownload() { download_.cancel(); }
-    [[nodiscard]] const speech::ModelDownload& download() const noexcept { return download_; }
+    [[nodiscard]] const core::FileDownload& download() const noexcept { return download_; }
 
 private:
     [[nodiscard]] speech::Engine engine() const;
@@ -129,6 +134,7 @@ private:
     Draft draft_;
     std::vector<ChatEntry> history_;
     CommandHandler commandHandler_;
+    SentenceHandler sentenceHandler_;
     Notice notice_;
 
     bool held_{false};
@@ -139,7 +145,7 @@ private:
     std::string vocabularyProblem_;
     std::string fallbackReason_;
 
-    speech::ModelDownload download_;
+    core::FileDownload download_;
     // Last: their threads end first.
     std::unique_ptr<speech::Transcriber> transcriber_;
     std::unique_ptr<speech::VoiceRecorder> recorder_;

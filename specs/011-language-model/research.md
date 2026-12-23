@@ -44,7 +44,8 @@ memory of the viewer; the key is against web pages and other users.
 
 ## R6 Settings of the server
 
-`--ctx-size 4096 --parallel 1` limits the memory. `--reasoning off` skips thinking. `--fit off` makes the server fail
+`--ctx-size 4096 --parallel 1` limits the memory. `--reasoning off` skips thinking; Gemma
+sometimes thinks nevertheless (once for 10 s), which `--reasoning-budget 0` ends. `--fit off` makes the server fail
 instead of moving a part of the model to the CPU without a word. `--cache-ram 0` keeps no old conversations
 in RAM. `--no-ui --offline --no-mmproj` turn off what is not used. The instructions are the same for each
 sentence and stay in the server's cache, so only the names and the sentence are read again.
@@ -55,7 +56,9 @@ sentence and stay in the server's cache, so only the names and the sentence are 
 - After a failure the earlier operations stay. Taking them back automatically would hide what happened, and
   `/undo` does it with one command.
 - A partial answer ("add a cube and make it red") changes nothing: the user did not ask for half of it.
-- The model writes "new" for the instance added last. It cannot know the name that the viewer will give.
+- The model names a new instance by its model, because it cannot know the name that the viewer will give.
+- "Delete the hare" with two hares is decided by the viewer, not by the model: the model writes the name of the
+  mesh, and the viewer finds more than one instance. Asked to notice this itself, the model deleted one or both.
 - An answer with more than five undos is refused as unclear: a small model once answered "take it back" with nine.
 
 ## R8 Large scenes

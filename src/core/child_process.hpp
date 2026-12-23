@@ -12,13 +12,17 @@
 
 namespace rtx::core {
 
-// A program started by the viewer, without a console window and without its output. The destructor
-// ends it if it is still running.
+// A program started by the viewer, without a console window. The destructor ends it if it is still
+// running. It never outlives the viewer: the operating system ends it when the viewer ends in any
+// other way, such as a crash. On Linux that happens already when the thread that called start()
+// ends.
 class ChildProcess {
 public:
-    // `program` is a full path; `arguments` are passed as they are, without a shell.
+    // `program` is a full path; `arguments` are passed as they are, without a shell. What the
+    // program prints is written to the file `output`, or discarded when that is empty.
     [[nodiscard]] static std::expected<ChildProcess, Error>
-    start(const std::filesystem::path& program, std::span<const std::string> arguments);
+    start(const std::filesystem::path& program, std::span<const std::string> arguments,
+          const std::filesystem::path& output = {});
 
     ChildProcess(const ChildProcess&) = delete;
     ChildProcess& operator=(const ChildProcess&) = delete;

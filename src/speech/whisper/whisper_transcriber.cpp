@@ -214,8 +214,8 @@ private:
         ggml_log_set(&forwardLog, nullptr);
 
         Loaded loaded{.seconds = 0.0, .device = engine.device.name, .fallbackReason = {}};
-        if (engine.device.kind == SpeechDevice::Kind::Gpu) {
-            if (const auto gpu = matchGpu(engine.device, gpuNames()); gpu) {
+        if (engine.device.kind == core::ComputeDevice::Kind::Gpu) {
+            if (const auto gpu = core::matchGpu(engine.device, gpuNames()); gpu) {
                 context_ = createContext(engine, static_cast<int>(*gpu));
                 if (context_ == nullptr) {
                     loaded.fallbackReason =
@@ -227,7 +227,7 @@ private:
             }
         }
         if (context_ == nullptr) {
-            loaded.device = SpeechDevice{}.name;
+            loaded.device = core::ComputeDevice{}.name;
             context_ = createContext(engine, std::nullopt);
         }
         if (context_ == nullptr) {

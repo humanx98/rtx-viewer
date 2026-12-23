@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/file_download.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -32,10 +34,8 @@ struct ModelInfo {
 // Host and path of the downloads, for the user to see.
 [[nodiscard]] std::string_view modelSource() noexcept;
 
-// HTTPS address of a downloadable model, pinned to one revision.
-[[nodiscard]] std::string modelUrl(const ModelInfo& model);
-
-// "574 MB"
-[[nodiscard]] std::string formatSize(std::uintmax_t bytes);
+// Where a downloadable model comes from, pinned to one revision, and where it is stored.
+[[nodiscard]] core::RemoteFile remoteFile(const ModelInfo& model,
+                                          const std::filesystem::path& directory);
 
 }  // namespace rtx::speech

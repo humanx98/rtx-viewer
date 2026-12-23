@@ -1,8 +1,8 @@
 #pragma once
 
+#include "core/compute_device.hpp"
 #include "core/error.hpp"
 #include "speech/audio_clip.hpp"
-#include "speech/speech_device.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -18,7 +18,7 @@ enum class Language : std::uint8_t { Ukrainian, English, Auto };
 struct Engine {
     std::filesystem::path modelFile;
     std::string modelName;
-    SpeechDevice device;
+    core::ComputeDevice device;
 
     [[nodiscard]] bool operator==(const Engine&) const = default;
 };

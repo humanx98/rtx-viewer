@@ -14,6 +14,9 @@
 
 using namespace rtx::assistant;
 using namespace rtx::speech;
+using rtx::core::ComputeDevice;
+using rtx::core::GpuDescription;
+using rtx::core::makeComputeDevices;
 
 namespace {
 
@@ -96,7 +99,7 @@ struct Fixture {
         assistant =
             std::make_unique<Assistant>(AssistantConfig{.modelDirectory = directory,
                                                         .vocabularyFile = directory / "terms.txt",
-                                                        .devices = makeSpeechDevices(gpus),
+                                                        .devices = makeComputeDevices(gpus),
                                                         .device = 0,
                                                         .language = Language::Ukrainian,
                                                         .model = "test",
@@ -294,7 +297,7 @@ TEST_CASE("settings change only while voice input is idle", "[assistant]") {
     f.dictate(speechClip());
     REQUIRE(f.transcriber->requests.size() == 1);
     CHECK(f.transcriber->requests[0].engine.modelName == "test2");
-    CHECK(f.transcriber->requests[0].engine.device.kind == SpeechDevice::Kind::Cpu);
+    CHECK(f.transcriber->requests[0].engine.device.kind == ComputeDevice::Kind::Cpu);
     CHECK(f.transcriber->requests[0].language == Language::English);
 }
 

@@ -24,4 +24,4 @@
 | `RTX_VIEWER_LLM_MODEL` | model at startup: file name without `.gguf` |
 | `RTX_VIEWER_LLM_DEVICE` | `cpu` or a part of the GPU name |
 | `RTX_VIEWER_LLM_IDLE_SECONDS` | time without use until the process ends |
-| `RTX_VIEWER_COMMANDS` | may contain sentences; each waits until everything before it is done |
+| `RTX_VIEWER_COMMANDS` | may contain sentences; each waits for everything before it, and the next message for its answer |

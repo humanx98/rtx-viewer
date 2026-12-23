@@ -6,6 +6,8 @@
 #include "app/scene_setup.hpp"
 #include "assistant/assistant.hpp"
 #include "assistant/command_chat.hpp"
+#include "assistant/sentence_chat.hpp"
+#include "language/language_setup.hpp"
 #include "operations/scene_operations.hpp"
 #include "render/backend_registry.hpp"
 #include "render/render_pause.hpp"
@@ -129,6 +131,8 @@ private:
     scene::SceneEditor editor_{scene_, mirror_};
     std::unique_ptr<operations::SceneOperations> operations_;
     std::unique_ptr<assistant::CommandChat> commandChat_;
+    std::unique_ptr<assistant::SentenceChat> sentenceChat_;
+    std::unique_ptr<language::LanguageSetup> languageSetup_;
     CommandTest commandTest_;
     // GPU path: the UI was drawn with a shared frame that no semaphore tells the renderer about.
     bool unsignalledRead_{false};

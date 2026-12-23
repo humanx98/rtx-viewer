@@ -31,7 +31,6 @@ Idle -> Downloading (server) -> Unpacking -> Downloading (model) -> Idle
 | Type | Change |
 |------|--------|
 | `AddObject{model, name}` | new: becomes `AddMesh` or `AddInstance`, depending on what is loaded |
-| `kNewestInstance` | new: reference to the instance that the same batch added last |
 | `Step{operation, result}` | one operation of a batch, with the names that references stood for |
 | `ChangeUndone.changes` | number of changes that one undo took back |
 | `UndoStep.group` | changes with the same group are taken back together |

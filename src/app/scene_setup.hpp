@@ -50,7 +50,7 @@ public:
     CommandTest();
 
     [[nodiscard]] bool active() const noexcept { return !commands_.empty(); }
-    // Call once per frame when the scene may change. `idle`: no operation is waiting.
+    // Call once per frame when the scene may change. `idle`: no message is being worked on.
     void update(assistant::Assistant& assistant, bool idle);
     // All commands are answered and their result has reached the screen.
     [[nodiscard]] bool finished() const noexcept;

@@ -22,9 +22,18 @@ endif()
 add_library(rtx_core STATIC
     core/platform_${RTX_PLATFORM}.cpp
     core/child_process_${RTX_PLATFORM}.cpp
+    core/local_socket_${RTX_PLATFORM}.cpp
+    core/local_http.cpp
+    core/json.cpp
+    core/sha256.cpp
+    core/file_download.cpp
+    core/compute_device.cpp
 )
 target_include_directories(rtx_core PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_core PUBLIC rtx_project_options)
+if(WIN32)
+    target_link_libraries(rtx_core PRIVATE ws2_32)
+endif()
 rtx_set_warnings(rtx_core)
 
 # --- scene (pure CPU) -------------------------------------------------------------------------
@@ -167,8 +176,6 @@ add_library(rtx_speech STATIC
     speech/audio_clip.cpp
     speech/vocabulary.cpp
     speech/speech_model.cpp
-    speech/speech_device.cpp
-    speech/model_download.cpp
 )
 target_include_directories(rtx_speech PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_speech PUBLIC rtx_core)
@@ -187,6 +194,17 @@ add_library(rtx_speech_miniaudio STATIC speech/miniaudio/microphone.cpp)
 target_link_libraries(rtx_speech_miniaudio PUBLIC rtx_speech PRIVATE miniaudio::miniaudio)
 rtx_set_warnings(rtx_speech_miniaudio)
 
+# --- language model: files, protocol and the process of llama-server (no library of it) ---------
+add_library(rtx_language STATIC
+    language/language_file.cpp
+    language/language_setup.cpp
+    language/llama_server/protocol.cpp
+    language/llama_server/llama_server.cpp
+)
+target_include_directories(rtx_language PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_language PUBLIC rtx_core)
+rtx_set_warnings(rtx_language)
+
 # --- scene operations (pure CPU; independent of who asks for them) ----------------------------
 add_library(rtx_operations STATIC operations/scene_operations.cpp)
 target_include_directories(rtx_operations PUBLIC "${RTX_SRC_DIR}")
@@ -200,9 +218,15 @@ add_library(rtx_assistant STATIC
     assistant/commands.cpp
     assistant/replies.cpp
     assistant/command_chat.cpp
+    assistant/simple_mode.cpp
+    assistant/sentence_chat.cpp
 )
+rtx_embed_text(TARGET rtx_assistant FILE "${CMAKE_SOURCE_DIR}/prompts/simple_mode.txt"
+    SYMBOL kSimpleModePrompt NAMESPACE rtx::embedded)
+rtx_embed_text(TARGET rtx_assistant FILE "${CMAKE_SOURCE_DIR}/prompts/simple_mode_schema.json"
+    SYMBOL kSimpleModeSchema NAMESPACE rtx::embedded)
 target_include_directories(rtx_assistant PUBLIC "${RTX_SRC_DIR}")
-target_link_libraries(rtx_assistant PUBLIC rtx_speech rtx_operations)
+target_link_libraries(rtx_assistant PUBLIC rtx_speech rtx_language rtx_operations)
 rtx_set_warnings(rtx_assistant)
 
 # --- UI (Dear ImGui panels) -------------------------------------------------------------------

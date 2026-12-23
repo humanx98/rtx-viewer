@@ -4,7 +4,8 @@ A C++23 desktop viewer for Linux and Windows, for comparing the ray tracing
 performance of several GPU backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a dockable viewport
 rendered as world-space surface normals, lets you orbit (mouse) and move (WASD) the camera, and
 displays the GPU time of the ray dispatch for the active backend. Models are loaded, placed,
-repeated and deleted with text commands. The first backend is the
+repeated and deleted with text commands or with ordinary Ukrainian sentences, which a language model on
+your machine understands. The first backend is the
 Vulkan ray tracing pipeline (`VK_KHR_ray_tracing_pipeline`); Vulkan ray query and HIPRT follow.
 
 The project rules live in [`.specify/memory/constitution.md`](.specify/memory/constitution.md);
@@ -135,9 +136,9 @@ backend in list order) and
 
 ## Assistant panel
 
-The Assistant panel next to Stats is a text chat with voice input. It answers messages that start with
-`/`, see [Scene commands](#scene-commands); other messages are not answered yet. The history is not
-saved.
+The Assistant panel next to Stats is a text chat with voice input. A message that starts with `/` is a
+[scene command](#scene-commands); every other message is a [sentence](#sentences) for the language model.
+The history is not saved.
 
 Hold **Hold to talk** while you speak and release it when you are done. The recording is recognised
 on this machine and its text is added to the input field, where you can correct it before sending;
@@ -169,9 +170,38 @@ For scripted checks, `RTX_VIEWER_VOICE_TEST=<file>[;<file>…]` recognises audio
 FLAC) as if they were spoken and logs the result; the other variables are listed in the
 [contract](specs/008-assistant-panel/contracts/ui.md).
 
+### Sentences
+
+Write or dictate in Ukrainian what should happen, for example «Додай чайник і підніми його на 0,5». A
+language model turns the sentence into scene commands, the viewer checks and runs them, and the chat shows
+every command with its result. One `/undo` takes back everything one sentence did.
+
+- Every message is understood on its own. Name the object each time: "it" and "a bit more" are known only
+  within one sentence.
+- The model knows the names in the scene and in the model list, not positions, sizes or the camera. Right is
+  +X, up is +Y, towards you is +Z of the scene.
+- What is not a scene command (colours, light, "on top of the cube") is refused, and then nothing changes,
+  also when another part of the sentence would be possible.
+- When a command fails, the ones before it stay, the ones after it are not tried, and the answer says so.
+- The model can be wrong. Look at the shown commands, and use `/undo`.
+
+The model runs in a process of its own, `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp),
+which the viewer starts with the first sentence and ends after five minutes without one, and always when the
+viewer itself ends. It listens on `127.0.0.1` only and wants a key that is new at every start. Nothing leaves
+the machine.
+
+The panel offers to download both parts once, with `curl` and `tar` of the system, checked by SHA-256:
+llama.cpp (30 MB, into `models/llama.cpp/`) and the model @MODEL@ into `models/llm/`. Any other
+`*.gguf` file in `models/llm/` can be chosen under **Language model settings**, and so can the device (the discrete
+GPU by default, other GPUs, the CPU). When the GPU cannot load the model, the CPU is used and the panel says
+so. How the model was chosen, with its results and limits, is in the
+[comparison](specs/011-language-model/model-comparison.md).
+
+Do not compare backends while the model is thinking on the same GPU: trace times are then longer.
+
 ## Scene commands
 
-Type a command into the Assistant panel. There is no AI behind it: a wrong command changes nothing and
+Type a command into the Assistant panel. No model is behind it: a wrong command changes nothing and
 is answered with the correct usage.
 
 | Command | Effect |
@@ -221,7 +251,9 @@ Put your own OBJ files into `assets/` (ignored by git) and add them by name: `/a
 `cornellpot` and `lucy` are always available.
 
 For scripted checks, `RTX_VIEWER_COMMANDS="<command>;<command>…"` runs commands after the command-line
-models are loaded, one per frame, and logs the answers; a frame dump and the switch tests wait for them.
+models are loaded, one per frame, and logs the answers. Sentences are possible too: each waits for
+the message before it, and the message after it waits for the answer. `RTX_VIEWER_LLM_MODEL`, `RTX_VIEWER_LLM_DEVICE` and `RTX_VIEWER_LLM_IDLE_SECONDS` are
+explained in the [contract](specs/011-language-model/contracts/ui.md). A frame dump and the switch tests wait for them.
 
 ## HIPRT backend
 

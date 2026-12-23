@@ -1,6 +1,8 @@
 #pragma once
 
 #include "assistant/assistant.hpp"
+#include "language/language_model.hpp"
+#include "language/language_setup.hpp"
 #include "render/device_info.hpp"
 
 #include <filesystem>
@@ -14,6 +16,14 @@ namespace rtx::app {
 // devices. Reads the RTX_VIEWER_VOICE_* variables (specs/008-assistant-panel/contracts/ui.md).
 [[nodiscard]] std::unique_ptr<assistant::Assistant>
 createAssistant(std::span<const render::DeviceInfo> gpus);
+
+// Which language model runs where. Reads RTX_VIEWER_LLM_MODEL and RTX_VIEWER_LLM_DEVICE
+// (specs/011-language-model/contracts/ui.md).
+[[nodiscard]] std::unique_ptr<language::LanguageSetup>
+createLanguageSetup(std::span<const render::DeviceInfo> gpus);
+
+// The language model in its own process. Reads RTX_VIEWER_LLM_IDLE_SECONDS.
+[[nodiscard]] std::unique_ptr<language::LanguageModel> createLanguageModel();
 
 // Debug aid: RTX_VIEWER_VOICE_TEST=<file>[;<file>...] recognises audio files one after the other as
 // if they had been spoken and logs the results; RTX_VIEWER_VOICE_TEST_EXIT=1 then closes the

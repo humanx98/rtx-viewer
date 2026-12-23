@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <iterator>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -199,16 +201,22 @@ void addBounds(Table& table, const scene::Aabb& box) {
     return reply;
 }
 
+[[nodiscard]] bool isChange(const operations::Outcome& outcome) {
+    using namespace operations;
+    return !(std::holds_alternative<SceneList>(outcome) ||
+             std::holds_alternative<MeshDescription>(outcome) ||
+             std::holds_alternative<InstanceDescription>(outcome) ||
+             std::holds_alternative<ModelList>(outcome) ||
+             std::holds_alternative<MeshAlreadyLoaded>(outcome) ||
+             std::holds_alternative<ChangeUndone>(outcome));
+}
+
 template <class... Fs>
 struct Overloaded : Fs... {
     using Fs::operator()...;
 };
 
 }  // namespace
-
-std::string formatNumber(float value) {
-    return std::format("{:.6g}", value == 0.0F ? 0.0F : value);
-}
 
 std::string plainText(const Reply& reply) {
     std::string result;
@@ -273,7 +281,10 @@ Reply describe(const operations::Outcome& outcome, View view) {
             [](const operations::InstancePlaced& placed) { return describePlaced(placed); },
             [](const operations::ChangeUndone& undone) {
                 std::string line =
-                    std::format("Undone: {} ({} more)", undone.what, undone.stepsLeft);
+                    undone.changes == 1
+                        ? std::format("Undone: {} ({} more)", undone.what, undone.stepsLeft)
+                        : std::format("Undone: the {} changes of one message: {} ({} more)",
+                                      undone.changes, undone.what, undone.stepsLeft);
                 if (undone.changedSource) {
                     line += std::format("\nThe file has changed since it was loaded; the mesh has "
                                         "the new content: {}",
@@ -307,6 +318,57 @@ Reply describe(const HelpCommand& help) {
         "either. All are given by name or by id, such as #3. Write names with spaces in double "
         "quotes. /help <command> explains a command.";
     return text(std::move(list));
+}
+
+Reply describe(const std::vector<operations::Step>& steps,
+               std::span<const operations::Operation> skipped) {
+    Reply reply;
+    std::size_t changes = 0;
+    for (const operations::Step& step : steps) {
+        reply.blocks.emplace_back(formatCommand(step.operation));
+        // A loaded model is no failure here: AddObject never asks for it again.
+        Reply result =
+            step.result ? describe(*step.result, View::All) : failure(step.result.error().message);
+        reply.error = reply.error || result.error;
+        std::ranges::move(result.blocks, std::back_inserter(reply.blocks));
+        changes += step.result && isChange(*step.result) ? 1 : 0;
+    }
+    if (steps.back().result) {
+        return reply;
+    }
+    std::string rest;
+    for (const operations::Operation& operation : skipped) {
+        rest += (rest.empty() ? "Not tried: " : ", ") + formatCommand(operation);
+    }
+    if (!rest.empty()) {
+        reply.blocks.emplace_back(std::move(rest));
+    }
+    reply.blocks.emplace_back(changes == 0 ? "Nothing was changed."
+                                           : "The changes before it stay; /undo takes them back.");
+    return reply;
+}
+
+Reply describe(Refusal refusal, bool allNamesKnown) {
+    std::string line;
+    switch (refusal) {
+    case Refusal::UnknownObject:
+        line = "Not done: the message names something that is neither in the scene nor among the "
+               "models. /list and /models show the names.";
+        break;
+    case Refusal::Unsupported:
+        line = "Not done: this is not possible. Sentences can add, move, rotate, scale, rename and "
+               "delete objects, undo, and ask what is there; /help lists everything.";
+        break;
+    case Refusal::Unclear:
+        line =
+            "Not done: it is not clear what is meant. Every message is understood on its own, so "
+            "name the object and what to do with it.";
+        break;
+    }
+    if (!allNamesKnown) {
+        line += " The scene has too many names to tell the language model all of them.";
+    }
+    return failure(std::move(line));
 }
 
 Reply failure(std::string problem) {

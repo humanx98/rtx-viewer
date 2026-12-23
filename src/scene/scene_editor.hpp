@@ -68,6 +68,7 @@ struct UndoneChange {
     std::size_t stepsLeft{0};
     // Set when a deleted mesh was read again and is no longer what it was.
     std::optional<MeshSource> changedSource;
+    bool groupContinues{false};  // the next step belongs to the same group
 };
 
 // All changes of the scene: checks them, passes them to the mirror, records undo. A change that
@@ -75,7 +76,7 @@ struct UndoneChange {
 // object uses any more is released. See specs/010-scene-commands.
 class SceneEditor {
 public:
-    static constexpr std::size_t kUndoDepth = 100;
+    static constexpr std::size_t kUndoDepth = 100;  // changes, also those in groups
     static constexpr float kLargestPosition = 1.0e6F;
     static constexpr float kSmallestScale = 1.0e-4F;
     static constexpr float kLargestScale = 1.0e4F;
@@ -132,9 +133,17 @@ public:
     // undo() can run at once.
     [[nodiscard]] std::optional<MeshSource> meshToUndo() const;
     std::expected<UndoneChange, core::Error> undo(std::shared_ptr<const Mesh> geometry = nullptr);
-    [[nodiscard]] std::size_t undoSteps() const noexcept { return history_.size(); }
+    // What the user can take back: a group counts as one.
+    [[nodiscard]] std::size_t undoSteps() const noexcept;
+
+    // The changes between these two calls belong together. undo() still takes back one change and
+    // tells whether the group goes on.
+    void beginGroup() noexcept { group_ = ++lastGroup_; }
+    void endGroup() noexcept { group_ = kNoGroup; }
 
 private:
+    static constexpr std::uint64_t kNoGroup = 0;
+
     struct MeshAdded {
         MeshId id;
     };
@@ -160,6 +169,7 @@ private:
         std::variant<MeshAdded, InstanceAdded, MeshRemoved, InstanceRemoved, InstanceChanged,
                      MeshRenamed>
             change;
+        std::uint64_t group{kNoGroup};
     };
     using Status = SceneMirror::Status;
 
@@ -190,7 +200,9 @@ private:
 
     Scene* scene_;
     SceneMirror* mirror_;
-    std::deque<UndoStep> history_;  // newest last
+    std::deque<UndoStep> history_;   // newest last
+    std::uint64_t group_{kNoGroup};  // of the changes made now
+    std::uint64_t lastGroup_{kNoGroup};
 };
 
 // "lucy (#1)"

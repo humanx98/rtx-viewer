@@ -103,6 +103,11 @@ constexpr std::array kCommands = {
                 .details = "A deleted mesh is read from its file again."},
 };
 
+template <class... Fs>
+struct Overloaded : Fs... {
+    using Fs::operator()...;
+};
+
 [[nodiscard]] std::expected<std::vector<std::string>, std::string> split(std::string_view text) {
     std::vector<std::string> words;
     while (true) {
@@ -127,12 +132,6 @@ constexpr std::array kCommands = {
 }
 
 // As it has to be written in a command.
-[[nodiscard]] std::string quoted(const std::string& word) {
-    return word.empty() || word.find_first_of(kSpace) != std::string::npos
-               ? std::format("\"{}\"", word)
-               : word;
-}
-
 [[nodiscard]] std::string usage(const CommandInfo& command) {
     return std::format("Usage: /{}{}{}", command.name, command.arguments.empty() ? "" : " ",
                        command.arguments);
@@ -413,6 +412,66 @@ std::expected<Command, std::string> parseCommand(std::string_view text) {
         return wrongUse(*command, arguments.error());
     }
     return parseArguments(*command, *arguments);
+}
+
+std::string quoted(const std::string& word) {
+    return word.empty() || word.find_first_of(kSpace) != std::string::npos
+               ? std::format("\"{}\"", word)
+               : word;
+}
+
+std::string formatNumber(float value) {
+    return std::format("{:.6g}", value == 0.0F ? 0.0F : value);
+}
+
+std::string formatCommand(const operations::Operation& operation) {
+    using namespace operations;
+    const auto named = [](std::string_view command, const std::string& object,
+                          const std::optional<std::string>& name = std::nullopt) {
+        return std::format("{} {}{}", command, quoted(object), name ? " " + quoted(*name) : "");
+    };
+    const auto placed = [](std::string_view set, std::string_view change, ChangeMode mode,
+                           const std::string& instance, const glm::vec3& v) {
+        return std::format("{} {} {} {} {}", mode == ChangeMode::Set ? set : change,
+                           quoted(instance), formatNumber(v.x), formatNumber(v.y),
+                           formatNumber(v.z));
+    };
+    return std::visit(
+        Overloaded{
+            [](const ListScene&) { return std::string{"/list"}; },
+            [](const ListModels&) { return std::string{"/models"}; },
+            [](const Undo&) { return std::string{"/undo"}; },
+            [&](const DescribeObject& o) { return named("/info", o.object); },
+            [&](const DescribeInstance& o) { return named("/info", o.instance); },
+            [&](const AddMesh& o) { return named("/add mesh", o.model, o.name); },
+            [&](const AddInstance& o) { return named("/add instance", o.mesh, o.name); },
+            // Not run yet: whether it is loaded is not decided.
+            [&](const AddObject& o) { return named("/add mesh", o.model, o.name); },
+            [&](const DeleteInstance& o) { return named("/delete instance", o.instance); },
+            [&](const DeleteMesh& o) { return named("/delete mesh", o.mesh); },
+            [&](const RenameObject& o) { return named("/rename", o.object, o.name); },
+            [&](const ChangePosition& o) {
+                return placed("/position", "/move", o.mode, o.instance, o.value);
+            },
+            [&](const ChangeRotation& o) {
+                return placed("/rotation", "/rotate", o.mode, o.instance, o.degrees);
+            },
+            [&](const ChangeScale& o) {
+                if (o.factors.x == o.factors.y && o.factors.y == o.factors.z) {
+                    return std::format("{} {} {}", o.mode == ChangeMode::Set ? "/scale" : "/resize",
+                                       quoted(o.instance), formatNumber(o.factors.x));
+                }
+                return placed("/scale", "/resize", o.mode, o.instance, o.factors);
+            },
+            [&](const SetMatrix& o) {
+                std::string text = named("/matrix", o.instance);
+                for (int i = 0; i < 12; ++i) {
+                    text += " " + formatNumber(o.matrix[i % 4][i / 4]);
+                }
+                return text;
+            },
+        },
+        operation);
 }
 
 }  // namespace rtx::assistant

@@ -242,10 +242,28 @@ const Aabb& SceneEditor::boundsOf(const SceneInstance& instance) const {
 }
 
 void SceneEditor::record(UndoStep step) {
+    step.group = group_;
     history_.push_back(std::move(step));
-    if (history_.size() > kUndoDepth) {
-        history_.pop_front();
+    if (history_.size() <= kUndoDepth) {
+        return;
     }
+    // A group is never taken back in part.
+    const std::uint64_t oldest = history_.front().group;
+    do {
+        history_.pop_front();
+    } while (oldest != kNoGroup && !history_.empty() && history_.front().group == oldest);
+}
+
+std::size_t SceneEditor::undoSteps() const noexcept {
+    std::size_t steps = 0;
+    std::uint64_t previous = kNoGroup;
+    for (const UndoStep& step : history_) {
+        if (step.group == kNoGroup || step.group != previous) {
+            ++steps;
+        }
+        previous = step.group;
+    }
+    return steps;
 }
 
 SceneEditor::Status SceneEditor::insert(SceneMesh mesh,
@@ -571,7 +589,9 @@ std::expected<UndoneChange, core::Error> SceneEditor::undo(std::shared_ptr<const
         return refuse("There is nothing to undo.");
     }
     const UndoStep& step = history_.back();
-    UndoneChange undone{.what = step.what, .stepsLeft = history_.size() - 1, .changedSource = {}};
+    const std::uint64_t group = step.group;
+    UndoneChange undone{
+        .what = step.what, .stepsLeft = 0, .changedSource = {}, .groupContinues = false};
     const Status reverted = std::visit(
         [&]<class T>(const T& change) -> Status {
             if constexpr (std::is_same_v<T, MeshRemoved>) {
@@ -589,6 +609,9 @@ std::expected<UndoneChange, core::Error> SceneEditor::undo(std::shared_ptr<const
         return std::unexpected(reverted.error());
     }
     history_.pop_back();
+    undone.stepsLeft = undoSteps();
+    undone.groupContinues =
+        group != kNoGroup && !history_.empty() && history_.back().group == group;
     return undone;
 }
 

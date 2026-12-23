@@ -4,7 +4,10 @@
 
 #include <windows.h>
 
+#include <array>
+#include <cstddef>
 #include <format>
+#include <memory>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -43,22 +46,116 @@ void appendArgument(std::wstring& line, const std::wstring& argument) {
     return wide;
 }
 
+struct CloseHandleLater {
+    void operator()(HANDLE handle) const noexcept { ::CloseHandle(handle); }
+};
+using Handle = std::unique_ptr<void, CloseHandleLater>;
+
+[[nodiscard]] std::string lastError() {
+    return std::error_code{static_cast<int>(::GetLastError()), std::system_category()}.message();
+}
+
+// A job whose processes are ended by the system when its last handle is closed. The only handle is
+// held by this process until its very end, whatever ends it. Null when it cannot be created.
+[[nodiscard]] HANDLE jobOfViewer() {
+    static const HANDLE kJob = [] {
+        HANDLE job = ::CreateJobObjectW(nullptr, nullptr);  // not inheritable
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (job != nullptr && ::SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                                                        &limits, sizeof(limits)) == 0) {
+            ::CloseHandle(job);
+            job = nullptr;
+        }
+        return job;
+    }();
+    return kJob;
+}
+
+// Options of CreateProcessW beyond STARTUPINFOW. What the pointers refer to must outlive the call.
+class Attributes {
+public:
+    Attributes() {
+        SIZE_T size = 0;
+        ::InitializeProcThreadAttributeList(nullptr, kCount, 0, &size);
+        storage_ = std::make_unique<std::byte[]>(size);  // NOLINT(modernize-avoid-c-arrays)
+        auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage_.get());
+        if (::InitializeProcThreadAttributeList(list, kCount, 0, &size) != 0) {
+            list_ = list;
+        }
+    }
+    Attributes(const Attributes&) = delete;
+    Attributes& operator=(const Attributes&) = delete;
+    Attributes(Attributes&&) = delete;
+    Attributes& operator=(Attributes&&) = delete;
+    ~Attributes() {
+        if (list_ != nullptr) {
+            ::DeleteProcThreadAttributeList(list_);
+        }
+    }
+
+    [[nodiscard]] bool set(DWORD_PTR attribute, std::span<HANDLE> handles) {
+        return list_ != nullptr &&
+               ::UpdateProcThreadAttribute(list_, 0, attribute, handles.data(),
+                                           handles.size_bytes(), nullptr, nullptr) != 0;
+    }
+    [[nodiscard]] LPPROC_THREAD_ATTRIBUTE_LIST list() const noexcept { return list_; }
+
+private:
+    static constexpr DWORD kCount = 2;
+    std::unique_ptr<std::byte[]> storage_;  // NOLINT(modernize-avoid-c-arrays)
+    LPPROC_THREAD_ATTRIBUTE_LIST list_{nullptr};
+};
+
 }  // namespace
 
 std::expected<ChildProcess, Error> ChildProcess::start(const std::filesystem::path& program,
-                                                       std::span<const std::string> arguments) {
+                                                       std::span<const std::string> arguments,
+                                                       const std::filesystem::path& output) {
+    const auto failed = [&] {
+        return makeError(ErrorCode::Process,
+                         std::format("Cannot start {}: {}", program.string(), lastError()));
+    };
     std::wstring line = L"\"" + program.wstring() + L"\"";
     for (const std::string& argument : arguments) {
         appendArgument(line, widen(argument));
     }
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
+    // Part of the job from its first moment: no time in which a crash of the viewer leaves it.
+    std::array job{jobOfViewer()};
+    Attributes attributes;
+    if (job[0] == nullptr || !attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, job)) {
+        return failed();
+    }
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.lpAttributeList = attributes.list();
+    Handle file;
+    std::array<HANDLE, 1> inherited{};
+    if (!output.empty()) {
+        SECURITY_ATTRIBUTES inheritable{.nLength = sizeof(inheritable),
+                                        .lpSecurityDescriptor = nullptr,
+                                        .bInheritHandle = TRUE};
+        HANDLE opened = ::CreateFileW(output.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inheritable,
+                                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (opened == INVALID_HANDLE_VALUE) {
+            return failed();
+        }
+        file.reset(opened);
+        inherited[0] = opened;
+        // Only this handle, whatever else in the viewer is inheritable.
+        if (!attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited)) {
+            return failed();
+        }
+        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        startup.StartupInfo.hStdOutput = opened;
+        startup.StartupInfo.hStdError = opened;
+    }
     PROCESS_INFORMATION process{};
-    if (::CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-                         nullptr, nullptr, &startup, &process) == 0) {
-        const std::error_code error{static_cast<int>(::GetLastError()), std::system_category()};
-        return makeError(ErrorCode::Process,
-                         std::format("Cannot start {}: {}", program.string(), error.message()));
+    if (::CreateProcessW(program.c_str(), line.data(), nullptr, nullptr,
+                         output.empty() ? FALSE : TRUE,
+                         CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                         &startup.StartupInfo, &process) == 0) {
+        return failed();
     }
     ::CloseHandle(process.hThread);
     return ChildProcess{reinterpret_cast<std::intptr_t>(process.hProcess)};

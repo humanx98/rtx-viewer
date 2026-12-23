@@ -1,7 +1,7 @@
+#include "core/compute_device.hpp"
+#include "core/file_download.hpp"
 #include "speech/audio_clip.hpp"
-#include "speech/model_download.hpp"
 #include "speech/russian_letters.hpp"
-#include "speech/speech_device.hpp"
 #include "speech/speech_model.hpp"
 #include "speech/text.hpp"
 #include "speech/vocabulary.hpp"
@@ -18,6 +18,15 @@
 #include <vector>
 
 using namespace rtx::speech;
+using rtx::core::ComputeDevice;
+using rtx::core::curlArguments;
+using rtx::core::describeCurlFailure;
+using rtx::core::FileDownload;
+using rtx::core::findComputeDevice;
+using rtx::core::formatSize;
+using rtx::core::GpuDescription;
+using rtx::core::makeComputeDevices;
+using rtx::core::matchGpu;
 
 namespace {
 
@@ -125,14 +134,14 @@ TEST_CASE("speech devices: discrete GPUs, integrated GPUs, CPU", "[speech]") {
         GpuDescription{.name = "Software", .discrete = false, .integrated = false},
         GpuDescription{.name = "Big", .discrete = true, .integrated = false},
     };
-    const auto devices = makeSpeechDevices(gpus);
+    const auto devices = makeComputeDevices(gpus);
     REQUIRE(devices.size() == 4);
     CHECK(devices[0].name == "Big");
     CHECK(devices[0].occurrence == 0);
     CHECK(devices[1].name == "Big");
     CHECK(devices[1].occurrence == 1);
     CHECK(devices[2].name == "Integrated");
-    CHECK(devices[3].kind == SpeechDevice::Kind::Cpu);
+    CHECK(devices[3].kind == ComputeDevice::Kind::Cpu);
 
     // The recogniser may list the GPUs in another order.
     const std::vector<std::string> names{"Integrated", "Big", "Big"};
@@ -142,11 +151,11 @@ TEST_CASE("speech devices: discrete GPUs, integrated GPUs, CPU", "[speech]") {
     CHECK_FALSE(matchGpu(devices[3], names));
     CHECK_FALSE(matchGpu(devices[1], std::span{names}.first(2)));
 
-    CHECK(findSpeechDevice(devices, "integ") == 2);
-    CHECK(findSpeechDevice(devices, "CPU") == 3);
-    CHECK_FALSE(findSpeechDevice(devices, "nothing"));
-    CHECK_FALSE(findSpeechDevice(devices, ""));
-    CHECK(makeSpeechDevices({}).size() == 1);
+    CHECK(findComputeDevice(devices, "integ") == 2);
+    CHECK(findComputeDevice(devices, "CPU") == 3);
+    CHECK_FALSE(findComputeDevice(devices, "nothing"));
+    CHECK_FALSE(findComputeDevice(devices, ""));
+    CHECK(makeComputeDevices({}).size() == 1);
 }
 
 TEST_CASE("the model list has known models first, then other files", "[speech]") {
@@ -176,7 +185,7 @@ TEST_CASE("the model list has known models first, then other files", "[speech]")
 
 TEST_CASE("downloads use HTTPS and a pinned revision", "[speech]") {
     const auto models = listModels({});
-    const std::string url = modelUrl(models[0]);
+    const std::string url = remoteFile(models[0], "models").url;
     CHECK(url.starts_with("https://huggingface.co/ggerganov/whisper.cpp/resolve/"));
     CHECK(url.ends_with("/ggml-large-v3-turbo-q5_0.bin"));
     CHECK(url.find("/main/") == std::string::npos);
@@ -195,10 +204,10 @@ TEST_CASE("a complete partial file becomes the model without a network", "[speec
     const ModelInfo model{
         .name = "tiny", .note = {}, .bytes = 100, .installed = false, .downloadable = true};
     directory.write("ggml-tiny.bin.part", 100);
-    ModelDownload download;
-    CHECK(download.state() == ModelDownload::State::Idle);
-    download.start(model, directory.path());
-    CHECK(download.state() == ModelDownload::State::Finished);
+    FileDownload download;
+    CHECK(download.state() == FileDownload::State::Idle);
+    download.start(remoteFile(model, directory.path()));
+    CHECK(download.state() == FileDownload::State::Finished);
     CHECK(std::filesystem::exists(directory.path() / "ggml-tiny.bin"));
     CHECK_FALSE(std::filesystem::exists(directory.path() / "ggml-tiny.bin.part"));
 }
@@ -210,8 +219,8 @@ TEST_CASE("a download without enough disk space fails before it starts", "[speec
                           .bytes = std::uintmax_t{1} << 60U,
                           .installed = false,
                           .downloadable = true};
-    ModelDownload download;
-    download.start(model, directory.path());
-    CHECK(download.state() == ModelDownload::State::Failed);
+    FileDownload download;
+    download.start(remoteFile(model, directory.path()));
+    CHECK(download.state() == FileDownload::State::Failed);
     CHECK(download.error().find("disk space") != std::string::npos);
 }

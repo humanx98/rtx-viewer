@@ -13,13 +13,13 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
-// Everything that can be asked about the scene or changed in it, as plain data. Text commands
-// create these today, a language model will later (specs/010-scene-commands/data-model.md).
-// `mesh`, `instance` and `object` (either) are references as SceneEditor::resolve() takes them:
-// "lucy", "#3" or "3".
+// Everything that can be asked about the scene or changed in it, as plain data. Text commands and
+// the language model create these (specs/010-scene-commands/data-model.md). `mesh`, `instance` and
+// `object` (either) are references as SceneEditor::resolve() takes them: "lucy", "#3" or "3".
 namespace rtx::operations {
 
 using scene::ChangeMode;
@@ -44,6 +44,12 @@ struct AddMesh {
 struct AddInstance {
     std::string mesh;
     std::optional<std::string> name;  // of the instance; default: "<mesh>_<number>"
+};
+// Shows a model once more, whether it is loaded or not: becomes AddInstance or AddMesh. `model` is
+// a loaded mesh or a name in the ModelCatalog.
+struct AddObject {
+    std::string model;
+    std::optional<std::string> name;  // of the instance, or of the mesh when it has to be loaded
 };
 // The mesh stays loaded, also without instances.
 struct DeleteInstance {
@@ -79,7 +85,7 @@ struct SetMatrix {
 struct Undo {};
 
 using Operation = std::variant<ListScene, DescribeObject, DescribeInstance, ListModels, AddMesh,
-                               AddInstance, DeleteInstance, DeleteMesh, RenameObject,
+                               AddInstance, AddObject, DeleteInstance, DeleteMesh, RenameObject,
                                ChangePosition, ChangeRotation, ChangeScale, SetMatrix, Undo>;
 
 // --- Results ---
@@ -153,7 +159,8 @@ struct InstancePlaced {
     bool skewRemoved{false};
 };
 struct ChangeUndone {
-    std::string what;
+    std::string what;        // several changes: separated by commas, the newest first
+    std::size_t changes{1};  // more than one for a batch
     std::size_t stepsLeft{0};
     // Set when a deleted mesh came back with new content because its source has changed.
     std::optional<scene::MeshSource> changedSource;

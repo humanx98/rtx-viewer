@@ -105,7 +105,7 @@ commands with what was meant.
   MUST change nothing. This includes a message of which only a part is possible.
 - **FR-005**: The chat MUST show every operation as the text command that does the same, with its result.
 - **FR-006**: "Add" MUST load a 3D model that is not loaded and add an instance of one that is.
-- **FR-007**: Within one message, operations MUST be able to refer to the instance that was added last.
+- **FR-007**: Within one message, operations MUST be able to refer to the instances that it adds.
 - **FR-008**: Where an instance is needed and the name of a mesh with exactly one instance is given, that
   instance MUST be taken. With several instances nothing MUST be chosen.
 

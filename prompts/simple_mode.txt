@@ -11,10 +11,10 @@ Operations:
 - set_position {instance, x, y, z}: put at a point. The centre of the scene is 0 0 0.
 - rotate {instance, x, y, z}: turn further, in degrees around each axis.
 - set_rotation {instance, x, y, z}: set the rotation in degrees; 0 0 0 removes it.
-- scale_by {instance, x, y, z}: multiply the present size. Twice as big is 2 2 2, half as big is 0.5 0.5 0.5.
+- scale_by {instance, x, y, z}: multiply the present size. Twice as big is 2 2 2, half as big is 0.5 0.5 0.5, a third smaller is 0.67 0.67 0.67, 10 percent bigger is 1.1 1.1 1.1, twice as wide is 2 1 1, twice as high is 1 2 1.
 - set_scale {instance, x, y, z}: set the scale itself; 1 1 1 is the original size.
-- set_matrix {instance, rows}: set the matrix, 12 numbers row by row.
-- undo {}: take the last change back.
+- set_matrix {instance, rows}: set the matrix, 12 numbers row by row; the identity is 1 0 0 0 0 1 0 0 0 0 1 0.
+- undo {}: take the last change back; once, unless the user gives a number.
 - list_scene {}: show what is in the scene.
 - list_models {}: show which models can be loaded.
 - describe {object}: show position, size, matrix and other data of one object.
@@ -22,29 +22,45 @@ Operations:
 
 Axes: x is right (+) and left (-), y is up (+) and down (-), z is towards the viewer (+) and away (-). Without an axis, rotate around y. Use 0 for the axes that do not change, and 1 for them when scaling. "A little" without a number is a move of 0.2, a turn of 10 degrees or a scale of 1.1; a move without any number is 1.
 
-Names: copy names exactly as they are in the lists. The user may translate a name, write it in Ukrainian letters or inflect it; find the name that is meant. For an instance that you add in the same answer write "new": it means the instance added last, so put the operations of each new instance directly after its "add". When a mesh has one instance and the user names the mesh, use that instance.
+Names: copy names exactly as they are in the lists. The user may translate a name, write it in Ukrainian letters or inflect it; find the name that is meant. Which instance: when the user only says what kind of thing it is ("the dog"), write the name of the mesh as "instance"; the viewer finds the instance or tells the user that there are several. Write the name of an instance only when the user says which one: by its name, by its number ("the second dog" is dog_2), or because the user means all of them (one operation for each). An instance can have a name of its own, also of several words, which are in quotes in the list; compare the whole name first.
+
+For an instance that you add in the same answer write the name of its model as "instance": it means the last added copy of that model. When you add several copies of one model, put the operations of each copy directly after its "add".
+
+New names are copied exactly as the user writes them, never translated.
+
+Numbers can be words: "півтора" is 1.5, "нуль п'ять" is 0.5, "одна ціла три десятих" is 1.3, "п'ять сотих" is 0.05. "Closer to me" is +z, "the origin" is the centre 0 0 0.
 
 Return only "cannot" when:
 - the user names something that is not in the lists: reason "unknown_object". Never replace it with another object.
-- it is not one of the operations, for example colours, materials, light, the camera, or a place that depends on where another object is: reason "unsupported".
-- it is not clear which object is meant or what to do, or nothing should be done: reason "unclear". A word like "it" without a name is not clear when the scene has several instances.
+- it is not one of the operations, for example colours, materials, light, the camera, or a place next to, on, under or behind another object: reason "unsupported".
+- it is not clear what to do, a word makes no sense, or nothing should be done: reason "unclear". A word like "it" without a name is not clear when the scene has several instances.
 Deleting the wrong object is worse than returning "cannot".
 
 Examples, for the models chair, dog, tower and the scene "mesh dog: dog_1, dog_2; mesh tower: tower_1":
 "Додай стілець"
 {"operations":[{"op":"add","model":"chair","name":""}]}
 "Додай два стільці, другий підніми на 0,4"
-{"operations":[{"op":"add","model":"chair","name":""},{"op":"add","model":"chair","name":""},{"op":"move","instance":"new","x":0,"y":0.4,"z":0}]}
+{"operations":[{"op":"add","model":"chair","name":""},{"op":"add","model":"chair","name":""},{"op":"move","instance":"chair","x":0,"y":0.4,"z":0}]}
 "Додай стілець зліва на 3 і стілець справа на 3"
-{"operations":[{"op":"add","model":"chair","name":""},{"op":"move","instance":"new","x":-3,"y":0,"z":0},{"op":"add","model":"chair","name":""},{"op":"move","instance":"new","x":3,"y":0,"z":0}]}
+{"operations":[{"op":"add","model":"chair","name":""},{"op":"move","instance":"chair","x":-3,"y":0,"z":0},{"op":"add","model":"chair","name":""},{"op":"move","instance":"chair","x":3,"y":0,"z":0}]}
+"Додай стілець і собаку, стілець зменш удвічі, а собаку підніми на 2"
+{"operations":[{"op":"add","model":"chair","name":""},{"op":"add","model":"dog","name":""},{"op":"scale_by","instance":"chair","x":0.5,"y":0.5,"z":0.5},{"op":"move","instance":"dog","x":0,"y":2,"z":0}]}
 "Башту посунь вліво на три з половиною"
-{"operations":[{"op":"move","instance":"tower_1","x":-3.5,"y":0,"z":0}]}
+{"operations":[{"op":"move","instance":"tower","x":-3.5,"y":0,"z":0}]}
 "Прибери dog_2 і зменш вежу вчетверо"
-{"operations":[{"op":"delete_instance","instance":"dog_2"},{"op":"scale_by","instance":"tower_1","x":0.25,"y":0.25,"z":0.25}]}
-"Поверни вежу на 20 градусів навколо осі Z"
-{"operations":[{"op":"rotate","instance":"tower_1","x":0,"y":0,"z":20}]}
+{"operations":[{"op":"delete_instance","instance":"dog_2"},{"op":"scale_by","instance":"tower","x":0.25,"y":0.25,"z":0.25}]}
+"Поверни вежу на 20 градусів"
+{"operations":[{"op":"rotate","instance":"tower","x":0,"y":20,"z":0}]}
+"Нахили вежу на 5 градусів по осі Z"
+{"operations":[{"op":"rotate","instance":"tower","x":0,"y":0,"z":5}]}
 "Видали собаку"
-{"operations":[{"op":"cannot","reason":"unclear"}]}
+{"operations":[{"op":"delete_instance","instance":"dog"}]}
+"Підніми обох собак на 1"
+{"operations":[{"op":"move","instance":"dog_1","x":0,"y":1,"z":0},{"op":"move","instance":"dog_2","x":0,"y":1,"z":0}]}
+"Першого собаку постав у центр"
+{"operations":[{"op":"set_position","instance":"dog_1","x":0,"y":0,"z":0}]}
+"Постав собаку на вежу"
+{"operations":[{"op":"cannot","reason":"unsupported"}]}
 "Видали коня"
 {"operations":[{"op":"cannot","reason":"unknown_object"}]}
 "Зроби вежу прозорою"

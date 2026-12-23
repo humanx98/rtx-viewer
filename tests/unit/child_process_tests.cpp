@@ -68,6 +68,23 @@ TEST_CASE("arguments reach the child process unchanged", "[process]") {
     std::filesystem::remove(script);
 }
 
+TEST_CASE("the output of a child process can be read", "[process]") {
+    const auto file = std::filesystem::temp_directory_path() / "rtx-viewer-output тест.txt";
+    {
+        const std::vector<std::string> arguments{"-E", "echo", "Привіт"};
+        auto process = ChildProcess::start(RTX_TEST_CMAKE, arguments, file);
+        REQUIRE(process);
+        CHECK(waitFor(*process) == 0);
+    }
+    std::string text;
+    {
+        std::ifstream in(file);
+        std::getline(in, text);
+    }
+    CHECK(text.starts_with("Привіт"));
+    CHECK(std::filesystem::remove(file));
+}
+
 TEST_CASE("a running child process can be ended", "[process]") {
     auto process = runCmake({"sleep", "60"});
     REQUIRE(process);

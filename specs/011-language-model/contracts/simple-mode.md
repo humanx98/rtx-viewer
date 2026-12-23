@@ -35,5 +35,6 @@ Message: Підніми чайник на 0,75
 | `cannot` | `reason`: `unknown_object`, `unsupported`, `unclear` | - |
 
 - `cannot` anywhere in the list: nothing is done.
-- `"new"` as an instance after an `add`: the instance added last.
+- The name of a mesh as an instance: the instance of it that the same answer added last, else its only instance,
+  else an error that lists its instances. The model does not have to choose, and so cannot choose wrong.
 - Anything that does not follow the schema: nothing is done.

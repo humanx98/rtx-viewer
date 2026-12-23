@@ -365,7 +365,7 @@ void MainWindow::drawStatsPanel(const UiState& state, UiActions& actions, Messag
             ImGui::TextUnformatted("GPU trace time (avg 0.5 s): —");
             ImGui::TextUnformatted("FPS: —");
         }
-        ImGui::Text("Objects: %zu", state.objectCount);
+        ImGui::Text("Meshes: %zu, instances: %zu", state.meshCount, state.instanceCount);
         if (state.loadingFileName) {
             ImGui::TextDisabled("Loading %s...", state.loadingFileName->c_str());
         }

@@ -25,7 +25,8 @@ namespace rtx::ui {
 struct UiState {
     std::string_view backendName;
     std::string_view gpuName;
-    std::size_t objectCount{0};
+    std::size_t meshCount{0};
+    std::size_t instanceCount{0};
     std::optional<std::string> loadingFileName;  // set while a model is loading
     std::optional<std::string> noDeviceMessage;  // set when no capable GPU was found
     bool openEnabled{true};

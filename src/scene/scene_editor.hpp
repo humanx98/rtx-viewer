@@ -12,11 +12,16 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace rtx::scene {
+
+// A mesh or an instance.
+using ObjectId = std::variant<MeshId, InstanceId>;
 
 // What draws the scene and has to follow every change. A failed call must leave it unchanged.
 class SceneMirror {
@@ -28,10 +33,12 @@ public:
     SceneMirror& operator=(SceneMirror&&) = delete;
     virtual ~SceneMirror() = default;
 
-    [[nodiscard]] virtual std::expected<void, core::Error> addObject(const SceneObject& object) = 0;
-    [[nodiscard]] virtual std::expected<void, core::Error> removeObject(ObjectId id) = 0;
-    [[nodiscard]] virtual std::expected<void, core::Error>
-    setPlacement(ObjectId id, const glm::mat4& placement) = 0;
+    using Status = std::expected<void, core::Error>;
+    [[nodiscard]] virtual Status addMesh(const SceneMesh& mesh) = 0;
+    [[nodiscard]] virtual Status removeMesh(MeshId id) = 0;  // with its instances
+    [[nodiscard]] virtual Status addInstances(std::span<const SceneInstance> instances) = 0;
+    [[nodiscard]] virtual Status removeInstance(InstanceId id) = 0;
+    [[nodiscard]] virtual Status setPlacement(InstanceId id, const glm::mat4& placement) = 0;
 };
 
 enum class ChangeMode : std::uint8_t {
@@ -41,15 +48,25 @@ enum class ChangeMode : std::uint8_t {
 
 enum class Undoable : bool { No, Yes };
 
-struct PlacedObject {
-    SceneObject object;
+struct AddedMesh {
+    SceneMesh mesh;
+    SceneInstance instance;  // the first one
+};
+
+struct RemovedMesh {
+    SceneMesh mesh;
+    std::size_t instances{0};  // removed with it
+};
+
+struct PlacedInstance {
+    SceneInstance instance;
     bool skewRemoved{false};  // setting rotation or scale of a matrix with skew
 };
 
 struct UndoneChange {
-    std::string what;  // "delete lucy (#1)"
+    std::string what;  // "delete instance lucy_1 (#2)"
     std::size_t stepsLeft{0};
-    // Set when the mesh of a deleted object was read again and is no longer what it was.
+    // Set when a deleted mesh was read again and is no longer what it was.
     std::optional<MeshSource> changedSource;
 };
 
@@ -68,85 +85,107 @@ public:
 
     [[nodiscard]] const Scene& scene() const noexcept { return *scene_; }
 
-    // The object named by `reference`: "#3", a name, or "3". The error names the objects.
+    // What `reference` names: "#3", a name, or "3". The errors name what is possible; also when a
+    // mesh is given for an instance or the other way round.
     [[nodiscard]] std::expected<ObjectId, core::Error> resolve(std::string_view reference) const;
+    [[nodiscard]] std::expected<MeshId, core::Error> resolveMesh(std::string_view reference) const;
+    [[nodiscard]] std::expected<InstanceId, core::Error>
+    resolveInstance(std::string_view reference) const;
 
-    // Whether `name` can be given to a new object, or to `renamed`. Returns the trimmed name.
+    // Whether `name` can be given to something new, or to `renamed`. Returns the trimmed name.
     [[nodiscard]] std::expected<std::string, core::Error>
     availableName(std::string_view name, std::optional<ObjectId> renamed = std::nullopt) const;
 
-    // Adds a mesh; `name` gets a number when it is taken.
-    std::expected<SceneObject, core::Error> add(const std::string& name,
-                                                std::shared_ptr<const Mesh> mesh, MeshSource source,
-                                                Undoable undoable = Undoable::Yes);
-    // Copies an object, at the same place. Without a name: that of the original with a number.
-    std::expected<SceneObject, core::Error>
-    duplicate(ObjectId id, const std::optional<std::string>& name = std::nullopt);
-    std::expected<SceneObject, core::Error> remove(ObjectId id);
-    std::expected<SceneObject, core::Error> rename(ObjectId id, std::string_view name);
+    // The mesh that was loaded from `source`; null when there is none.
+    [[nodiscard]] const SceneMesh* findMesh(const MeshSource& source) const;
+    // Instances whose position is that of `instance`, without itself.
+    [[nodiscard]] std::vector<SceneInstance> samePlace(const SceneInstance& instance) const;
+
+    // Adds a mesh with its first instance; `name` gets a number when it is taken.
+    std::expected<AddedMesh, core::Error> addMesh(const std::string& name,
+                                                  std::shared_ptr<const Mesh> geometry,
+                                                  MeshSource source,
+                                                  Undoable undoable = Undoable::Yes);
+    // Adds an instance at the initial placement. Without a name: "<mesh>_<lowest free number>".
+    std::expected<SceneInstance, core::Error>
+    addInstance(MeshId mesh, const std::optional<std::string>& name = std::nullopt,
+                Undoable undoable = Undoable::Yes);
+    // Removes a mesh with all its instances.
+    std::expected<RemovedMesh, core::Error> remove(MeshId id);
+    // The mesh stays, also without instances.
+    std::expected<SceneInstance, core::Error> remove(InstanceId id);
+    // Returns the new name.
+    std::expected<std::string, core::Error> rename(ObjectId id, std::string_view name);
 
     // Change adds the value.
-    std::expected<PlacedObject, core::Error> changePosition(ObjectId id, const glm::vec3& value,
-                                                            ChangeMode mode);
+    std::expected<PlacedInstance, core::Error> changePosition(InstanceId id, const glm::vec3& value,
+                                                              ChangeMode mode);
     // Change rotates further around the scene axes. Degrees, see Transform.
-    std::expected<PlacedObject, core::Error> changeRotation(ObjectId id, const glm::vec3& degrees,
-                                                            ChangeMode mode);
+    std::expected<PlacedInstance, core::Error>
+    changeRotation(InstanceId id, const glm::vec3& degrees, ChangeMode mode);
     // Change multiplies, along the axes of the object.
-    std::expected<PlacedObject, core::Error> changeScale(ObjectId id, const glm::vec3& factors,
-                                                         ChangeMode mode);
-    std::expected<PlacedObject, core::Error> setMatrix(ObjectId id, const glm::mat4& matrix);
+    std::expected<PlacedInstance, core::Error> changeScale(InstanceId id, const glm::vec3& factors,
+                                                           ChangeMode mode);
+    std::expected<PlacedInstance, core::Error> setMatrix(InstanceId id, const glm::mat4& matrix);
 
-    // What has to be loaded and passed to undo(): the mesh of a deleted object that no other object
-    // uses. Nothing when undo() can run at once.
+    // What has to be loaded and passed to undo(): the geometry of a deleted mesh. Nothing when
+    // undo() can run at once.
     [[nodiscard]] std::optional<MeshSource> meshToUndo() const;
-    std::expected<UndoneChange, core::Error> undo(std::shared_ptr<const Mesh> mesh = nullptr);
+    std::expected<UndoneChange, core::Error> undo(std::shared_ptr<const Mesh> geometry = nullptr);
     [[nodiscard]] std::size_t undoSteps() const noexcept { return history_.size(); }
 
 private:
-    struct Added {
-        ObjectId id;
+    struct MeshAdded {
+        MeshId id;
     };
-    // An object without its mesh.
-    struct State {
-        ObjectId id;
-        std::string name;
-        glm::mat4 placement{1.0F};
-        Transform transform;
-        bool transformExact{true};
+    struct InstanceAdded {
+        InstanceId id;
     };
-    struct Removed {
-        State state;
-        MeshSource source;
-        std::uint64_t meshFingerprint{0};
-        Aabb bounds;
+    struct MeshRemoved {
+        SceneMesh mesh;  // without its geometry
+        std::vector<SceneInstance> instances;
     };
-    struct Changed {
-        State before;
+    struct InstanceRemoved {
+        SceneInstance instance;
+    };
+    struct InstanceChanged {
+        SceneInstance before;
+    };
+    struct MeshRenamed {
+        MeshId id;
+        std::string before;
     };
     struct UndoStep {
         std::string what;
-        std::variant<Added, Removed, Changed> change;
+        std::variant<MeshAdded, InstanceAdded, MeshRemoved, InstanceRemoved, InstanceChanged,
+                     MeshRenamed>
+            change;
     };
+    using Status = SceneMirror::Status;
 
-    [[nodiscard]] static State stateOf(const SceneObject& object);
-    static void restore(SceneObject& object, const State& state);
-    // The mesh of an object in the scene with this source and content; null when there is none.
-    [[nodiscard]] std::shared_ptr<const Mesh> meshInUse(const MeshSource& source,
-                                                        std::uint64_t meshFingerprint) const;
-    [[nodiscard]] std::expected<SceneObject, core::Error> object(ObjectId id) const;
-    std::expected<SceneObject, core::Error> insert(SceneObject object);
+    [[nodiscard]] std::optional<ObjectId> lookUp(std::string_view reference) const;
+    [[nodiscard]] bool nameTaken(std::string_view name) const;
+    [[nodiscard]] std::expected<SceneInstance, core::Error> instance(InstanceId id) const;
+    // Adds a mesh and its instances to mirror and scene, or nothing.
+    Status insert(SceneMesh mesh, const std::vector<SceneInstance>& instances);
+    Status insert(const SceneInstance& instance);
     // Checks the placement of `after`, applies it and records the step.
-    std::expected<PlacedObject, core::Error> place(const SceneObject& before, SceneObject after,
-                                                   std::string_view what);
-    std::expected<PlacedObject, core::Error>
-    placeTransform(const SceneObject& before, const Transform& transform, std::string_view what);
-    std::expected<PlacedObject, core::Error>
-    placeMatrix(const SceneObject& before, const glm::mat4& matrix, std::string_view what);
-    std::expected<void, core::Error> revert(const Added& added);
-    std::expected<void, core::Error> revert(const Changed& changed);
-    // Returns whether the mesh has another content than before.
-    std::expected<bool, core::Error> revert(const Removed& removed,
-                                            std::shared_ptr<const Mesh> mesh);
+    std::expected<PlacedInstance, core::Error> place(const SceneInstance& before,
+                                                     SceneInstance after, std::string_view what);
+    std::expected<PlacedInstance, core::Error>
+    placeTransform(const SceneInstance& before, const Transform& transform, std::string_view what);
+    std::expected<PlacedInstance, core::Error>
+    placeMatrix(const SceneInstance& before, const glm::mat4& matrix, std::string_view what);
+    [[nodiscard]] const Aabb& boundsOf(const SceneInstance& instance) const;
+
+    Status revert(const MeshAdded& added);
+    Status revert(const InstanceAdded& added);
+    Status revert(const InstanceRemoved& removed);
+    Status revert(const InstanceChanged& changed);
+    Status revert(const MeshRenamed& renamed);
+    // Returns whether the geometry has another content than before.
+    std::expected<bool, core::Error> revert(const MeshRemoved& removed,
+                                            std::shared_ptr<const Mesh> geometry);
     void record(UndoStep step);
 
     Scene* scene_;
@@ -155,6 +194,7 @@ private:
 };
 
 // "lucy (#1)"
-[[nodiscard]] std::string label(const SceneObject& object);
+[[nodiscard]] std::string label(const SceneMesh& mesh);
+[[nodiscard]] std::string label(const SceneInstance& instance);
 
 }  // namespace rtx::scene

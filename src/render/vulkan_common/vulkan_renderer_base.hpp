@@ -25,10 +25,12 @@ public:
     [[nodiscard]] const DeviceInfo& device() const final { return info_; }
 
     [[nodiscard]] std::expected<void, core::Error>
-    addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
-              const glm::mat4& placement) final;
-    [[nodiscard]] std::expected<void, core::Error> removeObject(scene::ObjectId id) final;
-    [[nodiscard]] std::expected<void, core::Error> setPlacement(scene::ObjectId id,
+    addMesh(scene::MeshId id, std::shared_ptr<const scene::Mesh> mesh) final;
+    [[nodiscard]] std::expected<void, core::Error> removeMesh(scene::MeshId id) final;
+    [[nodiscard]] std::expected<void, core::Error>
+    addInstances(std::span<const MeshInstance> instances) final;
+    [[nodiscard]] std::expected<void, core::Error> removeInstance(scene::InstanceId id) final;
+    [[nodiscard]] std::expected<void, core::Error> setPlacement(scene::InstanceId id,
                                                                 const glm::mat4& placement) final;
 
     [[nodiscard]] std::expected<RenderResult, core::Error>

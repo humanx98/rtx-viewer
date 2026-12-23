@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <expected>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -23,18 +24,23 @@ public:
     RendererMirror(const std::unique_ptr<render::Renderer>& renderer, render::RenderPause& pause)
         : renderer_(&renderer), pause_(&pause) {}
 
-    [[nodiscard]] std::expected<void, core::Error>
-    addObject(const scene::SceneObject& object) override;
-    [[nodiscard]] std::expected<void, core::Error> removeObject(scene::ObjectId id) override;
-    [[nodiscard]] std::expected<void, core::Error>
-    setPlacement(scene::ObjectId id, const glm::mat4& placement) override;
+    [[nodiscard]] Status addMesh(const scene::SceneMesh& mesh) override;
+    [[nodiscard]] Status removeMesh(scene::MeshId id) override;
+    [[nodiscard]] Status addInstances(std::span<const scene::SceneInstance> instances) override;
+    [[nodiscard]] Status removeInstance(scene::InstanceId id) override;
+    [[nodiscard]] Status setPlacement(scene::InstanceId id, const glm::mat4& placement) override;
 
 private:
     const std::unique_ptr<render::Renderer>* renderer_;
     render::RenderPause* pause_;
 };
 
-// The models of `/add`: the folder `assets` of the project (or RTX_VIEWER_ASSETS) and the samples.
+// What the renderer needs to know of `instances`.
+[[nodiscard]] std::vector<render::MeshInstance>
+renderInstances(std::span<const scene::SceneInstance> instances);
+
+// The models of `/add mesh`: the folder `assets` of the project (or RTX_VIEWER_ASSETS) and the
+// samples.
 [[nodiscard]] scene::ModelCatalog createModelCatalog(const scene::MeshLoader& loader);
 
 // Debug aid: RTX_VIEWER_COMMANDS=<command>[;<command>...] sends messages through the chat, one per

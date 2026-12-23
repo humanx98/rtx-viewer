@@ -83,21 +83,31 @@ void VulkanRendererBase::shutdownBase() {
 }
 
 std::expected<void, core::Error>
-VulkanRendererBase::addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
-                              const glm::mat4& placement) {
+VulkanRendererBase::addMesh(scene::MeshId id, std::shared_ptr<const scene::Mesh> mesh) {
     if (mesh == nullptr) {
         return core::makeError(core::ErrorCode::EmptyMesh, "null mesh");
     }
     RTX_VK_TRY(waitSubmitted());  // the only user of the acceleration structures
-    return accel_.addObject(id, *mesh, placement);
+    return accel_.addMesh(id, *mesh);
 }
 
-std::expected<void, core::Error> VulkanRendererBase::removeObject(scene::ObjectId id) {
+std::expected<void, core::Error> VulkanRendererBase::removeMesh(scene::MeshId id) {
     RTX_VK_TRY(waitSubmitted());
-    return accel_.removeObject(id);
+    return accel_.removeMesh(id);
 }
 
-std::expected<void, core::Error> VulkanRendererBase::setPlacement(scene::ObjectId id,
+std::expected<void, core::Error>
+VulkanRendererBase::addInstances(std::span<const MeshInstance> instances) {
+    RTX_VK_TRY(waitSubmitted());
+    return accel_.addInstances(instances);
+}
+
+std::expected<void, core::Error> VulkanRendererBase::removeInstance(scene::InstanceId id) {
+    RTX_VK_TRY(waitSubmitted());
+    return accel_.removeInstance(id);
+}
+
+std::expected<void, core::Error> VulkanRendererBase::setPlacement(scene::InstanceId id,
                                                                   const glm::mat4& placement) {
     RTX_VK_TRY(waitSubmitted());
     return accel_.setPlacement(id, placement);

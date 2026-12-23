@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace rtx::operations {
 
@@ -47,21 +48,24 @@ private:
         Callback done;
     };
     struct Loading {
-        std::optional<std::string> name;  // of the new object; nothing: for undo
+        std::optional<std::string> name;  // of the new mesh; nothing: for undo
         scene::MeshSource source;
         Callback done;
     };
 
-    void startAdding(const AddModel& add, Callback done);
-    // At once, or after loading the mesh of a deleted object.
+    void startAdding(const AddMesh& add, Callback done);
+    // At once, or after loading a deleted mesh.
     void startUndo(Callback done);
     [[nodiscard]] Result undo(std::shared_ptr<const scene::Mesh> mesh);
 
-    [[nodiscard]] Result run(const ListObjects& operation) const;
+    [[nodiscard]] Result describe(scene::InstanceId id) const;
+    [[nodiscard]] Result run(const ListScene& operation) const;
     [[nodiscard]] Result run(const DescribeObject& operation) const;
+    [[nodiscard]] Result run(const DescribeInstance& operation) const;
     [[nodiscard]] Result run(const ListModels& operation) const;
-    [[nodiscard]] Result run(const DuplicateObject& operation);
-    [[nodiscard]] Result run(const DeleteObject& operation);
+    [[nodiscard]] Result run(const AddInstance& operation);
+    [[nodiscard]] Result run(const DeleteInstance& operation);
+    [[nodiscard]] Result run(const DeleteMesh& operation);
     [[nodiscard]] Result run(const RenameObject& operation);
     [[nodiscard]] Result run(const ChangePosition& operation);
     [[nodiscard]] Result run(const ChangeRotation& operation);
@@ -75,6 +79,9 @@ private:
     std::optional<Loading> loading_;
 };
 
-[[nodiscard]] ObjectSummary summarize(const scene::SceneObject& object);
+[[nodiscard]] MeshSummary summarize(const scene::SceneMesh& mesh);
+[[nodiscard]] InstanceSummary summarize(const scene::SceneInstance& instance);
+[[nodiscard]] std::vector<InstanceSummary>
+summarize(const std::vector<scene::SceneInstance>& instances);
 
 }  // namespace rtx::operations

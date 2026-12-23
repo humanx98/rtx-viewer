@@ -4,39 +4,66 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <expected>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
 // A renderer that only remembers what it was told.
 class FakeMirror final : public rtx::scene::SceneMirror {
 public:
-    using Status = std::expected<void, rtx::core::Error>;
+    struct Instance {
+        rtx::scene::MeshId mesh;
+        glm::mat4 placement{1.0F};
+    };
 
-    [[nodiscard]] Status addObject(const rtx::scene::SceneObject& object) override {
-        return change("add", [&] {
-            CHECK_FALSE(objects.contains(object.id));
-            objects[object.id] = object.placement;
+    [[nodiscard]] Status addMesh(const rtx::scene::SceneMesh& mesh) override {
+        return change("add mesh", [&] {
+            CHECK_FALSE(meshes.contains(mesh.id));
+            meshes[mesh.id] = mesh.geometry;
         });
     }
-    [[nodiscard]] Status removeObject(rtx::scene::ObjectId id) override {
-        return change("remove", [&] { CHECK(objects.erase(id) == 1); });
+    [[nodiscard]] Status removeMesh(rtx::scene::MeshId id) override {
+        return change("remove mesh", [&] {
+            CHECK(meshes.erase(id) == 1);
+            std::erase_if(instances, [&](const auto& i) { return i.second.mesh == id; });
+        });
     }
-    [[nodiscard]] Status setPlacement(rtx::scene::ObjectId id,
+    [[nodiscard]] Status addInstances(std::span<const rtx::scene::SceneInstance> added) override {
+        return change("add instances", [&] {
+            CHECK_FALSE(added.empty());
+            for (const auto& instance : added) {
+                CHECK(meshes.contains(instance.mesh));
+                CHECK_FALSE(instances.contains(instance.id));
+                instances[instance.id] = {.mesh = instance.mesh, .placement = instance.placement};
+            }
+        });
+    }
+    [[nodiscard]] Status removeInstance(rtx::scene::InstanceId id) override {
+        return change("remove instance", [&] { CHECK(instances.erase(id) == 1); });
+    }
+    [[nodiscard]] Status setPlacement(rtx::scene::InstanceId id,
                                       const glm::mat4& placement) override {
-        return change("place", [&] { objects.at(id) = placement; });
+        return change("place", [&] { instances.at(id).placement = placement; });
     }
 
     // What is drawn is what is in the scene.
     [[nodiscard]] bool matches(const rtx::scene::Scene& scene) const {
-        if (scene.size() != objects.size()) {
+        if (scene.meshes().size() != meshes.size() ||
+            scene.instances().size() != instances.size()) {
             return false;
         }
-        for (const auto& object : scene.objects()) {
-            const auto found = objects.find(object.id);
-            if (found == objects.end() || found->second != object.placement) {
+        for (const auto& mesh : scene.meshes()) {
+            const auto found = meshes.find(mesh.id);
+            if (found == meshes.end() || found->second.lock() != mesh.geometry) {
+                return false;
+            }
+        }
+        for (const auto& instance : scene.instances()) {
+            const auto found = instances.find(instance.id);
+            if (found == instances.end() || found->second.mesh != instance.mesh ||
+                found->second.placement != instance.placement) {
                 return false;
             }
         }
@@ -44,13 +71,16 @@ public:
     }
 
     bool failing{false};
-    std::map<rtx::scene::ObjectId, glm::mat4> objects;
+    std::string failingCall;  // only this one fails
+    // Weak: the renderer copies the geometry and does not keep it.
+    std::map<rtx::scene::MeshId, std::weak_ptr<const rtx::scene::Mesh>> meshes;
+    std::map<rtx::scene::InstanceId, Instance> instances;
     std::vector<std::string> calls;
 
 private:
     template <class F>
     Status change(const char* name, F apply) {
-        if (failing) {
+        if (failing || failingCall == name) {
             return rtx::core::makeError(rtx::core::ErrorCode::Vulkan, "out of memory");
         }
         calls.emplace_back(name);

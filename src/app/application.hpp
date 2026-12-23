@@ -80,6 +80,12 @@ private:
     void beginLoad();
     // Who asked for a model decides what happens when it is loaded.
     enum class LoadPurpose : std::uint8_t { CommandLine, FileOpen, Operation };
+    // Models of the command line are where the user starts, so they are not undone.
+    [[nodiscard]] static scene::Undoable undoableFor(LoadPurpose purpose) noexcept {
+        return purpose == LoadPurpose::CommandLine ? scene::Undoable::No : scene::Undoable::Yes;
+    }
+    // Loads a file, or adds an instance when it is loaded already.
+    void openModel(std::filesystem::path path, LoadPurpose purpose);
     void startLoad(std::filesystem::path path, LoadPurpose purpose);
     void pollLoad();
     void performSwitch();

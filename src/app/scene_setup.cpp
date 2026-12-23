@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -21,46 +22,77 @@ constexpr int kFramesUntilVisible = 3;
     return value != nullptr ? value : "";
 }
 
+// `what`: "placed instance 3".
 template <class Change>
-[[nodiscard]] std::expected<void, core::Error> timed(std::string_view what, scene::ObjectId id,
-                                                     Change change) {
+[[nodiscard]] std::expected<void, core::Error> timed(const std::string& what, Change change) {
     const auto start = std::chrono::steady_clock::now();
     std::expected<void, core::Error> result = change();
     const std::chrono::duration<double, std::milli> time = std::chrono::steady_clock::now() - start;
     if (result) {
-        core::logInfo("Scene: {} object {} in {:.2f} ms", what, id.value, time.count());
+        core::logInfo("Scene: {} in {:.2f} ms", what, time.count());
     } else {
-        core::logError("Scene: {} object {} failed: {}", what, id.value, result.error().message);
+        core::logError("Scene: {} failed: {}", what, result.error().message);
     }
     return result;
 }
 
 }  // namespace
 
-std::expected<void, core::Error> RendererMirror::addObject(const scene::SceneObject& object) {
-    pause_->invalidate();
-    if (*renderer_ == nullptr) {
-        return {};
+std::vector<render::MeshInstance> renderInstances(std::span<const scene::SceneInstance> instances) {
+    std::vector<render::MeshInstance> result;
+    result.reserve(instances.size());
+    for (const scene::SceneInstance& instance : instances) {
+        result.push_back(
+            {.id = instance.id, .mesh = instance.mesh, .placement = instance.placement});
     }
-    return timed("added", object.id,
-                 [&] { return (*renderer_)->addObject(object.id, object.mesh, object.placement); });
+    return result;
 }
 
-std::expected<void, core::Error> RendererMirror::removeObject(scene::ObjectId id) {
-    pause_->invalidate();
+RendererMirror::Status RendererMirror::addMesh(const scene::SceneMesh& mesh) {
     if (*renderer_ == nullptr) {
         return {};
     }
-    return timed("removed", id, [&] { return (*renderer_)->removeObject(id); });
+    return timed(std::format("added mesh {}", mesh.id.value),
+                 [&] { return (*renderer_)->addMesh(mesh.id, mesh.geometry); });
 }
 
-std::expected<void, core::Error> RendererMirror::setPlacement(scene::ObjectId id,
-                                                              const glm::mat4& placement) {
+RendererMirror::Status RendererMirror::removeMesh(scene::MeshId id) {
     pause_->invalidate();
     if (*renderer_ == nullptr) {
         return {};
     }
-    return timed("placed", id, [&] { return (*renderer_)->setPlacement(id, placement); });
+    return timed(std::format("removed mesh {}", id.value),
+                 [&] { return (*renderer_)->removeMesh(id); });
+}
+
+RendererMirror::Status
+RendererMirror::addInstances(std::span<const scene::SceneInstance> instances) {
+    pause_->invalidate();
+    if (*renderer_ == nullptr) {
+        return {};
+    }
+    return timed(
+        std::format("added {} instance(s) from {}", instances.size(), instances.front().id.value),
+        [&] { return (*renderer_)->addInstances(renderInstances(instances)); });
+}
+
+RendererMirror::Status RendererMirror::removeInstance(scene::InstanceId id) {
+    pause_->invalidate();
+    if (*renderer_ == nullptr) {
+        return {};
+    }
+    return timed(std::format("removed instance {}", id.value),
+                 [&] { return (*renderer_)->removeInstance(id); });
+}
+
+RendererMirror::Status RendererMirror::setPlacement(scene::InstanceId id,
+                                                    const glm::mat4& placement) {
+    pause_->invalidate();
+    if (*renderer_ == nullptr) {
+        return {};
+    }
+    return timed(std::format("placed instance {}", id.value),
+                 [&] { return (*renderer_)->setPlacement(id, placement); });
 }
 
 scene::ModelCatalog createModelCatalog(const scene::MeshLoader& loader) {

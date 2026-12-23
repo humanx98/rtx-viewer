@@ -32,12 +32,17 @@ struct Aabb {
     }
 };
 
-// Identifier of a scene object. Unique within the session, monotonically increasing, never
-// reused.
-struct ObjectId {
+// Identifiers of the meshes and instances of a scene. Both are numbered together: unique within the
+// session, monotonically increasing, never reused.
+struct MeshId {
     std::uint32_t value{0};
 
-    [[nodiscard]] constexpr auto operator<=>(const ObjectId&) const noexcept = default;
+    [[nodiscard]] constexpr auto operator<=>(const MeshId&) const noexcept = default;
+};
+struct InstanceId {
+    std::uint32_t value{0};
+
+    [[nodiscard]] constexpr auto operator<=>(const InstanceId&) const noexcept = default;
 };
 
 }  // namespace rtx::scene

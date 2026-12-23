@@ -28,6 +28,10 @@ namespace rtx::scene {
 [[nodiscard]] std::string uniqueName(const std::string& name,
                                      const std::function<bool(std::string_view)>& taken);
 
+// `base` with the lowest free number: "lucy_1", "lucy_2".
+[[nodiscard]] std::string numberedName(const std::string& base,
+                                       const std::function<bool(std::string_view)>& taken);
+
 // The number of "3"; nothing for any other text.
 [[nodiscard]] std::optional<std::uint32_t> parseNumber(std::string_view text) noexcept;
 

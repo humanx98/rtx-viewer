@@ -28,72 +28,79 @@ constexpr std::array kCommands = {
                 .arguments = "[command]",
                 .summary = "List the commands, or explain one",
                 .details = {}},
-    CommandInfo{
-        .name = "list", .arguments = "", .summary = "List the objects of the scene", .details = {}},
-    CommandInfo{.name = "info",
-                .arguments = "<object>",
-                .summary = "Position, rotation, scale, matrix, bounding box, size, triangles",
+    CommandInfo{.name = "list",
+                .arguments = "",
+                .summary = "List the meshes and their instances",
                 .details = {}},
-    CommandInfo{.name = "bounds",
-                .arguments = "<object> [mesh]",
-                .summary = "Bounding box and size in the scene",
-                .details = "With 'mesh': in the mesh's own coordinates, as in the file."},
+    CommandInfo{
+        .name = "info",
+        .arguments = "<object>",
+        .summary = "Everything about a mesh or an instance",
+        .details =
+            "A mesh: its file, triangles, bounding box and instances. An instance: its mesh, "
+            "position, rotation, scale, matrix, bounding box in the scene, size and triangles."},
+    CommandInfo{
+        .name = "bounds",
+        .arguments = "<object>",
+        .summary = "Bounding box and size",
+        .details =
+            "Of an instance in the scene; of a mesh in its own coordinates, as in the file."},
     CommandInfo{.name = "matrix",
-                .arguments = "<object> [16 numbers]",
+                .arguments = "<instance> [16 numbers]",
                 .summary = "Show the matrix, or set it",
-                .details = "The numbers are given row by row; 12 numbers leave out the last row "
-                           "0 0 0 1. The matrix leads from the mesh's own coordinates to the "
-                           "scene."},
+                .details = "The numbers are given row by row; 12 numbers leave out the last row 0 "
+                           "0 0 1. The matrix leads from the mesh's own coordinates to the scene."},
     CommandInfo{.name = "position",
-                .arguments = "<object> <x> <y> <z>",
-                .summary = "Put the centre of the object there",
-                .details = "Y is up. A loaded object is at 0 0 0."},
+                .arguments = "<instance> <x> <y> <z>",
+                .summary = "Put the centre of the instance there",
+                .details = "Y is up. A new instance is at 0 0 0."},
     CommandInfo{.name = "move",
-                .arguments = "<object> <x> <y> <z>",
-                .summary = "Move the object by this distance",
+                .arguments = "<instance> <x> <y> <z>",
+                .summary = "Move the instance by this distance",
                 .details = {}},
     CommandInfo{.name = "rotation",
-                .arguments = "<object> <x> <y> <z>",
+                .arguments = "<instance> <x> <y> <z>",
                 .summary = "Set the rotation in degrees",
-                .details = "Angles around the axes of the scene, applied in the order X, Y, Z. "
-                           "The object turns around its centre."},
+                .details = "Angles around the axes of the scene, applied in the order X, Y, Z. The "
+                           "instance turns around its centre."},
     CommandInfo{.name = "rotate",
-                .arguments = "<object> <x> <y> <z>",
-                .summary = "Rotate the object further, in degrees",
+                .arguments = "<instance> <x> <y> <z>",
+                .summary = "Rotate the instance further, in degrees",
                 .details = "Angles around the axes of the scene, applied in the order X, Y, Z "
                            "after the present rotation."},
     CommandInfo{.name = "scale",
-                .arguments = "<object> <factor> | <x> <y> <z>",
+                .arguments = "<instance> <factor> | <x> <y> <z>",
                 .summary = "Set the scale; 1 is the size after loading",
                 .details = "After loading, the largest side is 2 units long. A negative value "
-                           "mirrors the object."},
+                           "mirrors the instance."},
     CommandInfo{.name = "resize",
-                .arguments = "<object> <factor> | <x> <y> <z>",
+                .arguments = "<instance> <factor> | <x> <y> <z>",
                 .summary = "Multiply the present scale",
                 .details = {}},
     CommandInfo{.name = "models",
                 .arguments = "",
-                .summary = "List the models that can be added",
+                .summary = "List the models that can be loaded",
                 .details = {}},
     CommandInfo{.name = "add",
-                .arguments = "<model> [name]",
-                .summary = "Add a model to the scene",
-                .details = "The model is an OBJ file in the assets folder, written without its "
-                           "extension, or a sample."},
-    CommandInfo{.name = "duplicate",
-                .arguments = "<object> [name]",
-                .summary = "Copy an object",
-                .details = "The copy is at the same place as the original."},
+                .arguments = "mesh <model> [name] | instance <mesh> [name]",
+                .summary = "Load a model, or add another instance of a loaded mesh",
+                .details =
+                    "'/add mesh lucy' loads the model and shows it as lucy_1. '/add instance lucy' "
+                    "shows it once more, as lucy_2, without loading it again. A model is an OBJ "
+                    "file in the assets folder, written without its extension, or a sample."},
     CommandInfo{.name = "rename",
                 .arguments = "<object> <name>",
-                .summary = "Rename an object",
-                .details = {}},
-    CommandInfo{
-        .name = "delete", .arguments = "<object>", .summary = "Delete an object", .details = {}},
+                .summary = "Rename a mesh or an instance",
+                .details = "The instances of a mesh keep their names."},
+    CommandInfo{.name = "delete",
+                .arguments = "instance <instance> | mesh <mesh>",
+                .summary = "Delete one instance, or a mesh with all its instances",
+                .details = "A mesh stays loaded when its last instance is deleted. Deleting the "
+                           "mesh frees its memory."},
     CommandInfo{.name = "undo",
                 .arguments = "",
                 .summary = "Take the last change of the scene back",
-                .details = "A deleted object is read from its file again."},
+                .details = "A deleted mesh is read from its file again."},
 };
 
 [[nodiscard]] std::expected<std::vector<std::string>, std::string> split(std::string_view text) {
@@ -117,6 +124,13 @@ constexpr std::array kCommands = {
             text.remove_prefix(end);
         }
     }
+}
+
+// As it has to be written in a command.
+[[nodiscard]] std::string quoted(const std::string& word) {
+    return word.empty() || word.find_first_of(kSpace) != std::string::npos
+               ? std::format("\"{}\"", word)
+               : word;
 }
 
 [[nodiscard]] std::string usage(const CommandInfo& command) {
@@ -167,15 +181,15 @@ constexpr std::array kCommands = {
     return SceneCommand{.operation = std::move(operation), .view = view};
 }
 
-// `<object> <x> <y> <z>`, and `<object> <factor>` when `single` is allowed.
+// `<instance> <x> <y> <z>`, and `<instance> <factor>` when `single` is allowed.
 struct Values {
-    std::string object;
+    std::string instance;
     glm::vec3 value{0.0F};
 };
 [[nodiscard]] std::expected<Values, std::string> parseValues(const CommandInfo& command,
                                                              Arguments arguments, bool single) {
     if (arguments.empty()) {
-        return wrongUse(command, "The object is missing.");
+        return wrongUse(command, "The instance is missing.");
     }
     const auto numbers = parseFloats(arguments.subspan(1));
     if (!numbers) {
@@ -185,18 +199,18 @@ struct Values {
         return wrongUse(command, hint);
     }
     if (single && numbers->size() == 1) {
-        return Values{.object = arguments[0], .value = glm::vec3{numbers->front()}};
+        return Values{.instance = arguments[0], .value = glm::vec3{numbers->front()}};
     }
     if (numbers->size() != 3) {
         return wrongUse(command,
                         single ? "One or three numbers are needed." : "Three numbers are needed.");
     }
-    return Values{.object = arguments[0], .value = {(*numbers)[0], (*numbers)[1], (*numbers)[2]}};
+    return Values{.instance = arguments[0], .value = {(*numbers)[0], (*numbers)[1], (*numbers)[2]}};
 }
 
 [[nodiscard]] Parsed parseMatrix(const CommandInfo& command, Arguments arguments) {
     if (arguments.size() == 1) {
-        return sceneCommand(operations::DescribeObject{.object = arguments[0]}, View::Matrix);
+        return sceneCommand(operations::DescribeInstance{.instance = arguments[0]}, View::Matrix);
     }
     const auto numbers = parseFloats(arguments.subspan(1));
     if (!numbers) {
@@ -212,7 +226,7 @@ struct Values {
         // Written row by row, glm stores columns.
         matrix[static_cast<int>(i % 4)][static_cast<int>(i / 4)] = (*numbers)[i];
     }
-    return sceneCommand(operations::SetMatrix{.object = arguments[0], .matrix = matrix});
+    return sceneCommand(operations::SetMatrix{.instance = arguments[0], .matrix = matrix});
 }
 
 [[nodiscard]] Parsed parseHelp(Arguments arguments) {
@@ -241,14 +255,14 @@ struct Values {
     const ChangeMode mode = changes ? ChangeMode::Change : ChangeMode::Set;
     if (isScale) {
         return sceneCommand(operations::ChangeScale{
-            .object = std::move(values->object), .factors = values->value, .mode = mode});
+            .instance = std::move(values->instance), .factors = values->value, .mode = mode});
     }
     if (command.name == "rotation" || command.name == "rotate") {
         return sceneCommand(operations::ChangeRotation{
-            .object = std::move(values->object), .degrees = values->value, .mode = mode});
+            .instance = std::move(values->instance), .degrees = values->value, .mode = mode});
     }
     return sceneCommand(operations::ChangePosition{
-        .object = std::move(values->object), .value = values->value, .mode = mode});
+        .instance = std::move(values->instance), .value = values->value, .mode = mode});
 }
 
 struct ArgumentCount {
@@ -264,11 +278,14 @@ struct ArgumentCount {
     if (name == "help") {
         return ArgumentCount{.least = 0, .most = 1};
     }
-    if (name == "info" || name == "delete") {
+    if (name == "info" || name == "bounds") {
         return ArgumentCount{.least = 1, .most = 1};
     }
-    if (name == "bounds" || name == "add" || name == "duplicate") {
+    if (name == "delete") {
         return ArgumentCount{.least = 1, .most = 2};
+    }
+    if (name == "add") {
+        return ArgumentCount{.least = 1, .most = 3};
     }
     if (name == "rename") {
         return ArgumentCount{.least = 2, .most = 2};
@@ -279,8 +296,43 @@ struct ArgumentCount {
     return std::nullopt;
 }
 
-[[nodiscard]] std::optional<std::string> second(Arguments arguments) {
-    return arguments.size() > 1 ? std::optional{arguments[1]} : std::nullopt;
+// `/add` and `/delete` need the word `mesh` or `instance`, so that nothing larger than intended is
+// added or deleted. `arguments` is not empty.
+[[nodiscard]] Parsed parseAdd(const CommandInfo& command, Arguments arguments) {
+    const bool mesh = scene::sameName(arguments[0], "mesh");
+    if (!mesh && !scene::sameName(arguments[0], "instance")) {
+        return std::unexpected(
+            std::format("Nothing was added. Say what to add:\n"
+                        "/add mesh {0} loads the model {0}.\n"
+                        "/add instance {0} adds another instance of the loaded mesh {0}.",
+                        quoted(arguments[0])));
+    }
+    if (arguments.size() == 1) {
+        return wrongUse(command, mesh ? "The model is missing." : "The mesh is missing.");
+    }
+    const auto name = arguments.size() > 2 ? std::optional{arguments[2]} : std::nullopt;
+    if (mesh) {
+        return sceneCommand(operations::AddMesh{.model = arguments[1], .name = name});
+    }
+    return sceneCommand(operations::AddInstance{.mesh = arguments[1], .name = name});
+}
+
+[[nodiscard]] Parsed parseDelete(const CommandInfo& command, Arguments arguments) {
+    const bool mesh = scene::sameName(arguments[0], "mesh");
+    if (!mesh && !scene::sameName(arguments[0], "instance")) {
+        return std::unexpected(
+            std::format("Nothing was deleted. Say what to delete:\n"
+                        "/delete instance {0} deletes one instance; its mesh stays loaded.\n"
+                        "/delete mesh {0} deletes a mesh with all its instances.",
+                        quoted(arguments[0])));
+    }
+    if (arguments.size() == 1) {
+        return wrongUse(command, mesh ? "The mesh is missing." : "The instance is missing.");
+    }
+    if (mesh) {
+        return sceneCommand(operations::DeleteMesh{.mesh = arguments[1]});
+    }
+    return sceneCommand(operations::DeleteInstance{.instance = arguments[1]});
 }
 
 [[nodiscard]] Parsed parseArguments(const CommandInfo& command, Arguments arguments) {
@@ -300,7 +352,7 @@ struct ArgumentCount {
         return parseHelp(arguments);
     }
     if (name == "list") {
-        return sceneCommand(operations::ListObjects{});
+        return sceneCommand(operations::ListScene{});
     }
     if (name == "models") {
         return sceneCommand(operations::ListModels{});
@@ -312,14 +364,10 @@ struct ArgumentCount {
         return sceneCommand(operations::DescribeObject{.object = arguments[0]});
     }
     if (name == "delete") {
-        return sceneCommand(operations::DeleteObject{.object = arguments[0]});
+        return parseDelete(command, arguments);
     }
     if (name == "add") {
-        return sceneCommand(operations::AddModel{.model = arguments[0], .name = second(arguments)});
-    }
-    if (name == "duplicate") {
-        return sceneCommand(
-            operations::DuplicateObject{.object = arguments[0], .name = second(arguments)});
+        return parseAdd(command, arguments);
     }
     if (name == "rename") {
         return sceneCommand(operations::RenameObject{.object = arguments[0], .name = arguments[1]});
@@ -328,14 +376,7 @@ struct ArgumentCount {
         return parseMatrix(command, arguments);
     }
     if (name == "bounds") {
-        if (arguments.size() == 1) {
-            return sceneCommand(operations::DescribeObject{.object = arguments[0]},
-                                View::SceneBounds);
-        }
-        if (!scene::sameName(arguments[1], "mesh")) {
-            return wrongUse(command, std::format("'{}' is not known here.", arguments[1]));
-        }
-        return sceneCommand(operations::DescribeObject{.object = arguments[0]}, View::MeshBounds);
+        return sceneCommand(operations::DescribeObject{.object = arguments[0]}, View::Bounds);
     }
     return parsePlacement(command, arguments);
 }

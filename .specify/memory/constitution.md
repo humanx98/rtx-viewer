@@ -113,9 +113,12 @@ makes the measurement itself part of the backend contract.
 
 ### V. Normalized Scene Model
 
-- The scene is an in-memory list of objects. Each object owns one mesh and one instance
-  matrix (`glm::mat4`). Supported operations are: add from file, duplicate, remove, rename, edit
-  the instance matrix (as position, rotation and scale, or as a whole), and undo.
+- The scene is an in-memory list of meshes and a list of instances. An instance refers to one mesh and
+  has its own matrix (`glm::mat4`); a mesh can have any number of instances, also none. Supported
+  operations are: load a mesh from a file, add an instance, remove either, rename, edit the matrix of an
+  instance (as position, rotation and scale, or as a whole), and undo.
+- The geometry of a mesh MUST exist once in main memory and once per active renderer, whatever the number
+  of its instances. On every backend an instance MUST cost only its entry in the top-level structure.
 - Scene operations MUST be a layer of its own with structured arguments and structured results,
   independent of who asks for them. The user reaches them by writing or talking to the Assistant
   (Principle IX). The UI MUST NOT have an object list panel, a gizmo or numeric edit fields.
@@ -283,7 +286,12 @@ who only compares backends, and a private microphone recording must stay private
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.2.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+**Version**: 2.3.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+
+Amendment 2.3.0 (2026-12-23): Principle V separates meshes from their instances and demands real instancing
+on every backend; "duplicate" is replaced by "add an instance". Rationale: a copy of an object uploaded its
+geometry again and built its bottom-level structure again. Migration: `Renderer::addObject` and
+`removeObject` are replaced by functions for meshes and instances; done with feature 010.
 
 Amendment 2.2.0 (2026-12-23): Principle V replaces the gizmo and the numeric input by scene
 operations that are asked for in the Assistant, and names duplicate, rename and undo; Principle IX

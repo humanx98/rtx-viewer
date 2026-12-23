@@ -108,8 +108,13 @@ std::expected<void, core::Error> Application::buildRenderer(render::BackendId ba
     if (!renderer) {
         return std::unexpected(renderer.error());
     }
-    for (const scene::SceneObject& object : scene_.objects()) {
-        if (auto r = (*renderer)->addObject(object.id, object.mesh, object.placement); !r) {
+    for (const scene::SceneMesh& mesh : scene_.meshes()) {
+        if (auto r = (*renderer)->addMesh(mesh.id, mesh.geometry); !r) {
+            return std::unexpected(r.error());
+        }
+    }
+    if (!scene_.instances().empty()) {
+        if (auto r = (*renderer)->addInstances(renderInstances(scene_.instances())); !r) {
             return std::unexpected(r.error());
         }
     }
@@ -418,7 +423,8 @@ ui::UiState Application::uiState() const {
     ui::UiState state;
     state.backendName = renderer_ ? renderer_->name() : std::string_view{"Vulkan RT pipeline"};
     state.gpuName = renderer_ ? std::string_view{renderer_->device().name} : "none";
-    state.objectCount = scene_.size();
+    state.meshCount = scene_.meshes().size();
+    state.instanceCount = scene_.instances().size();
     if (state_ == State::Loading && load_ != nullptr) {
         state.loadingFileName = load_->fileName();
     }
@@ -566,7 +572,7 @@ void Application::frame(float dtSeconds) {
         state_ = State::RebuildingViewport;
     }
     if ((state_ == State::Idle || state_ == State::NoDevice) && !pendingPaths_.empty()) {
-        startLoad(std::move(pendingPaths_.front()), LoadPurpose::CommandLine);
+        openModel(std::move(pendingPaths_.front()), LoadPurpose::CommandLine);
         pendingPaths_.pop_front();
     }
     updateOperations();
@@ -613,6 +619,20 @@ void Application::updateOperations() {
     operations_->update();
 }
 
+void Application::openModel(std::filesystem::path path, LoadPurpose purpose) {
+    const scene::SceneMesh* loaded = editor_.findMesh(scene::fileSource(path));
+    if (loaded == nullptr) {
+        startLoad(std::move(path), purpose);
+        return;
+    }
+    // The file is loaded already: one more instance (specs/010-scene-commands, FR-038).
+    if (auto added = editor_.addInstance(loaded->id, std::nullopt, undoableFor(purpose)); !added) {
+        messages_.add(std::format("Failed to add {}: {}", loaded->name, added.error().message));
+        return;
+    }
+    camera_.reset(aspectRatio());
+}
+
 void Application::startLoad(std::filesystem::path path, LoadPurpose purpose) {
     loadPurpose_ = purpose;
     load_ = std::make_unique<ModelLoad>(std::move(path), loader_);
@@ -652,9 +672,9 @@ void Application::performSwitch() {
         state_ = State::Idle;
         refreshFramePath();
         if (previous) {
-            core::logInfo("Backend switched to {} ({} objects re-added) in {:.3f} s, RSS {} MB",
-                          targetName, scene_.size(), glfwGetTime() - start,
-                          core::residentMemoryMb());
+            core::logInfo("Backend switched to {} ({} meshes, {} instances) in {:.3f} s, RSS {} MB",
+                          targetName, scene_.meshes().size(), scene_.instances().size(),
+                          glfwGetTime() - start, core::residentMemoryMb());
         } else {
             core::logInfo("Renderer started: {} in {:.3f} s", targetName, glfwGetTime() - start);
         }
@@ -869,7 +889,7 @@ void Application::beginLoad() {
     if (!chosen->has_value()) {
         return;  // cancelled: nothing changes
     }
-    startLoad(std::move(**chosen), LoadPurpose::FileOpen);
+    openModel(std::move(**chosen), LoadPurpose::FileOpen);
 }
 
 void Application::pollLoad() {
@@ -887,18 +907,17 @@ void Application::pollLoad() {
         operations_->modelLoaded(std::move(mesh));  // answers in the chat; the camera stays
         return;
     }
-    // Command-line models are where the user starts, so they are not undone.
-    const auto undoable =
-        loadPurpose_ == LoadPurpose::CommandLine ? scene::Undoable::No : scene::Undoable::Yes;
-    const auto object = std::move(mesh).and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
-        return editor_.add(name, std::move(loaded), source, undoable);
+    const auto added = std::move(mesh).and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
+        return editor_.addMesh(name, std::move(loaded), source, undoableFor(loadPurpose_));
     });
-    if (!object) {
-        messages_.add(std::format("Failed to load {}: {}", fileName, object.error().message));
+    if (!added) {
+        messages_.add(std::format("Failed to load {}: {}", fileName, added.error().message));
         return;
     }
-    core::logInfo("Loaded {}: {} vertices, {} triangles (object {})", fileName,
-                  object->mesh->positions.size(), object->mesh->triangleCount(), object->id.value);
+    const scene::Mesh& geometry = *added->mesh.geometry;
+    core::logInfo("Loaded {}: {} vertices, {} triangles (mesh {}, instance {})", fileName,
+                  geometry.positions.size(), geometry.triangleCount(), added->mesh.id.value,
+                  added->instance.id.value);
     camera_.reset(aspectRatio());
 }
 

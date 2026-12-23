@@ -40,3 +40,11 @@
 - [x] T019 History without meshes, undo with a mesh loaded again: `src/scene/scene_editor.*`; tests
 - [x] T020 Loading for undo in `src/operations/`, reply, wiring in `src/app/`; tests
 - [x] T021 Measure memory and undo time, update `validation.md` and `README.md`
+
+## Phase 6: Meshes and instances (FR-034 to FR-040, requested on 2026-12-23)
+
+- [x] T022 Constitution 2.3.0; spec, plan, research, data model and contracts
+- [x] T023 `src/scene/scene.*`, `scene_editor.*`: meshes and instances, undo; tests
+- [x] T024 `src/render/renderer.hpp`, `vulkan_common/`, `hiprt/`: one geometry, many instances
+- [x] T025 `src/operations/`, `src/assistant/`, `src/app/`: the split, hints, File > Open; tests
+- [x] T026 Compare pictures, measure memory and time, update `validation.md` and `README.md`

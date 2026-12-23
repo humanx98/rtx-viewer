@@ -21,6 +21,10 @@ using MeshSource = std::variant<FileSource>;
 
 [[nodiscard]] MeshSource fileSource(const std::filesystem::path& path);
 
+// Whether both lead to the same model. A file can be written in several ways, for example in
+// another case on Windows.
+[[nodiscard]] bool sameSource(const MeshSource& a, const MeshSource& b);
+
 // For messages: the full path of a file.
 [[nodiscard]] std::string describe(const MeshSource& source);
 

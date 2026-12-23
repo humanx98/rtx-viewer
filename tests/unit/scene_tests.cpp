@@ -1,95 +1,83 @@
+#include "fake_mirror.hpp"
 #include "scene/bounds.hpp"
-#include "scene/mesh.hpp"
 #include "scene/scene.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <memory>
-#include <utility>
-
-using rtx::scene::Mesh;
-using rtx::scene::Scene;
+using namespace rtx::scene;
 
 namespace {
 
-const rtx::scene::MeshSource kSource = rtx::scene::FileSource{.path = "a.obj"};
-
-std::shared_ptr<const Mesh> triangle(float offset) {
-    auto mesh = std::make_shared<Mesh>();
-    mesh->positions = {{offset, 0.0F, 0.0F}, {offset + 2.0F, 0.0F, 0.0F}, {offset, 1.0F, 0.0F}};
-    mesh->indices = {0, 1, 2};
-    return mesh;
+SceneMesh mesh(std::uint32_t id, const std::string& name) {
+    return makeMesh(MeshId{id}, name, makeTriangle(), kSource);
 }
 
 }  // namespace
 
-TEST_CASE("Scene starts empty", "[scene]") {
+TEST_CASE("A scene starts empty", "[scene]") {
     const Scene scene;
     CHECK(scene.empty());
-    CHECK(scene.size() == 0);
-    CHECK(scene.objects().empty());
+    CHECK(scene.meshes().empty());
+    CHECK(scene.instances().empty());
 }
 
-TEST_CASE("Scene::add appends objects in insertion order with unique increasing ids", "[scene]") {
-    Scene scene;
-    // The returned reference is valid only until the next add; copy the ids.
-    const auto aId = scene.add("a.obj", triangle(0.0F), kSource).id;
-    const auto bId = scene.add("b.obj", triangle(10.0F), kSource).id;
-
-    REQUIRE(scene.size() == 2);
-    CHECK(scene.objects()[0].name == "a.obj");
-    CHECK(scene.objects()[1].name == "b.obj");
-    CHECK(aId != bId);
-    CHECK(aId < bId);
-    CHECK(scene.objects()[0].id == aId);
-    CHECK(scene.objects()[1].id == bId);
+TEST_CASE("A mesh has bounds and fingerprint, an instance the normalizing placement", "[scene]") {
+    const auto geometry = makeTriangle();
+    const SceneMesh made = makeMesh(MeshId{1}, "a", geometry, kSource);
+    CHECK(made.geometry == geometry);
+    CHECK(made.bounds.max == computeAabb(*geometry).max);
+    CHECK(made.fingerprint == fingerprint(*geometry));
+    const SceneInstance instance = makeInstance(InstanceId{2}, "a_1", made);
+    CHECK(instance.mesh == made.id);
+    CHECK(instance.placement == normalizationMatrix(made.bounds));
+    CHECK(instance.transform == Transform{});
 }
 
-TEST_CASE("Scene::add computes bounds and the normalizing placement", "[scene]") {
+TEST_CASE("Meshes and instances are kept in the order of their ids", "[scene]") {
     Scene scene;
-    auto mesh = triangle(5.0F);
-    const auto& object = scene.add("t.obj", mesh, kSource);
-
-    const auto expectedBounds = rtx::scene::computeAabb(*mesh);
-    CHECK(object.bounds.min == expectedBounds.min);
-    CHECK(object.bounds.max == expectedBounds.max);
-    CHECK(object.placement == rtx::scene::normalizationMatrix(expectedBounds));
-    CHECK(object.mesh == mesh);
+    scene.insert(mesh(5, "b"));
+    scene.insert(mesh(1, "a"));
+    scene.insert(makeInstance(InstanceId{7}, "a_2", *scene.find(MeshId{1})));
+    scene.insert(makeInstance(InstanceId{2}, "a_1", *scene.find(MeshId{1})));
+    scene.insert(makeInstance(InstanceId{6}, "b_1", *scene.find(MeshId{5})));
+    CHECK(scene.meshes()[0].name == "a");
+    CHECK(scene.meshes()[1].name == "b");
+    CHECK(scene.instances()[0].name == "a_1");
+    CHECK(scene.instances()[2].name == "a_2");
+    REQUIRE(scene.instancesOf(MeshId{1}).size() == 2);
+    CHECK(scene.instancesOf(MeshId{1})[1].id == InstanceId{7});
+    CHECK(scene.nextId() == 8);
 }
 
-TEST_CASE("Scene keeps every added object", "[scene]") {
+TEST_CASE("Removing an instance keeps the mesh, removing a mesh takes its instances", "[scene]") {
     Scene scene;
-    (void)scene.add("one.obj", triangle(0.0F), kSource);
-    (void)scene.add("two.obj", triangle(1.0F), kSource);
-    (void)scene.add("three.obj", triangle(2.0F), kSource);
-    CHECK(scene.size() == 3);
-    CHECK(scene.objects()[2].name == "three.obj");
+    scene.insert(mesh(1, "a"));
+    scene.insert(mesh(3, "b"));
+    scene.insert(makeInstance(InstanceId{2}, "a_1", *scene.find(MeshId{1})));
+    scene.insert(makeInstance(InstanceId{4}, "b_1", *scene.find(MeshId{3})));
+    CHECK(scene.remove(InstanceId{4}));
+    CHECK_FALSE(scene.remove(InstanceId{4}));
+    CHECK(scene.find(MeshId{3}) != nullptr);
+    CHECK(scene.remove(MeshId{1}));
+    CHECK_FALSE(scene.remove(MeshId{1}));
+    CHECK(scene.instances().empty());
+    CHECK(scene.nextId() == 5);  // ids are not used again
 }
 
-TEST_CASE("Objects are kept in the order of their ids", "[scene]") {
+TEST_CASE("Meshes and instances are found by name and replaced by id", "[scene]") {
     Scene scene;
-    const auto a = scene.add("a", triangle(0.0F), kSource).id;
-    const auto b = scene.add("b", triangle(1.0F), kSource).id;
-    auto removed = scene.remove(a);
-    REQUIRE(removed.has_value());
-    CHECK(scene.size() == 1);
-    CHECK(scene.find(a) == nullptr);
-    CHECK_FALSE(scene.remove(a).has_value());
-
-    CHECK(scene.insert(std::move(*removed)).id == a);
-    CHECK(scene.objects()[0].id == a);
-    CHECK(scene.objects()[1].id == b);
-    CHECK(scene.nextId() > b);
-}
-
-TEST_CASE("Objects are found by name and replaced by id", "[scene]") {
-    Scene scene;
-    auto object = scene.add("Lucy", triangle(0.0F), kSource);
-    CHECK(scene.find("lucy") != nullptr);
-    CHECK(scene.find("luc") == nullptr);
-    object.name = "statue";
-    CHECK(scene.replace(object));
-    CHECK(scene.find("statue")->id == object.id);
-    object.id.value = 99;
-    CHECK_FALSE(scene.replace(object));
+    scene.insert(mesh(1, "Lucy"));
+    SceneInstance instance = makeInstance(InstanceId{2}, "Lucy_1", *scene.find(MeshId{1}));
+    scene.insert(instance);
+    CHECK(scene.findMesh("lucy")->id == MeshId{1});
+    CHECK(scene.findMesh("lucy_1") == nullptr);
+    CHECK(scene.findInstance("lucy_1")->id == InstanceId{2});
+    instance.name = "statue";
+    CHECK(scene.replace(instance));
+    CHECK(scene.findInstance("statue") != nullptr);
+    instance.id = InstanceId{99};
+    CHECK_FALSE(scene.replace(instance));
+    CHECK(scene.rename(MeshId{1}, "angel"));
+    CHECK(scene.findMesh("angel") != nullptr);
+    CHECK_FALSE(scene.rename(MeshId{2}, "angel"));
 }

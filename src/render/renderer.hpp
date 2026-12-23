@@ -39,8 +39,15 @@ struct CameraData {
                       .projInverse = glm::inverse(camera.projection(aspect))};
 }
 
+// One appearance of a mesh that was added with Renderer::addMesh().
+struct MeshInstance {
+    scene::InstanceId id;
+    scene::MeshId mesh;
+    glm::mat4 placement{1.0F};
+};
+
 // The RGBA32F frame: width * height texels, row-major, top row first; RGB in [0, 1] for hits,
-// (0.1, 0.1, 0.1) background; alpha = 1.0. Valid until the next render, change of an object or
+// (0.1, 0.1, 0.1) background; alpha = 1.0. Valid until the next render, change of the scene or
 // destruction of the renderer that produced it.
 struct FrameView {
     Extent2D extent;
@@ -93,21 +100,23 @@ public:
     // The device this renderer runs on (as evaluated by device selection).
     [[nodiscard]] virtual const DeviceInfo& device() const = 0;
 
-    // Uploads the mesh and makes the object part of the rendered scene with the given placement.
-    // One-time work (uploads, acceleration structure builds) happens here and is never included
-    // in RenderResult::gpuTimeMs. Invalidates any previous FrameView.
-    [[nodiscard]] virtual std::expected<void, core::Error>
-    addObject(scene::ObjectId id, std::shared_ptr<const scene::Mesh> mesh,
-              const glm::mat4& placement) = 0;
+    // The scene (specs/010-scene-commands/contracts/renderer.md). These calls wait for the
+    // outstanding frame first and invalidate any previous FrameView. Their one-time work (uploads,
+    // acceleration structure builds) is never part of RenderResult::gpuTimeMs. When a call fails,
+    // meshes and instances are as before it; an unknown id is a failure.
 
-    // Changes of the scene (specs/010-scene-commands/contracts/renderer.md). Like addObject they
-    // wait for the outstanding frame first, invalidate any previous FrameView and are not part of
-    // gpuTimeMs. Objects are kept in the order of their ids. When a call fails, the objects are as
-    // before it; an unknown id is a failure.
-    [[nodiscard]] virtual std::expected<void, core::Error> removeObject(scene::ObjectId id) = 0;
-    // Builds only the top-level acceleration structure; never touches geometry.
+    // Uploads the geometry and builds its bottom-level structure. Shows nothing by itself.
     [[nodiscard]] virtual std::expected<void, core::Error>
-    setPlacement(scene::ObjectId id, const glm::mat4& placement) = 0;
+    addMesh(scene::MeshId id, std::shared_ptr<const scene::Mesh> mesh) = 0;
+    // Removes the mesh and its instances and frees the geometry.
+    [[nodiscard]] virtual std::expected<void, core::Error> removeMesh(scene::MeshId id) = 0;
+    // The rest builds only the top-level structure and never touches geometry. Instances are kept
+    // in the order of their ids. All of `instances` are added or none.
+    [[nodiscard]] virtual std::expected<void, core::Error>
+    addInstances(std::span<const MeshInstance> instances) = 0;
+    [[nodiscard]] virtual std::expected<void, core::Error> removeInstance(scene::InstanceId id) = 0;
+    [[nodiscard]] virtual std::expected<void, core::Error>
+    setPlacement(scene::InstanceId id, const glm::mat4& placement) = 0;
 
     // Renders one frame of `extent` pixels from `camera`. With `sync == nullptr` (CPU path):
     // waits until the RGBA32F result is in CPU-visible memory and returns a view of it. With

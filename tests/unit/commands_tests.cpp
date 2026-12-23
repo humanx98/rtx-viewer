@@ -46,7 +46,7 @@ TEST_CASE("Arguments are split at white space, except in double quotes", "[comma
 
 TEST_CASE("Placement commands set or change", "[commands]") {
     const auto position = parsed<ops::ChangePosition>("/POSITION #2 1 -2.5 +3e-1");
-    CHECK(position.object == "#2");
+    CHECK(position.instance == "#2");
     CHECK(position.value == glm::vec3{1.0F, -2.5F, 0.3F});
     CHECK(position.mode == ops::ChangeMode::Set);
     CHECK(parsed<ops::ChangePosition>("/move a 1 2 3").mode == ops::ChangeMode::Change);
@@ -67,18 +67,37 @@ TEST_CASE("Wrong numbers are explained", "[commands]") {
     CHECK(problem("/scale a 1 2").contains("One or three numbers"));
     CHECK(problem("/scale a").contains("One or three numbers"));
     CHECK(problem("/move a 1 2").contains("Three numbers"));
-    CHECK(problem("/move").contains("The object is missing"));
-    CHECK(problem("/move a 1 2").contains("Usage: /move <object> <x> <y> <z>"));
+    CHECK(problem("/move").contains("The instance is missing"));
+    CHECK(problem("/move a 1 2").contains("Usage: /move <instance> <x> <y> <z>"));
     CHECK(problem("/matrix a 1 2 3").contains("16 numbers"));
 }
 
 TEST_CASE("Optional arguments", "[commands]") {
-    CHECK_FALSE(parsed<ops::AddModel>("/add dragon").name.has_value());
-    CHECK(parsed<ops::AddModel>("/add dragon Smaug").name == "Smaug");
-    CHECK(parsed<ops::DuplicateObject>("/duplicate a b").name == "b");
+    CHECK_FALSE(parsed<ops::AddMesh>("/add mesh dragon").name.has_value());
+    CHECK(parsed<ops::AddMesh>("/add Mesh dragon Smaug").name == "Smaug");
+    CHECK_FALSE(parsed<ops::AddInstance>("/add instance dragon").name.has_value());
+    CHECK(parsed<ops::AddInstance>("/add instance dragon b").name == "b");
     CHECK(problem("/list all").contains("no arguments"));
     CHECK(problem("/rename a").contains("Something is missing"));
-    CHECK(problem("/bounds a box").contains("'box' is not known"));
+    CHECK_FALSE(problem("/bounds a mesh").empty());
+}
+
+TEST_CASE("Adding and deleting need the word mesh or instance", "[commands]") {
+    CHECK(parsed<ops::DeleteMesh>("/delete mesh lucy").mesh == "lucy");
+    CHECK(parsed<ops::DeleteInstance>("/delete instance #2").instance == "#2");
+    const std::string add = problem("/add \"my model\"");
+    CHECK(add.contains("Nothing was added"));
+    CHECK(add.contains("/add mesh \"my model\" "));
+    CHECK(add.contains("/add instance \"my model\" "));
+    const std::string remove = problem("/delete lucy");
+    CHECK(remove.contains("Nothing was deleted"));
+    CHECK(remove.contains("/delete instance lucy "));
+    CHECK(remove.contains("/delete mesh lucy "));
+    CHECK(problem("/add mesh").contains("The model is missing"));
+    CHECK(problem("/add instance").contains("The mesh is missing"));
+    CHECK(problem("/delete mesh").contains("The mesh is missing"));
+    CHECK(problem("/delete instance").contains("The instance is missing"));
+    CHECK(problem("/duplicate lucy").contains("'/duplicate'"));
 }
 
 TEST_CASE("Unknown commands name the known ones", "[commands]") {
@@ -111,6 +130,7 @@ TEST_CASE("Every listed command can be parsed", "[commands]") {
         const std::string name = "/" + std::string{command.name};
         CHECK((parseCommand(name).has_value() || parseCommand(name + " a").has_value() ||
                parseCommand(name + " a b").has_value() ||
+               parseCommand(name + " mesh a").has_value() ||
                parseCommand(name + " a 1 2 3").has_value()));
     }
 }

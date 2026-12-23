@@ -94,6 +94,17 @@ std::string uniqueName(const std::string& name,
     return result;
 }
 
+std::string numberedName(const std::string& base,
+                         const std::function<bool(std::string_view)>& taken) {
+    std::string result;
+    std::uint32_t number = 0;
+    do {
+        ++number;
+        result = std::format("{}_{}", base, number);
+    } while (taken(result));
+    return result;
+}
+
 std::optional<std::uint32_t> parseNumber(std::string_view text) noexcept {
     std::uint32_t value = 0;
     const char* const end = std::to_address(text.end());

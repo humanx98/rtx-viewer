@@ -11,6 +11,16 @@ MeshSource fileSource(const std::filesystem::path& path) {
     return FileSource{.path = ec ? path : absolute.lexically_normal()};
 }
 
+bool sameSource(const MeshSource& a, const MeshSource& b) {
+    if (a == b) {
+        return true;
+    }
+    std::error_code ec;  // set when a file does not exist
+    return std::filesystem::equivalent(std::get<FileSource>(a).path, std::get<FileSource>(b).path,
+                                       ec) &&
+           !ec;
+}
+
 std::string describe(const MeshSource& source) {
     return std::visit([](const FileSource& file) { return file.path.string(); }, source);
 }

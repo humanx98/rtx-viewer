@@ -18,107 +18,149 @@
 
 // Everything that can be asked about the scene or changed in it, as plain data. Text commands
 // create these today, a language model will later (specs/010-scene-commands/data-model.md).
-// `object` is a reference as SceneEditor::resolve() takes it: "lucy", "#3" or "3".
+// `mesh`, `instance` and `object` (either) are references as SceneEditor::resolve() takes them:
+// "lucy", "#3" or "3".
 namespace rtx::operations {
 
 using scene::ChangeMode;
 
 // --- Reading ---
-struct ListObjects {};
+struct ListScene {};
 struct DescribeObject {
     std::string object;
+};
+struct DescribeInstance {
+    std::string instance;
 };
 struct ListModels {};
 
 // --- Changing ---
-struct AddModel {
+// Loads a model; it appears as the first instance. Changes nothing when it is loaded already.
+struct AddMesh {
     std::string model;                // name in the ModelCatalog
-    std::optional<std::string> name;  // of the new object; default: the name of the model
+    std::optional<std::string> name;  // of the mesh; default: the name of the model
 };
-struct DuplicateObject {
-    std::string object;
-    std::optional<std::string> name;
+// Another instance of a loaded mesh, at the initial placement.
+struct AddInstance {
+    std::string mesh;
+    std::optional<std::string> name;  // of the instance; default: "<mesh>_<number>"
 };
-struct DeleteObject {
-    std::string object;
+// The mesh stays loaded, also without instances.
+struct DeleteInstance {
+    std::string instance;
+};
+// Also deletes all its instances.
+struct DeleteMesh {
+    std::string mesh;
 };
 struct RenameObject {
     std::string object;
     std::string name;
 };
 struct ChangePosition {
-    std::string object;
+    std::string instance;
     glm::vec3 value{0.0F};
     ChangeMode mode{ChangeMode::Set};
 };
 struct ChangeRotation {
-    std::string object;
+    std::string instance;
     glm::vec3 degrees{0.0F};
     ChangeMode mode{ChangeMode::Set};
 };
 struct ChangeScale {
-    std::string object;
+    std::string instance;
     glm::vec3 factors{1.0F};
     ChangeMode mode{ChangeMode::Set};
 };
 struct SetMatrix {
-    std::string object;
+    std::string instance;
     glm::mat4 matrix{1.0F};  // from the mesh's own coordinates to the scene
 };
 struct Undo {};
 
-using Operation =
-    std::variant<ListObjects, DescribeObject, ListModels, AddModel, DuplicateObject, DeleteObject,
-                 RenameObject, ChangePosition, ChangeRotation, ChangeScale, SetMatrix, Undo>;
+using Operation = std::variant<ListScene, DescribeObject, DescribeInstance, ListModels, AddMesh,
+                               AddInstance, DeleteInstance, DeleteMesh, RenameObject,
+                               ChangePosition, ChangeRotation, ChangeScale, SetMatrix, Undo>;
 
 // --- Results ---
-struct ObjectSummary {
-    scene::ObjectId id;
+struct MeshSummary {
+    scene::MeshId id;
+    std::string name;
+    std::size_t triangles{0};
+};
+struct InstanceSummary {
+    scene::InstanceId id;
     std::string name;
     scene::Transform transform;
     bool transformExact{true};  // false: skew, rotation and scale are approximate
-    std::size_t triangles{0};
 };
 
-struct ObjectList {
-    std::vector<ObjectSummary> objects;  // by id
+struct SceneList {
+    struct Entry {
+        MeshSummary mesh;
+        std::vector<InstanceSummary> instances;  // by id
+    };
+    std::vector<Entry> meshes;  // by id
 };
-struct ObjectDescription {
-    ObjectSummary summary;
+struct MeshDescription {
+    MeshSummary summary;
+    std::size_t vertices{0};
+    scene::MeshSource source;
+    scene::Aabb bounds;  // in the mesh's own coordinates
+    std::vector<InstanceSummary> instances;
+};
+struct InstanceDescription {
+    InstanceSummary summary;
+    MeshSummary mesh;
     std::size_t vertices{0};
     glm::mat4 matrix{1.0F};
-    scene::Aabb sceneBounds;  // of the transformed vertices
-    scene::Aabb meshBounds;   // in the mesh's own coordinates
+    scene::Aabb bounds;  // in the scene, of the transformed vertices
 };
 struct ModelList {
     std::vector<scene::ModelEntry> models;
     std::filesystem::path folder;  // where the user puts models
 };
-struct ObjectAdded {
-    ObjectSummary object;
-    std::optional<ObjectSummary> original;  // of a duplicate
+struct MeshAdded {
+    MeshSummary mesh;
+    InstanceSummary instance;
+    std::vector<InstanceSummary> samePlace;  // other instances at the same position
 };
-struct ObjectDeleted {
-    ObjectSummary object;
+struct MeshAlreadyLoaded {
+    MeshSummary mesh;
+};
+struct InstanceAdded {
+    InstanceSummary instance;
+    std::vector<InstanceSummary> samePlace;
+};
+struct InstanceDeleted {
+    InstanceSummary instance;
+    MeshSummary mesh;
+    std::size_t instancesLeft{0};  // of the mesh
+};
+struct MeshDeleted {
+    MeshSummary mesh;
+    std::size_t instances{0};  // deleted with it
 };
 struct ObjectRenamed {
-    ObjectSummary object;
+    scene::ObjectId id;
+    std::string name;
     std::string oldName;
 };
 enum class PlacementPart : std::uint8_t { Position, Rotation, Scale, Matrix };
-struct ObjectPlaced {
-    ObjectSummary object;
+struct InstancePlaced {
+    InstanceSummary instance;
     PlacementPart part{PlacementPart::Position};
     bool skewRemoved{false};
 };
 struct ChangeUndone {
     std::string what;
     std::size_t stepsLeft{0};
-    // Set when a deleted object came back with new content because its source has changed.
+    // Set when a deleted mesh came back with new content because its source has changed.
     std::optional<scene::MeshSource> changedSource;
 };
 
-using Outcome = std::variant<ObjectList, ObjectDescription, ModelList, ObjectAdded, ObjectDeleted,
-                             ObjectRenamed, ObjectPlaced, ChangeUndone>;
+using Outcome = std::variant<SceneList, MeshDescription, InstanceDescription, ModelList, MeshAdded,
+                             MeshAlreadyLoaded, InstanceAdded, InstanceDeleted, MeshDeleted,
+                             ObjectRenamed, InstancePlaced, ChangeUndone>;
 
 }  // namespace rtx::operations

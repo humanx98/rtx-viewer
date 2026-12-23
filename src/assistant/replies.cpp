@@ -1,16 +1,19 @@
 #include "assistant/replies.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace rtx::assistant {
 
 namespace {
 
-using operations::ObjectSummary;
+using operations::InstanceSummary;
+using operations::MeshSummary;
 using operations::PlacementPart;
 
 [[nodiscard]] Reply text(std::string line) {
@@ -19,8 +22,37 @@ using operations::PlacementPart;
     return reply;
 }
 
-[[nodiscard]] std::string label(const ObjectSummary& object) {
-    return std::format("{} (#{})", object.name, object.id.value);
+[[nodiscard]] std::string label(const MeshSummary& mesh) {
+    return std::format("{} (#{})", mesh.name, mesh.id.value);
+}
+
+[[nodiscard]] std::string label(const InstanceSummary& instance) {
+    return std::format("{} (#{})", instance.name, instance.id.value);
+}
+
+[[nodiscard]] std::string labels(const std::vector<InstanceSummary>& instances) {
+    constexpr std::size_t kNamed = 10;
+    std::string text;
+    for (std::size_t i = 0; i < std::min(instances.size(), kNamed); ++i) {
+        text += (i == 0 ? "" : ", ") + label(instances[i]);
+    }
+    if (instances.size() > kNamed) {
+        text += std::format(" and {} more", instances.size() - kNamed);
+    }
+    return text;
+}
+
+// "1 instance", "2 instances", "no instances"
+[[nodiscard]] std::string instanceCount(std::size_t count) {
+    return count == 0 ? "no instances" : std::format("{} instance{}", count, count == 1 ? "" : "s");
+}
+
+// A second line when a new instance cannot be told from others.
+[[nodiscard]] std::string placeHint(const std::vector<InstanceSummary>& others) {
+    return others.empty() ? ""
+                          : std::format("\nIt overlaps {}, at the same place; /move or /position "
+                                        "takes it elsewhere.",
+                                        labels(others));
 }
 
 [[nodiscard]] std::string triple(const glm::vec3& v) {
@@ -52,43 +84,62 @@ void addBounds(Table& table, const scene::Aabb& box) {
     addRow(table, "size", box.extent());
 }
 
-[[nodiscard]] Reply describeObject(const operations::ObjectDescription& object, View view) {
-    const std::string name = label(object.summary);
+[[nodiscard]] Reply boundsReply(std::string title, const scene::Aabb& box) {
+    Reply reply = text(std::move(title));
+    Table table = xyzTable();
+    addBounds(table, box);
+    reply.blocks.emplace_back(std::move(table));
+    return reply;
+}
+
+[[nodiscard]] Reply describeMesh(const operations::MeshDescription& mesh, View view) {
+    const std::string name = "Mesh " + label(mesh.summary);
+    if (view == View::Bounds) {
+        return boundsReply(name + ": in its own coordinates", mesh.bounds);
+    }
+    Reply reply =
+        boundsReply(std::format("{}: {} triangles, {} vertices, in its own coordinates:", name,
+                                mesh.summary.triangles, mesh.vertices),
+                    mesh.bounds);
+    reply.blocks.emplace_back("Instances: " +
+                              (mesh.instances.empty() ? "none" : labels(mesh.instances)));
+    reply.blocks.emplace_back("From: " + scene::describe(mesh.source));
+    return reply;
+}
+
+[[nodiscard]] Reply describeInstance(const operations::InstanceDescription& instance, View view) {
+    const std::string name = label(instance.summary);
     if (view == View::Matrix) {
         Reply reply = text(name + ": matrix");
-        reply.blocks.emplace_back(matrixTable(object.matrix));
+        reply.blocks.emplace_back(matrixTable(instance.matrix));
         return reply;
     }
-    if (view == View::SceneBounds || view == View::MeshBounds) {
-        const bool inScene = view == View::SceneBounds;
-        Reply reply = text(name + (inScene ? ": in the scene" : ": in the mesh's own coordinates"));
-        Table table = xyzTable();
-        addBounds(table, inScene ? object.sceneBounds : object.meshBounds);
-        reply.blocks.emplace_back(std::move(table));
-        return reply;
+    if (view == View::Bounds) {
+        return boundsReply(name + ": in the scene", instance.bounds);
     }
-    Reply reply = text(std::format("{}: {} triangles, {} vertices", name, object.summary.triangles,
-                                   object.vertices));
-    const bool exact = object.summary.transformExact;
+    Reply reply =
+        text(std::format("{}: instance of the mesh {}, {} triangles, {} vertices", name,
+                         label(instance.mesh), instance.mesh.triangles, instance.vertices));
+    const bool exact = instance.summary.transformExact;
     Table table = xyzTable();
-    addRow(table, "position", object.summary.transform.position);
-    addRow(table, exact ? "rotation" : "rotation ~", object.summary.transform.rotation);
-    addRow(table, exact ? "scale" : "scale ~", object.summary.transform.scale);
-    addBounds(table, object.sceneBounds);
+    addRow(table, "position", instance.summary.transform.position);
+    addRow(table, exact ? "rotation" : "rotation ~", instance.summary.transform.rotation);
+    addRow(table, exact ? "scale" : "scale ~", instance.summary.transform.scale);
+    addBounds(table, instance.bounds);
     reply.blocks.emplace_back(std::move(table));
     if (!exact) {
         reply.blocks.emplace_back("The matrix has skew: rotation and scale are approximate.");
     }
     reply.blocks.emplace_back("Matrix:");
-    reply.blocks.emplace_back(matrixTable(object.matrix));
+    reply.blocks.emplace_back(matrixTable(instance.matrix));
     return reply;
 }
 
-[[nodiscard]] Reply describePlaced(const operations::ObjectPlaced& placed) {
-    const scene::Transform& transform = placed.object.transform;
-    const std::string name = label(placed.object);
+[[nodiscard]] Reply describePlaced(const operations::InstancePlaced& placed) {
+    const scene::Transform& transform = placed.instance.transform;
+    const std::string name = label(placed.instance);
     // With skew the values are not what is in the matrix.
-    const std::string_view about = placed.object.transformExact ? "" : "about ";
+    const std::string_view about = placed.instance.transformExact ? "" : "about ";
     std::string line;
     switch (placed.part) {
     case PlacementPart::Position:
@@ -102,7 +153,7 @@ void addBounds(Table& table, const scene::Aabb& box) {
         break;
     case PlacementPart::Matrix:
         line = std::format("{}: matrix set", name);
-        if (!placed.object.transformExact) {
+        if (!placed.instance.transformExact) {
             line += "; it has skew, so rotation and scale are approximate";
         }
         break;
@@ -127,15 +178,21 @@ void addBounds(Table& table, const scene::Aabb& box) {
     return text(std::format("{}\nFolder: {}", lines, list.folder.string()));
 }
 
-[[nodiscard]] Reply describeList(const operations::ObjectList& list) {
-    if (list.objects.empty()) {
-        return text("The scene is empty. /models lists what can be added.");
+[[nodiscard]] Reply describeList(const operations::SceneList& list) {
+    if (list.meshes.empty()) {
+        return text("The scene is empty. /models lists what can be loaded.");
     }
     Table table{.columns = 4, .header = true, .cells = {"id", "name", "triangles", "position"}};
-    for (const ObjectSummary& object : list.objects) {
+    for (const auto& [mesh, instances] : list.meshes) {
         table.cells.insert(table.cells.end(),
-                           {std::format("#{}", object.id.value), object.name,
-                            std::to_string(object.triangles), triple(object.transform.position)});
+                           {std::format("#{}", mesh.id.value), mesh.name,
+                            std::to_string(mesh.triangles), instanceCount(instances.size())});
+        for (const InstanceSummary& instance : instances) {
+            // Indented: it belongs to the mesh above.
+            table.cells.insert(table.cells.end(),
+                               {std::format("#{}", instance.id.value), "    " + instance.name, "",
+                                triple(instance.transform.position)});
+        }
     }
     Reply reply;
     reply.blocks.emplace_back(std::move(table));
@@ -177,35 +234,50 @@ std::string plainText(const Reply& reply) {
 Reply describe(const operations::Outcome& outcome, View view) {
     return std::visit(
         Overloaded{
-            [](const operations::ObjectList& list) { return describeList(list); },
-            [&](const operations::ObjectDescription& object) {
-                return describeObject(object, view);
+            [](const operations::SceneList& list) { return describeList(list); },
+            [&](const operations::MeshDescription& mesh) { return describeMesh(mesh, view); },
+            [&](const operations::InstanceDescription& instance) {
+                return describeInstance(instance, view);
             },
             [](const operations::ModelList& list) { return describeModels(list); },
-            [](const operations::ObjectAdded& added) {
-                if (added.original) {
-                    return text(std::format("Copied {} to {}, at the same place",
-                                            label(*added.original), label(added.object)));
-                }
-                return text(std::format("Added {}, {} triangles", label(added.object),
-                                        added.object.triangles));
+            [](const operations::MeshAdded& added) {
+                return text(std::format("Loaded the mesh {}, {} triangles. Its first instance is "
+                                        "{}.{}",
+                                        label(added.mesh), added.mesh.triangles,
+                                        label(added.instance), placeHint(added.samePlace)));
             },
-            [](const operations::ObjectDeleted& deleted) {
-                return text(std::format("Deleted {}", label(deleted.object)));
+            [](const operations::MeshAlreadyLoaded& loaded) {
+                return failure(std::format("This model is already loaded, as the mesh {}. /add "
+                                           "instance #{} adds another instance of it.",
+                                           label(loaded.mesh), loaded.mesh.id.value));
+            },
+            [](const operations::InstanceAdded& added) {
+                return text(std::format("Added the instance {}.{}", label(added.instance),
+                                        placeHint(added.samePlace)));
+            },
+            [](const operations::InstanceDeleted& deleted) {
+                return text(std::format("Deleted the instance {}. The mesh {} stays loaded, with "
+                                        "{}.",
+                                        label(deleted.instance), label(deleted.mesh),
+                                        instanceCount(deleted.instancesLeft)));
+            },
+            [](const operations::MeshDeleted& deleted) {
+                return text(std::format("Deleted the mesh {} with {}.", label(deleted.mesh),
+                                        instanceCount(deleted.instances)));
             },
             [](const operations::ObjectRenamed& renamed) {
+                const auto id = std::visit([](auto kind) { return kind.value; }, renamed.id);
                 return text(
-                    std::format("Renamed {} to {}", renamed.oldName, label(renamed.object)));
+                    std::format("Renamed {} to {} (#{})", renamed.oldName, renamed.name, id));
             },
-            [](const operations::ObjectPlaced& placed) { return describePlaced(placed); },
+            [](const operations::InstancePlaced& placed) { return describePlaced(placed); },
             [](const operations::ChangeUndone& undone) {
                 std::string line =
                     std::format("Undone: {} ({} more)", undone.what, undone.stepsLeft);
                 if (undone.changedSource) {
-                    line +=
-                        std::format("\nThe file has changed since it was loaded; the object has "
-                                    "the new content: {}",
-                                    scene::describe(*undone.changedSource));
+                    line += std::format("\nThe file has changed since it was loaded; the mesh has "
+                                        "the new content: {}",
+                                        scene::describe(*undone.changedSource));
                 }
                 return text(std::move(line));
             },
@@ -230,8 +302,10 @@ Reply describe(const HelpCommand& help) {
         list += std::format("/{}{}{}\n    {}\n", command.name, command.arguments.empty() ? "" : " ",
                             command.arguments, command.summary);
     }
-    list += "\n<object> is a name or an id such as #3. Write names with spaces in double quotes. "
-            "/help <command> explains a command.";
+    list +=
+        "\nA mesh is a loaded model, an instance one appearance of it in the scene; <object> is "
+        "either. All are given by name or by id, such as #3. Write names with spaces in double "
+        "quotes. /help <command> explains a command.";
     return text(std::move(list));
 }
 

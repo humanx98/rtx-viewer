@@ -3,8 +3,8 @@
 A C++23 desktop viewer for Linux and Windows, for comparing the ray tracing
 performance of several GPU backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a dockable viewport
 rendered as world-space surface normals, lets you orbit (mouse) and move (WASD) the camera, and
-displays the GPU time of the ray dispatch for the active backend. Objects are placed, copied and
-deleted with text commands. The first backend is the
+displays the GPU time of the ray dispatch for the active backend. Models are loaded, placed,
+repeated and deleted with text commands. The first backend is the
 Vulkan ray tracing pipeline (`VK_KHR_ray_tracing_pipeline`); Vulkan ray query and HIPRT follow.
 
 The project rules live in [`.specify/memory/constitution.md`](.specify/memory/constitution.md);
@@ -177,36 +177,46 @@ is answered with the correct usage.
 | Command | Effect |
 |---------|--------|
 | `/help [command]` | List the commands, or explain one |
-| `/list` | List the objects of the scene |
-| `/info <object>` | Position, rotation, scale, matrix, bounding box, size, triangles |
-| `/bounds <object> [mesh]` | Bounding box and size in the scene, or in the mesh's own coordinates |
-| `/matrix <object> [16 numbers]` | Show the matrix, or set it row by row (12 numbers leave out `0 0 0 1`) |
-| `/position <object> <x> <y> <z>` | Put the centre of the object there |
-| `/move <object> <x> <y> <z>` | Move the object by this distance |
-| `/rotation <object> <x> <y> <z>` | Set the rotation in degrees |
-| `/rotate <object> <x> <y> <z>` | Rotate the object further |
-| `/scale <object> <factor>` or `<x> <y> <z>` | Set the scale; 1 is the size after loading, a negative value mirrors |
-| `/resize <object> <factor>` or `<x> <y> <z>` | Multiply the present scale |
-| `/models` | List the models that can be added |
-| `/add <model> [name]` | Add a model |
-| `/duplicate <object> [name]` | Copy an object; the copy is at the same place |
-| `/rename <object> <name>` | Rename an object |
-| `/delete <object>` | Delete an object |
+| `/list` | List the meshes, below each its instances |
+| `/info <object>` | Of a mesh: file, triangles, bounding box, instances. Of an instance: mesh, position, rotation, scale, matrix, bounding box, size, triangles |
+| `/bounds <object>` | Bounding box and size: of an instance in the scene, of a mesh in its own coordinates |
+| `/matrix <instance> [16 numbers]` | Show the matrix, or set it row by row (12 numbers leave out `0 0 0 1`) |
+| `/position <instance> <x> <y> <z>` | Put the centre of the instance there |
+| `/move <instance> <x> <y> <z>` | Move the instance by this distance |
+| `/rotation <instance> <x> <y> <z>` | Set the rotation in degrees |
+| `/rotate <instance> <x> <y> <z>` | Rotate the instance further |
+| `/scale <instance> <factor>` or `<x> <y> <z>` | Set the scale; 1 is the size after loading, a negative value mirrors |
+| `/resize <instance> <factor>` or `<x> <y> <z>` | Multiply the present scale |
+| `/models` | List the models that can be loaded |
+| `/add mesh <model> [name]` | Load a model; it appears as its first instance |
+| `/add instance <mesh> [name]` | Show a loaded mesh once more |
+| `/rename <object> <name>` | Rename a mesh or an instance |
+| `/delete instance <instance>` | Delete one instance; its mesh stays loaded, also without instances |
+| `/delete mesh <mesh>` | Delete a mesh with all its instances and free its memory |
 | `/undo` | Take the last change of the scene back (up to 100) |
 
-`<object>` is a name or an id such as `#3`; the case of the letters A-Z does not matter. Write names with
-spaces in double quotes. Y is up. A loaded object has its centre at `0 0 0` and its largest side is 2
-units long. Rotations turn the object around its centre, around the axes of the scene in the order X, Y, Z.
+A **mesh** is a loaded model, for example `lucy`; an **instance** is one appearance of it in the scene, for
+example `lucy_1`. All instances of a mesh share its geometry in RAM and in video memory, so another one
+costs next to nothing. `<object>` is either.
+
+Meshes and instances are given by name or by an id such as `#3`; the case of the letters A-Z does not
+matter. Write names with spaces in double quotes. Y is up. A new instance has its centre at `0 0 0`, and
+its largest side is 2 units long; when others are at the same place, the answer names them. Rotations turn
+an instance around its centre, around the axes of the scene in the order X, Y, Z.
+
+A model that is loaded already is not loaded again: `/add mesh` points to `/add instance`, and
+`File → Open OBJ…` and the command line add an instance.
 
 `/undo` also takes back a model opened with `File → Open OBJ…`, but not the models of the command line,
 the camera or settings. There is no redo, and the scene is not saved.
 
-A deleted model is removed from memory, unless a copy of it is still in the scene. `/undo` then reads its
-file again. If the file is missing or damaged, the answer names it and nothing changes: put it back and
-repeat `/undo`; until then, earlier changes cannot be taken back either. If the file has other content by
-now, the object comes back with the new content at the same place, and the answer says so.
+After `/delete mesh`, `/undo` reads the file again and brings back the mesh with all its instances. If the
+file is missing or damaged, the answer names it and nothing changes: put it back and repeat `/undo`; until
+then, earlier changes cannot be taken back either. If the file has other content by now, the instances come
+back with the new content at the same places, and the answer says so. With HIPRT, the HIP runtime may keep
+freed video memory for the next model instead of returning it to the system.
 
-Put your own OBJ files into `assets/` (ignored by git) and add them by name: `/add dragon` loads
+Put your own OBJ files into `assets/` (ignored by git) and add them by name: `/add mesh dragon` loads
 `assets/dragon.obj`. `RTX_VIEWER_ASSETS=<folder>` names another folder. The samples `cube`,
 `cornellpot` and `lucy` are always available.
 

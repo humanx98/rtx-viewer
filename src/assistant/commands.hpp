@@ -23,8 +23,8 @@ struct CommandInfo {
 [[nodiscard]] std::span<const CommandInfo> commands() noexcept;
 [[nodiscard]] const CommandInfo* findCommand(std::string_view name) noexcept;
 
-// What the user wants to see of an object's description.
-enum class View : std::uint8_t { All, Matrix, SceneBounds, MeshBounds };
+// What the user wants to see of a description.
+enum class View : std::uint8_t { All, Matrix, Bounds };
 
 struct SceneCommand {
     operations::Operation operation;

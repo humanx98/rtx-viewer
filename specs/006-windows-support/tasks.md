@@ -31,58 +31,58 @@ review phase.
 
 - [X] T001 Create `CLAUDE.md` with the language rule
 - [X] T002 Amend `.specify/memory/constitution.md` to 2.0.0
-- [ ] T003 [P] Add `.gitattributes`; extend `.gitignore` with Windows build output
+- [X] T003 [P] Add `.gitattributes`; extend `.gitignore` with Windows build output
 
 ## Phase 2: Foundational (build system)
 
-- [ ] T004 Add `cmake/Toolchain.cmake` (MSVC 19.50+ x64 check, `/utf-8`, `NOMINMAX` and related definitions) and include it in `CMakeLists.txt`
-- [ ] T005 [P] MSVC flag set in `cmake/Warnings.cmake`; third-party suppression in `third_party/CMakeLists.txt` and `src/CMakeLists.txt`
-- [ ] T006 [P] Prerequisites and hints per platform in `cmake/FindVulkanTools.cmake` and `cmake/QualityGates.cmake`
-- [ ] T007 [P] Split long literals in `cmake/EmbedTextFile.cmake`
-- [ ] T008 GLFW window system options only on Linux in `third_party/CMakeLists.txt`
-- [ ] T009 `cmake/windows/utf8.manifest`, used by the viewer and the unit tests
+- [X] T004 Add `cmake/Toolchain.cmake` (MSVC 19.50+ x64 check, `/utf-8`, `NOMINMAX` and related definitions) and include it in `CMakeLists.txt`
+- [X] T005 [P] MSVC flag set in `cmake/Warnings.cmake`; third-party suppression in `third_party/CMakeLists.txt` and `src/CMakeLists.txt`
+- [X] T006 [P] Prerequisites and hints per platform in `cmake/FindVulkanTools.cmake` and `cmake/QualityGates.cmake`
+- [X] T007 [P] Split long literals in `cmake/EmbedTextFile.cmake`
+- [X] T008 GLFW window system options only on Linux in `third_party/CMakeLists.txt`
+- [X] T009 `cmake/windows/utf8.manifest`, used by the viewer and the unit tests
 
 ## Phase 3: User Story 1 - Build, test and view a model on Windows (P1)
 
 **Goal**: both Vulkan backends on the CPU frame path. **Independent test**: quickstart checks 1-4, 9.
 
-- [ ] T010 [P] [US1] Tests for `NativeHandle` and a model path with non-ASCII characters in `tests/unit/`
-- [ ] T011 [US1] `src/core/native_handle.hpp`, `src/core/process.hpp`, `src/core/platform_linux.cpp`, `src/core/platform_windows.cpp`; use them in `src/app/application.cpp`
-- [ ] T012 [US1] `NativeHandle` in `SharedFrameHandle`, `HandleKind::OpaqueWin32`, `platformHandleKinds()`, `handleKindName()` in `src/render/renderer.hpp`, `src/render/frame_path.*`
-- [ ] T013 [US1] Fix MSVC errors and warnings in `src/` and `tests/`
-- [ ] T014 [US1] Python lookup per platform in `tests/CMakeLists.txt`
-- [ ] T015 [US1] Run quickstart checks 1-4 and 9 for the Vulkan backends
+- [X] T010 [P] [US1] Tests for `NativeHandle` and a model path with non-ASCII characters in `tests/unit/`
+- [X] T011 [US1] `src/core/native_handle.hpp`, `src/core/process.hpp`, `src/core/platform_linux.cpp`, `src/core/platform_windows.cpp`; use them in `src/app/application.cpp`
+- [X] T012 [US1] `NativeHandle` in `SharedFrameHandle`, `HandleKind::OpaqueWin32`, `platformHandleKinds()`, `handleKindName()` in `src/render/renderer.hpp`, `src/render/frame_path.*`
+- [X] T013 [US1] Fix MSVC errors and warnings in `src/` and `tests/`
+- [X] T014 [US1] Python lookup per platform in `tests/CMakeLists.txt`
+- [X] T015 [US1] Run quickstart checks 1-4 and 9 for the Vulkan backends
 
 ## Phase 4: User Story 2 - Frames stay on the GPU on Windows (P2)
 
 **Goal**: GPU frame path with Win32 handles. **Independent test**: quickstart checks 5-8.
 
-- [ ] T016 [US2] `src/render/vulkan_common/external_handles.hpp`, `external_handles_fd.cpp`, `external_handles_win32.cpp`
-- [ ] T017 [US2] Use them in `interop_extensions.hpp`, `imported_frame.*`, `vulkan_renderer_base.cpp` and `src/viewport/vulkan/shared_frame.*`
-- [ ] T018 [US2] Iterate over `platformHandleKinds()` in `src/app/frame_path.cpp`
-- [ ] T019 [US2] Run quickstart checks 5-8 for the Vulkan backends
+- [X] T016 [US2] `src/render/vulkan_common/external_handles.hpp`, `external_handles_fd.cpp`, `external_handles_win32.cpp`
+- [X] T017 [US2] Use them in `interop_extensions.hpp`, `imported_frame.*`, `vulkan_renderer_base.cpp` and `src/viewport/vulkan/shared_frame.*`
+- [X] T018 [US2] Iterate over `platformHandleKinds()` in `src/app/frame_path.cpp`
+- [X] T019 [US2] Run quickstart checks 5-8 for the Vulkan backends
 
 ## Phase 5: User Story 3 - HIPRT backend on Windows (P3)
 
 **Goal**: third backend. **Independent test**: quickstart checks 4-8 with `hiprt`, 10, 11.
 
-- [ ] T020 [P] [US3] Tests for the LUID in `tests/unit/device_selection_tests.cpp` and `tests/unit/hiprt_support_tests.cpp`
-- [ ] T021 [US3] LUID in `src/render/device_info.hpp`, `device_selection.*`, `vulkan_common/vk_device_query.cpp`, `hiprt/support.*`, `hiprt/hip_runtime.cpp`
-- [ ] T022 [US3] Windows layout in `cmake/FindHipRuntime.cmake`; HIPRT library build with MSVC in `third_party/CMakeLists.txt`
-- [ ] T023 [US3] `src/render/hiprt/hip_platform.hpp`, `hip_platform_linux.cpp`, `hip_platform_windows.cpp`; use them in `hip_runtime.cpp` and `hiprt_renderer.cpp`
-- [ ] T024 [US3] Run quickstart checks 4-8 with `hiprt`, 10 and 11
+- [X] T020 [P] [US3] Tests for the LUID in `tests/unit/device_selection_tests.cpp` and `tests/unit/hiprt_support_tests.cpp`
+- [X] T021 [US3] LUID in `src/render/device_info.hpp`, `device_selection.*`, `vulkan_common/vk_device_query.cpp`, `hiprt/support.*`, `hiprt/hip_runtime.cpp`
+- [X] T022 [US3] Windows layout in `cmake/FindHipRuntime.cmake`; HIPRT library build with MSVC in `third_party/CMakeLists.txt`
+- [X] T023 [US3] `src/render/hiprt/hip_platform.hpp`, `hip_platform_linux.cpp`, `hip_platform_windows.cpp`; use them in `hip_runtime.cpp` and `hiprt_renderer.cpp`
+- [X] T024 [US3] Run quickstart checks 4-8 with `hiprt`, 10 and 11
 
 ## Phase 6: User Story 4 - Linux is not affected (P1)
 
-- [ ] T025 [US4] Review the diff of every shared and Linux file against the previous behaviour
-- [ ] T026 [US4] Syntax-check the Linux source files on Windows with clang and stub system headers
-- [ ] T027 [US4] List the open Linux checks in `specs/006-windows-support/validation.md`
+- [X] T025 [US4] Review the diff of every shared and Linux file against the previous behaviour
+- [X] T026 [US4] Syntax-check the Linux source files on Windows with clang and stub system headers
+- [X] T027 [US4] List the open Linux checks in `specs/006-windows-support/validation.md`
 
 ## Phase 7: Polish
 
-- [ ] T028 [P] Update `README.md` for both platforms
-- [ ] T029 `format-check` and `tidy` on Windows; adjust `.clang-tidy` header filter
-- [ ] T030 Write `specs/006-windows-support/validation.md`
+- [X] T028 [P] Update `README.md` for both platforms
+- [X] T029 `format-check` and `tidy` on Windows; adjust `.clang-tidy` header filter
+- [X] T030 Write `specs/006-windows-support/validation.md`
 
 ## Dependencies
 

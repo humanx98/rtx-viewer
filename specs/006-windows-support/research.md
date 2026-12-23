@@ -16,12 +16,13 @@ Radeon RX 6800M + integrated Radeon, AMD driver 26.10.1, Vulkan SDK 1.4.370, Vis
 
 ## R2. Warnings
 
-- **Decision**: `/W4 /WX /permissive- /w14365 …` (sign conversion, lossy conversion, virtual
-  destructor) for project targets; `/external:W0` for third-party headers; `/W0` for third-party
+- **Decision**: `/W4 /WX /permissive-` plus single warnings that are off by default (lossy
+  conversion, virtual destructor) for project targets; `/external:W0` for third-party headers; `/W0` for third-party
   sources.
 - **Rationale**: `/W4` already covers shadowing and most of `-Wall -Wextra`. The rest of the GCC set is
-  off by default and is enabled one by one. MSVC has no counterpart of `-Wold-style-cast`; Linux
-  builds and clang-tidy still find those.
+  off by default and is enabled one by one. MSVC has no counterpart of `-Wold-style-cast`, and its
+  C4365 (`-Wsign-conversion`) fires inside standard library templates even with `/external:W0`, so it
+  is not enabled; Linux builds still find both.
 
 ## R3. Text encoding
 
@@ -72,3 +73,27 @@ Radeon RX 6800M + integrated Radeon, AMD driver 26.10.1, Vulkan SDK 1.4.370, Vis
 | Line endings | `.gitattributes`: LF in the repository; shell scripts always LF in the working tree |
 | Python for the comparison self-test | `python` on Windows (`python3` may be the Store placeholder), `python3` on Linux |
 | Developer prompt | needed to configure and build, not to run |
+
+## R8. Ray query pipeline on AMD's Windows driver
+
+- **Decision**: on the proprietary AMD driver (`VK_DRIVER_ID_AMD_PROPRIETARY`) the descriptor set
+  layout of the ray query pipeline reserves binding 1 for an acceleration structure with
+  `descriptorCount = 0`. Other drivers get the layout as before.
+- **Rationale**: *measured* with a standalone program on driver 26.10.1:
+  `vkCreateComputePipelines` returns `VK_ERROR_UNKNOWN` for any shader that uses ray queries when no
+  binding of the pipeline layout has the acceleration structure type. The shader passes `spirv-val`,
+  takes the TLAS from its device address and needs no such binding. A binding with count 0 is enough,
+  so the uniform buffer stays the only descriptor.
+- **Alternatives considered**: passing the TLAS as a descriptor (changes the shared resource rule
+  and the shader for one driver).
+
+## R9. Opening a model that another program has open
+
+- **Decision**: on Windows the file is read through `std::ifstream` and `rapidobj::ParseStream`
+  (`obj_parse_windows.cpp`); Linux keeps `rapidobj::ParseFile`.
+- **Rationale**: `ParseFile` calls `CreateFile` with share mode 0. It fails with
+  `ERROR_SHARING_VIOLATION` while any other program, a second viewer included, has the model open.
+  Found when parallel runs lost a model at random. *Measured* cost of the stream: 0.11 s instead of
+  0.05 s for lucy (449k triangles), 0.15 s instead of 0.05 s for 1M triangles.
+- **Alternatives considered**: changing the submodule (not wanted), retrying `ParseFile` (does not
+  help while an editor keeps the file open).

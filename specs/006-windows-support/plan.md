@@ -98,6 +98,9 @@ src/
 │       ├── hip_platform.hpp           # NEW: runtime libraries, import descriptors
 │       ├── hip_platform_linux.cpp / hip_platform_windows.cpp      # NEW
 │       └── hip_runtime.cpp, hiprt_renderer.cpp, support.*
+├── render/vulkan_rq/rq_pipeline.*     # layout for the AMD driver on Windows (research R8)
+├── scene/
+│   └── obj_parse.hpp, obj_parse_linux.cpp / obj_parse_windows.cpp   # NEW (research R9)
 ├── viewport/vulkan/shared_frame.*
 └── app/frame_path.cpp, application.cpp
 tests/                                 # new cases; Python lookup per platform

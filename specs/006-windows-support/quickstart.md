@@ -37,7 +37,7 @@ ctest --preset debug --output-on-failure
 | 1 | Clean configure and build, `debug` and `release` | no warnings from project code |
 | 2 | `ctest` for both presets | all pass |
 | 3 | Configure with another compiler | error that names the developer prompt |
-| 4 | Dump of each backend (`RTX_VIEWER_DUMP_FRAME`, `RTX_VIEWER_EXIT_AFTER_DUMP=1`) for the cube, cube + plane, lucy | within tolerance of the Vulkan RT dump (`tests/compare_frames.py`) |
+| 4 | Dump of each backend (`RTX_VIEWER_DUMP_FRAME`, `RTX_VIEWER_EXIT_AFTER_DUMP=1`) for the cube, plane + lucy, lucy | within tolerance of the Vulkan RT dump (`tests/compare_frames.py`) |
 | 5 | Dumps with `--frame-path cpu`, `gpu`, `--frames-in-flight 2` | identical per backend |
 | 6 | `RTX_VIEWER_LOG_STATS=1` on both frame paths | GPU path at least 3 times the CPU-path frame rate |
 | 7 | `RTX_VIEWER_SWITCH_TEST=10`, `RTX_VIEWER_VIEWPORT_SWITCH_TEST=10` | no error, memory and handle count stable |

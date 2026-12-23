@@ -1,7 +1,7 @@
 # rtx-viewer
 
-A Linux-only C++23 desktop viewer for comparing the ray tracing performance of several GPU
-backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a dockable viewport
+A C++23 desktop viewer for Linux and Windows, for comparing the ray tracing
+performance of several GPU backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a dockable viewport
 rendered as world-space surface normals, lets you orbit (mouse) and move (WASD) the camera, and
 displays the GPU time of the ray dispatch for the active backend. The first backend is the
 Vulkan ray tracing pipeline (`VK_KHR_ray_tracing_pipeline`); Vulkan ray query and HIPRT follow.
@@ -12,11 +12,25 @@ the first feature is specified in
 
 ## Prerequisites
 
-- Linux (X11 or Wayland), GCC 14+ or Clang 18+, CMake 3.28+, Ninja.
-- The LunarG Vulkan SDK (headers, loader, `glslc`), set up for your shell:
-  `source <sdk>/<version>/setup-env.sh`.
-- A discrete GPU with hardware ray tracing and a driver exposing
-  `VK_KHR_ray_tracing_pipeline`.
+On both platforms: CMake 3.28+, Ninja, the LunarG Vulkan SDK (headers, loader, `glslc`), and a
+discrete GPU with hardware ray tracing and a driver exposing `VK_KHR_ray_tracing_pipeline`.
+
+**Windows** (11, x64):
+
+- Visual Studio 2026 (MSVC 19.50+) with the workload "Desktop development with C++"; it includes
+  CMake and Ninja.
+- The installer of the Vulkan SDK sets `VULKAN_SDK`; nothing else has to be set up.
+- Optional: LLVM (`clang-format`, `clang-tidy`) for the quality gates, Python 3 for the frame
+  comparison script.
+
+Configure and build in an x64 developer prompt of Visual Studio ("x64 Native Tools Command
+Prompt", or PowerShell after `Launch-VsDevShell.ps1 -Arch amd64`). The program itself runs from any
+prompt.
+
+**Linux** (X11 or Wayland):
+
+- GCC 14+ or Clang 18+.
+- The Vulkan SDK set up for your shell: `source <sdk>/<version>/setup-env.sh`.
 - System packages (Ubuntu / Debian names):
 
 ```bash
@@ -46,6 +60,8 @@ ctest --preset debug --output-on-failure
 ```bash
 ./build/debug/src/rtx-viewer
 ```
+
+On Windows the program is `build\debug\src\rtx-viewer.exe`; every other command is the same.
 
 Use `--preset release` for an optimized build. The unit tests need no GPU or display.
 
@@ -82,8 +98,8 @@ integrated and incapable devices are listed disabled with the reason. Choosing a
 device re-creates the renderer with the scene re-added and the camera kept. The **Viewport**
 section has its own backend selector (Vulkan) and the list of devices that can present to the
 window; choosing one rebuilds the presentation side (device, swapchain, UI backend) while the
-scene, camera and renderer stay. The renderer and the viewport may run on different GPUs since
-every frame travels through the CPU.
+scene, camera and renderer stay. The renderer and the viewport may run on different GPUs; frames
+then travel through the CPU.
 
 Environment variables: `RTX_VIEWER_VSYNC=1` presents with vertical synchronisation (FIFO; the
 default is the first available of IMMEDIATE / MAILBOX, i.e. an unlimited frame rate);
@@ -103,12 +119,16 @@ backend in list order) and
 
 The third backend renders through [HIPRT](https://github.com/GPUOpen-LibrariesAndSDKs/HIPRT)
 3.2.0 (submodule `third_party/HIPRT`, built from source with its bundled Orochi loader) on AMD
-GPUs via ROCm/HIP. It is behind the CMake option `RTX_ENABLE_HIPRT` (default ON) and needs the
-HIP runtime libraries at configure time: pass the ROCm root once, it is cached afterwards.
+GPUs via HIP (ROCm on Linux, a HIP distribution on Windows). It is behind the CMake option `RTX_ENABLE_HIPRT` (default ON) and needs the
+HIP runtime libraries at configure time: set the environment variable `HIP_PATH` or pass the root
+once, it is cached afterwards.
 
 ```bash
 cmake --preset debug -DHIP_PATH=/opt/rocm
 ```
+
+On Windows the root is the directory that contains `bin\amdhip64_<n>.dll` and
+`bin\hiprtc<version>.dll`.
 
 The configure output states `HIPRT backend: enabled (HIP runtime <version> at <root>)` or
 `disabled (<reason>)`; without HIP the project still builds and runs with the two Vulkan
@@ -120,8 +140,8 @@ HIPRT compiles its ray tracing kernels at first use and caches them in
 `build/<preset>/src/hiprt_cache` (next to the executable; delete the directory to force a
 recompilation). The first run on a machine takes about half a minute while the viewport shows
 `Compiling HIPRT kernels…`; later starts load the cache in about a second. HIPRT lists the HIP
-devices in the Renderer section; its default device is the one with the same PCI address as the
-current Vulkan GPU.
+devices in the Renderer section; its default device is the physical GPU currently used by Vulkan,
+recognised by its adapter LUID on Windows and its PCI address on Linux.
 
 ## GPU frame path
 
@@ -131,10 +151,11 @@ physical GPU, the viewer instead shares the frame on the GPU, in three layered l
 the **Frame path** section of the Stats panel, each with a checkbox and its availability:
 
 1. **Shared frame buffer**: the renderer writes straight into the viewport's frame memory
-   (Vulkan → Vulkan through an opaque fd, HIPRT → Vulkan through HIP's external memory).
+   (Vulkan → Vulkan directly, HIPRT → Vulkan through HIP's external memory). The memory is shared
+   as an opaque file descriptor on Linux and as an opaque Win32 handle on Windows.
 2. **Shared semaphore**: timeline semaphores order the renderer's write before the viewport's
    read on the GPU; without it the order is kept by a CPU wait. (ROCm 7.16 cannot import
-   semaphores on Linux, so HIPRT runs with the CPU wait.)
+   semaphores on Linux, so HIPRT runs with the CPU wait there; on Windows it uses the semaphores.)
 3. **Frames in flight (2)**: the next frame is traced while the previous one is presented; one
    frame of latency, off by default.
 
@@ -167,4 +188,13 @@ RTX_VIEWER_DUMP_FRAME=/tmp/hiprt.ppm RTX_VIEWER_EXIT_AFTER_DUMP=1 ./build/debug/
 
 ```bash
 python3 tests/compare_frames.py /tmp/rt.ppm /tmp/rq.ppm
+```
+
+The same in PowerShell:
+
+```powershell
+$env:RTX_VIEWER_EXIT_AFTER_DUMP = "1"
+$env:RTX_VIEWER_DUMP_FRAME = "$env:TEMP\rt.ppm"; .\build\debug\src\rtx-viewer.exe --backend vulkan-rt tests\data\cube.obj
+$env:RTX_VIEWER_DUMP_FRAME = "$env:TEMP\rq.ppm"; .\build\debug\src\rtx-viewer.exe --backend vulkan-rq tests\data\cube.obj
+python tests\compare_frames.py "$env:TEMP\rt.ppm" "$env:TEMP\rq.ppm"
 ```

@@ -72,8 +72,8 @@ vertices and indices. "Before" is the build of commit 66fcec6.
 | HIPRT, before | 270.5 | 270.5 | 312.0 | 311.9 |
 | HIPRT, now | 298.1 | **290.0** | 331.5 | **290.8** |
 
-The drop is the size of the mesh each time. The start values differ between the two programs by about 28 MB
-already before a model is added; the reason was not looked for. The committed memory ("private bytes")
+The drop is the size of the mesh each time. The start values differ by about 28 MB only because
+the older program ran under another file name: the present one under that name starts with the same 281 MB. The committed memory ("private bytes")
 with Vulkan stays 135 MB (5 times: 404 MB) above the start after deleting, in both programs: most likely
 GPU memory that the Vulkan allocator keeps for reuse. It did not grow over 5 deletes and undos. The working set
 was measured with the RT pipeline and HIPRT only.

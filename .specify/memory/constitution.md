@@ -114,8 +114,13 @@ makes the measurement itself part of the backend contract.
 ### V. Normalized Scene Model
 
 - The scene is an in-memory list of objects. Each object owns one mesh and one instance
-  matrix (`glm::mat4`). Supported operations are: load from file, remove, and edit the
-  instance matrix (through an on-screen gizmo and through direct numeric input).
+  matrix (`glm::mat4`). Supported operations are: add from file, duplicate, remove, rename, edit
+  the instance matrix (as position, rotation and scale, or as a whole), and undo.
+- Scene operations MUST be a layer of its own with structured arguments and structured results,
+  independent of who asks for them. The user reaches them by writing or talking to the Assistant
+  (Principle IX). The UI MUST NOT have an object list panel, a gizmo or numeric edit fields.
+- Every change of the scene MUST go through that layer, so that undo and the active renderer never
+  disagree with the scene. An edit of the instance matrix MUST NOT rebuild geometry on any backend.
 - On load, the mesh's axis-aligned bounding box MUST be computed on the CPU and the initial
   instance matrix MUST be set so that the object is centered at the origin and its largest
   extent fits within [-1.0, 1.0] on x, y, and z, preserving aspect ratio. Mesh vertex data
@@ -181,8 +186,8 @@ hard-failing configuration beats discovering a missing SDK at link time.
 
 - All CPU-side logic MUST have Catch2 unit tests, at minimum: bounding-box computation and
   normalization matrix, OBJ parsing through the `MeshLoader` interface, scene add/remove/edit
-  operations, device list filtering, and the assistant logic (draft and history, vocabulary, model
-  list, recording rules).
+  operations, undo, text commands, model lookup, device list filtering, and the assistant logic
+  (draft and history, vocabulary, model list, recording rules).
 - Unit tests MUST run without a GPU, a display, a microphone, a speech model or a network, and
   without HIP or Vulkan runtime libraries present, on every supported platform. Tests MUST be runnable via `ctest` from the
   build directory.
@@ -195,8 +200,11 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 
 ### IX. Assistant and Local Speech
 
-- The Assistant panel is the place where the user talks or writes to the viewer. It MUST stay
-  optional: every other function works without it, without a microphone and without a speech model.
+- The Assistant panel is the place where the user talks or writes to the viewer, and the only place
+  where the scene is edited. Everything else, opening a model file included, MUST work without it.
+  Voice input MUST stay optional: writing works without a microphone and without a speech model.
+- Text commands (messages that start with `/`) MUST work without any AI model. A command is only a
+  way to write a scene operation: logic that another caller would need too belongs to the operation.
 - Speech MUST be recognised on the user's machine. Recorded audio MUST NOT leave the process and
   MUST NOT be written to disk. The microphone MUST record only while the user holds the record
   button.
@@ -238,10 +246,11 @@ who only compares backends, and a private microphone recording must stay private
 - Repository layout: `src/` for project code organized by module (`core` for the shared
   `Error` type and logging, `scene`, `render`, `render/vulkan_common` for the single
   `VkInstance`, device query and helpers shared by Vulkan implementations only,
-  `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `speech` for the speech and
+  `render/vulkan_rt`, `render/vulkan_rq`, `render/hiprt`, `viewport`, `operations` for the scene
+  operations, `speech` for the speech and
   microphone interfaces, `speech/whisper`, `speech/miniaudio`, `assistant`, `ui`, `app`),
   `shaders/` for GLSL, `config/` for files the user edits, `models/` for downloaded speech models
-  (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
+  (not in git), `assets/` for the user's own meshes (not in git), `tests/` for Catch2 tests, `third_party/` for submodules. Only the
   public headers of `render/vulkan_common` (opaque instance handle) may be included from
   shared code; its internal header is for Vulkan implementation directories.
 
@@ -274,7 +283,14 @@ who only compares backends, and a private microphone recording must stay private
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.1.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+**Version**: 2.2.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+
+Amendment 2.2.0 (2026-12-23): Principle V replaces the gizmo and the numeric input by scene
+operations that are asked for in the Assistant, and names duplicate, rename and undo; Principle IX
+makes the Assistant the place where the scene is edited and defines text commands; Principle VIII and
+the repository layout name the new parts. Rationale: the owner wants to control the scene by writing
+or talking instead of using a conventional UI. The gizmo and the numeric fields were never built, so
+existing code needs no migration.
 
 Amendment 2.1.0 (2026-12-23): adds Principle IX for the Assistant panel and local speech recognition;
 Principle III lets the speech library own a second, private `VkInstance`; Principle VII approves

@@ -1,0 +1,135 @@
+#pragma once
+
+#include "assistant/draft.hpp"
+#include "speech/model_download.hpp"
+#include "speech/speech_device.hpp"
+#include "speech/speech_model.hpp"
+#include "speech/transcriber.hpp"
+#include "speech/voice_recorder.hpp"
+
+#include <chrono>
+#include <cstddef>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace rtx::assistant {
+
+struct Message {
+    std::string text;
+    std::vector<Phrase> phrases;  // empty for a typed message
+};
+
+struct AssistantConfig {
+    std::filesystem::path modelDirectory;
+    std::filesystem::path vocabularyFile;
+    std::vector<speech::SpeechDevice> devices;  // the default one first; not empty
+    std::size_t device{0};
+    speech::Language language{speech::Language::Ukrainian};
+    std::string model;           // name of the model to start with; empty: the default
+    bool logTranscripts{false};  // scripted checks
+};
+
+// A line under the chat: what happened last. Errors stay visible in another colour.
+struct Notice {
+    std::string text;
+    bool error{false};
+};
+
+// Everything behind the Assistant panel: draft, history, voice input and the speech model. It runs
+// on the UI thread and never waits; recording and recognition are behind interfaces.
+class Assistant {
+public:
+    Assistant(AssistantConfig config, std::unique_ptr<speech::VoiceRecorder> recorder,
+              std::unique_ptr<speech::Transcriber> transcriber);
+
+    // Call once per frame. `microphoneHeld`: the record button is held down.
+    void update(bool microphoneHeld);
+
+    // --- Chat ---
+    [[nodiscard]] Draft& draft() noexcept { return draft_; }
+    // Moves the text of the draft to the history. Returns false when it is empty.
+    bool send();
+    [[nodiscard]] std::span<const Message> history() const noexcept { return history_; }
+
+    // --- Voice input ---
+    [[nodiscard]] bool canRecord() const;
+    [[nodiscard]] bool recording() const noexcept { return recording_; }
+    [[nodiscard]] speech::VoiceRecorder::Status recorderStatus() const {
+        return recorder_->status();
+    }
+    [[nodiscard]] bool loadingModel() const noexcept { return loading_; }
+    [[nodiscard]] std::size_t recognising() const noexcept { return queued_; }
+    // Recognises a clip as if it had just been recorded.
+    void submitClip(speech::AudioClip clip);
+    [[nodiscard]] const Notice& notice() const noexcept { return notice_; }
+
+    // --- Settings; changes are ignored while voice input is busy ---
+    [[nodiscard]] bool busy() const noexcept { return recording_ || loading_ || queued_ > 0; }
+    [[nodiscard]] std::span<const speech::ModelInfo> models() const noexcept { return models_; }
+    [[nodiscard]] std::size_t model() const noexcept { return model_; }
+    void selectModel(std::size_t index);
+    // Looks at the model folder again.
+    void refreshModels();
+    [[nodiscard]] std::span<const speech::SpeechDevice> devices() const noexcept {
+        return config_.devices;
+    }
+    [[nodiscard]] std::size_t device() const noexcept { return config_.device; }
+    void selectDevice(std::size_t index);
+    [[nodiscard]] speech::Language language() const noexcept { return config_.language; }
+    void selectLanguage(speech::Language language);
+
+    // --- Vocabulary, as of the last phrase or start ---
+    [[nodiscard]] const std::filesystem::path& vocabularyFile() const noexcept {
+        return config_.vocabularyFile;
+    }
+    [[nodiscard]] std::size_t termCount() const noexcept { return termCount_; }
+    // Set when the vocabulary is unreadable or too long.
+    [[nodiscard]] const std::string& vocabularyProblem() const noexcept {
+        return vocabularyProblem_;
+    }
+
+    // --- Model download ---
+    void startDownload();
+    void cancelDownload() { download_.cancel(); }
+    [[nodiscard]] const speech::ModelDownload& download() const noexcept { return download_; }
+
+private:
+    [[nodiscard]] speech::Engine engine() const;
+    void startRecording();
+    void stopRecording();
+    void pollRecorder();
+    void pollTranscriber();
+    void pollDownload();
+    void finished(speech::Transcript transcript);
+    [[nodiscard]] std::string readPrompt();
+    void inform(std::string text);
+    void warn(std::string text);
+
+    AssistantConfig config_;
+    std::vector<speech::ModelInfo> models_;
+    std::size_t model_{0};
+    std::chrono::steady_clock::time_point lastScan_;
+
+    Draft draft_;
+    std::vector<Message> history_;
+    Notice notice_;
+
+    bool held_{false};
+    bool recording_{false};
+    bool loading_{false};
+    std::size_t queued_{0};  // phrases handed to the transcriber and not answered yet
+    std::size_t termCount_{0};
+    std::string vocabularyProblem_;
+    std::string fallbackReason_;
+
+    speech::ModelDownload download_;
+    // Last: their threads end first.
+    std::unique_ptr<speech::Transcriber> transcriber_;
+    std::unique_ptr<speech::VoiceRecorder> recorder_;
+};
+
+}  // namespace rtx::assistant

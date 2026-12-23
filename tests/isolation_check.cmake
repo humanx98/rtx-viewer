@@ -23,6 +23,10 @@ file(GLOB _shared_headers
     "${_src}/render/hiprt/support.hpp"
     "${_src}/viewport/viewport.hpp"
     "${_src}/viewport/vulkan/vulkan_viewport.hpp"
+    "${_src}/speech/*.hpp"
+    "${_src}/speech/whisper/*.hpp"
+    "${_src}/speech/miniaudio/*.hpp"
+    "${_src}/assistant/*.hpp"
     "${_src}/ui/*.hpp"
     "${_src}/app/*.hpp"
 )
@@ -44,6 +48,11 @@ set(_forbidden_patterns
     "hip_runtime"
     "hiprt\\.h"
     "Orochi"
+    "whisper_[a-z]+[ (*]"
+    "whisper\\.h"
+    "ggml[_.]"
+    "ma_[a-z]"
+    "miniaudio\\.h"
 )
 
 # Comments may mention these names; only code counts.

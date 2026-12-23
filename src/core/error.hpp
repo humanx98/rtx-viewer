@@ -22,6 +22,9 @@ enum class ErrorCode {
     Dialog,
     Hip,      // HIP / HIPRT runtime failure: "<api call> failed: <error name>"
     Interop,  // external memory / semaphore handover failure (GPU frame path)
+    Process,  // a child process could not be started
+    Audio,    // microphone or audio file failure
+    Speech,   // speech model or recognition failure
 };
 
 struct Error {
@@ -53,6 +56,12 @@ struct Error {
         return "HIP error";
     case ErrorCode::Interop:
         return "interop error";
+    case ErrorCode::Process:
+        return "process error";
+    case ErrorCode::Audio:
+        return "audio error";
+    case ErrorCode::Speech:
+        return "speech error";
     }
     return "unknown error";
 }

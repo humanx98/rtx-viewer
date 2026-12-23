@@ -28,3 +28,4 @@
 | `RTX_VIEWER_VOICE_LANGUAGE` | `uk`, `en` or `auto` |
 | `RTX_VIEWER_VOICE_TERMS` | another vocabulary file |
 | `RTX_VIEWER_VOICE_TEST` | audio files separated by `;`, recognised one after the other as if spoken; every result is logged |
+| `RTX_VIEWER_VOICE_TEST_EXIT` | `1` closes the window after the last file |

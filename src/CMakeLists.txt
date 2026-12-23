@@ -4,6 +4,11 @@
 set(RTX_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(RTX_SHADER_DIR "${CMAKE_SOURCE_DIR}/shaders")
 
+if(MSVC)
+    # The exception model comes from rtx_platform_options.
+    string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+endif()
+
 # Suffix of the source files that exist once per platform (feature 006).
 if(WIN32)
     set(RTX_PLATFORM windows)
@@ -16,6 +21,7 @@ endif()
 # --- core (Error, logging, process information and native handles of the platform) -------------
 add_library(rtx_core STATIC
     core/platform_${RTX_PLATFORM}.cpp
+    core/child_process_${RTX_PLATFORM}.cpp
 )
 target_include_directories(rtx_core PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_core PUBLIC rtx_project_options)
@@ -146,16 +152,53 @@ rtx_embed_shaders(TARGET rtx_viewport_vulkan SHADERS
     "${RTX_SHADER_DIR}/viewport/present_frame.vert"
     "${RTX_SHADER_DIR}/viewport/present_frame.frag"
 )
+target_compile_definitions(rtx_viewport_vulkan PRIVATE
+    "RTX_UI_FONT_FILE=\"${RTX_THIRD_PARTY_DIR}/imgui/misc/fonts/Roboto-Medium.ttf\"")
 rtx_set_warnings(rtx_viewport_vulkan)
+
+# --- speech interfaces and logic (pure CPU; no speech or audio library) -----------------------
+add_library(rtx_speech STATIC
+    speech/audio_clip.cpp
+    speech/vocabulary.cpp
+    speech/speech_model.cpp
+    speech/speech_device.cpp
+    speech/model_download.cpp
+)
+target_include_directories(rtx_speech PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_speech PUBLIC rtx_core)
+rtx_set_warnings(rtx_speech)
+
+# --- speech recognition with whisper.cpp ------------------------------------------------------
+add_library(rtx_speech_whisper STATIC speech/whisper/whisper_transcriber.cpp)
+target_link_libraries(rtx_speech_whisper PUBLIC rtx_speech PRIVATE whisper::whisper)
+rtx_set_warnings(rtx_speech_whisper)
+# An exception of ggml can pass through whisper's C functions; otherwise MSVC may assume that it
+# cannot and drop the handler.
+set_target_properties(rtx_speech_whisper PROPERTIES RTX_C_FUNCTIONS_THROW ON)
+
+# --- microphone with miniaudio ----------------------------------------------------------------
+add_library(rtx_speech_miniaudio STATIC speech/miniaudio/microphone.cpp)
+target_link_libraries(rtx_speech_miniaudio PUBLIC rtx_speech PRIVATE miniaudio::miniaudio)
+rtx_set_warnings(rtx_speech_miniaudio)
+
+# --- assistant (draft, history, voice control; pure CPU) --------------------------------------
+add_library(rtx_assistant STATIC
+    assistant/draft.cpp
+    assistant/assistant.cpp
+)
+target_include_directories(rtx_assistant PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_assistant PUBLIC rtx_speech)
+rtx_set_warnings(rtx_assistant)
 
 # --- UI (Dear ImGui panels) -------------------------------------------------------------------
 add_library(rtx_ui STATIC
     ui/main_window.cpp
+    ui/assistant_panel.cpp
     ui/messages.cpp
 )
 target_include_directories(rtx_ui PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_ui
-    PUBLIC rtx_scene rtx_render_api
+    PUBLIC rtx_scene rtx_render_api rtx_assistant
     PRIVATE imgui::imgui)
 rtx_set_warnings(rtx_ui)
 
@@ -163,6 +206,7 @@ rtx_set_warnings(rtx_ui)
 add_executable(rtx-viewer
     app/main.cpp
     app/application.cpp
+    app/assistant_setup.cpp
     app/model_loading.cpp
     app/backends.cpp
     app/frame_path.cpp
@@ -170,7 +214,10 @@ add_executable(rtx-viewer
 target_include_directories(rtx-viewer PRIVATE "${RTX_SRC_DIR}")
 target_link_libraries(rtx-viewer PRIVATE
     rtx_core rtx_scene rtx_render_api rtx_vulkan_common rtx_vulkan_rt rtx_vulkan_rq
-    rtx_viewport_vulkan rtx_ui nfd glfw)
+    rtx_viewport_vulkan rtx_ui rtx_assistant rtx_speech_whisper rtx_speech_miniaudio nfd glfw)
+# The viewer runs from its build tree: the files the user edits and the speech models are in the
+# repository folder and shared by all builds.
+target_compile_definitions(rtx-viewer PRIVATE "RTX_PROJECT_DIR=\"${CMAKE_SOURCE_DIR}\"")
 if(RTX_HAVE_HIPRT)
     target_link_libraries(rtx-viewer PRIVATE rtx_hiprt)
     # Lets a bare dlopen("libamdhip64.so") from the executable find the HIP runtime too.

@@ -15,16 +15,22 @@ add_executable(rtx_unit_tests
     unit/hiprt_support_tests.cpp
     unit/frame_path_tests.cpp
     unit/platform_tests.cpp
+    unit/child_process_tests.cpp
+    unit/speech_tests.cpp
+    unit/assistant_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core
     rtx_scene
     rtx_render_api
     rtx_hiprt_support
+    rtx_speech
+    rtx_assistant
     Catch2::Catch2WithMain
 )
 target_compile_definitions(rtx_unit_tests PRIVATE
-    RTX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    RTX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    RTX_TEST_CMAKE="${CMAKE_COMMAND}")
 rtx_set_warnings(rtx_unit_tests)
 rtx_use_utf8_code_page(rtx_unit_tests)
 

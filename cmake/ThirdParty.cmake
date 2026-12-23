@@ -12,6 +12,8 @@ set(_rtx_submodules
     rapidobj
     nativefiledialog-extended
     Catch2
+    whisper.cpp
+    miniaudio
 )
 
 set(_rtx_missing_submodules "")

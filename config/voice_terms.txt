@@ -1,0 +1,27 @@
+# Terms for voice input, one per line. The viewer reads this file before every phrase.
+# They are a hint that makes these spellings more likely, not a rule.
+# Keep the list short: only about 220 tokens (roughly 60-80 terms) are used. If it is longer,
+# the FIRST terms are ignored and the Assistant panel says so.
+HIPRT
+HIP
+Vulkan
+ray tracing
+ray query
+viewport
+swapchain
+renderer
+pipeline
+shader
+SPIR-V
+BVH
+VSync
+semaphore
+frame path
+Dear ImGui
+OBJ
+mesh
+GPU
+CPU
+FPS
+AMD Radeon
+backend

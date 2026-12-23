@@ -39,12 +39,15 @@ Application::Application() : framePath_(render::FramePathOptions{}) {}
 
 Application::~Application() {
     // Reverse creation order: renderer and viewport before the instance, GLFW last.
+    // The assistant follows the window: speech recognition on the CPU can be stopped only between
+    // its steps, which take seconds.
     load_.reset();
     if (viewport_) {
         framePath_.detach(renderer_.get(), *viewport_);
     }
     renderer_.reset();
     viewport_.reset();
+    assistant_.reset();  // ends recording, recognition and a running download
     instance_.reset();
     if (dialogsInitialized_) {
         shutdownDialogs();
@@ -315,6 +318,8 @@ bool Application::initialize(const StartupOptions& options) {
         dialogsInitialized_ = true;
     }
 
+    assistant_ = createAssistant(instance_->devices());
+
     camera_.reset(kDefaultAspect);
     lastTime_ = glfwGetTime();
     return true;
@@ -357,10 +362,12 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
             performViewportRebuild();
         }
         if (!viewport_->beginFrame()) {
+            assistant_->update(false);  // a minimised window ends the recording
             continue;
         }
         const double now = glfwGetTime();
         const float dt = static_cast<float>(std::clamp(now - lastTime_, 0.0, 0.25));
+        phases_.longest = std::max(phases_.longest, (now - lastTime_) * 1000.0);
         lastTime_ = now;
 
         frameStart_ = now;
@@ -445,14 +452,15 @@ void Application::frame(float dtSeconds) {
         lastLogged_ = state.stats;
         const double n = phases_.frames > 0 ? static_cast<double>(phases_.frames) : 1.0;
         core::logInfo("stats: {} avg {:.3f} ms fps {:.1f} | cpu per frame: render {:.2f} ms, "
-                      "upload {:.2f} ms, ui+present {:.2f} ms | path {}",
+                      "upload {:.2f} ms, ui+present {:.2f} ms, longest frame {:.1f} ms | path {}",
                       state.backendName, state.stats.avgGpuMs, state.stats.fps, phases_.render / n,
-                      phases_.upload / n, phases_.other / n,
+                      phases_.upload / n, phases_.other / n, phases_.longest,
                       render::describe(framePath_.configuration()));
         phases_ = PhaseTimes{};
     }
     const ui::UiActions actions =
         mainWindow_.draw(state, messages_, [&] { viewport_->drawFrame(); });
+    drawAssistant();
     viewportSize_ = actions.viewportContentSize;
 
     if (actions.quitRequested) {
@@ -526,6 +534,14 @@ void Application::frame(float dtSeconds) {
     }
     if (state_ == State::Idle) {
         renderScene(actions, dtSeconds);
+    }
+}
+
+void Application::drawAssistant() {
+    assistantPanel_.draw(*assistant_);
+    if (state_ == State::Idle && pendingPaths_.empty() &&
+        voiceTest_.update(*assistant_, glfwGetTime())) {
+        viewport_->requestClose();
     }
 }
 

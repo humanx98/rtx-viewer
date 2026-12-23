@@ -31,6 +31,22 @@ elseif(NOT Vulkan_glslc_FOUND OR NOT Vulkan_GLSLC_EXECUTABLE)
         "compilation is not permitted.")
 endif()
 
+# whisper.cpp needs the SPIR-V headers with their CMake package.
+if(DEFINED ENV{VULKAN_SDK})
+    list(APPEND CMAKE_PREFIX_PATH "$ENV{VULKAN_SDK}")
+endif()
+find_package(SPIRV-Headers CONFIG QUIET)
+if(NOT SPIRV-Headers_FOUND AND WIN32)
+    message(FATAL_ERROR
+        "SPIR-V headers (SPIRV-HeadersConfig.cmake) not found.\n"
+        "They ship with the LunarG Vulkan SDK: reinstall the SDK.")
+elseif(NOT SPIRV-Headers_FOUND)
+    message(FATAL_ERROR
+        "SPIR-V headers (SPIRV-HeadersConfig.cmake) not found.\n"
+        "They ship with the LunarG Vulkan SDK (source <sdk>/setup-env.sh), or install the\n"
+        "package 'spirv-headers'.")
+endif()
+
 message(STATUS "Vulkan headers: ${Vulkan_INCLUDE_DIRS}")
 message(STATUS "glslc: ${Vulkan_GLSLC_EXECUTABLE}")
 

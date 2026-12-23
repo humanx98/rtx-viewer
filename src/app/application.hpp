@@ -1,7 +1,9 @@
 #pragma once
 
+#include "app/assistant_setup.hpp"
 #include "app/frame_path.hpp"
 #include "app/model_loading.hpp"
+#include "assistant/assistant.hpp"
 #include "render/backend_registry.hpp"
 #include "render/render_stats.hpp"
 #include "render/renderer.hpp"
@@ -9,6 +11,7 @@
 #include "scene/camera.hpp"
 #include "scene/obj_mesh_loader.hpp"
 #include "scene/scene.hpp"
+#include "ui/assistant_panel.hpp"
 #include "ui/main_window.hpp"
 #include "ui/messages.hpp"
 #include "viewport/viewport.hpp"
@@ -58,6 +61,7 @@ private:
     resolveDeviceOption(std::span<const render::DeviceCandidate> candidates,
                         const std::string& text, std::string_view useVerb);
     void frame(float dtSeconds);
+    void drawAssistant();
     void beginLoad();
     void startLoad(std::filesystem::path path);
     void pollLoad();
@@ -97,6 +101,9 @@ private:
     render::RollingStats stats_;
     ui::MessageLog messages_;
     ui::MainWindow mainWindow_;
+    std::unique_ptr<assistant::Assistant> assistant_;
+    ui::AssistantPanel assistantPanel_;
+    VoiceTest voiceTest_;
 
     State state_{State::Idle};
     std::string noDeviceMessage_;
@@ -140,6 +147,7 @@ private:
         double render{0.0};
         double upload{0.0};
         double other{0.0};
+        double longest{0.0};  // longest time from one frame to the next
         int frames{0};
     } phases_;
     double frameStart_{0.0};

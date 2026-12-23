@@ -17,6 +17,9 @@ RX 6800M + integrated Radeon, driver 26.10.1, Vulkan SDK 1.4.370, MSVC 14.51.
 - `find_package(SPIRV-Headers)` is required by ggml. The LunarG SDK contains it on both platforms;
   with distribution packages on Linux it is `spirv-headers`.
 
+- *Measured*: the CPU detection of ggml reported AVX-512 on a CPU without it, and the first run ended
+  with an illegal instruction. The instruction set is therefore fixed to x64 with AVX2.
+
 ## R2. Second Vulkan instance
 
 - **Decision**: accept the instance that ggml creates; create it on the first use of voice input.
@@ -66,10 +69,17 @@ RX 6800M + integrated Radeon, driver 26.10.1, Vulkan SDK 1.4.370, MSVC 14.51.
   the 30 s window keep the hint. Limit: half of the text context minus one, 223 tokens. Beyond it the
   library silently drops the **first** terms, so the token count is checked and shown in the panel.
 - The prompt is a hint, not a rule: it makes a spelling more likely.
-- Whisper invents text for silence, so recordings without sound are not passed on (FR-009).
+- Whisper invents text for silence and noise, so such recordings are not passed on (FR-009).
+  *Measured*: an almost silent recording of the microphone became the credits of a subtitle author,
+  and noise became "Дякую.". The no-speech probability of the library is 0.000 for noise and speech
+  alike with this model, so the project compares the loudness of 0.1 s windows with the background.
 - An exception of ggml-vulkan (device memory) can pass through the C interface of whisper. The one
   source file that calls it is compiled so that such an exception can be caught (`/EHs` on MSVC). A lost device
   ends the process inside ggml; this cannot be prevented from outside.
+
+- *Measured*: stopping is possible only between the steps of the library. On the CPU the encoder is
+  one step of several seconds, so the viewer hides its window at once when it is closed and the
+  process ends up to about 10 s later. On the RX 6800M it takes about half a second.
 
 ## R7. Microphone
 

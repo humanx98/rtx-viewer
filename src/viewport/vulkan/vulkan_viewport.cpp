@@ -11,9 +11,11 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace rtx::viewport {
@@ -52,6 +54,17 @@ constexpr const char* kCannotPresent = "Cannot present to the window";
     }
 #endif
     return false;
+}
+
+// The default font of ImGui has no Cyrillic. Glyphs are loaded on demand, so no ranges are given.
+void loadUiFont(ImGuiIO& io) {
+    constexpr float kFontSize = 16.0F;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(RTX_UI_FONT_FILE, ec) ||
+        io.Fonts->AddFontFromFileTTF(RTX_UI_FONT_FILE, kFontSize) == nullptr) {
+        core::logWarn("Cannot load the UI font {}; Ukrainian text will not be readable",
+                      RTX_UI_FONT_FILE);
+    }
 }
 
 // The persistent half of the viewport (window, surface, ImGui context) plus the rebuildable
@@ -271,6 +284,7 @@ VulkanViewport::init(const VulkanInstance& instance,
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = nullptr;  // the dock layout is rebuilt on every start
     ImGui::StyleColorsDark();
+    loadUiFont(io);
     if (!ImGui_ImplGlfw_InitForVulkan(window_, true)) {
         return core::makeError(core::ErrorCode::Vulkan, "ImGui_ImplGlfw_InitForVulkan failed");
     }

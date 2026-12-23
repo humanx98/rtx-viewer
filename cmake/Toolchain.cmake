@@ -21,9 +21,11 @@ if(WIN32)
             "    & \"<Visual Studio>\\Common7\\Tools\\Launch-VsDevShell.ps1\" -Arch amd64")
     endif()
 
-    # Source and execution character set UTF-8; standard conforming mode.
+    # Source and execution character set UTF-8; standard conforming mode. Targets that catch C++
+    # exceptions coming through C functions set the property RTX_C_FUNCTIONS_THROW.
     target_compile_options(rtx_platform_options INTERFACE
-        /utf-8 /permissive- /Zc:__cplusplus /Zc:preprocessor /EHsc)
+        /utf-8 /permissive- /Zc:__cplusplus /Zc:preprocessor
+        $<IF:$<BOOL:$<TARGET_PROPERTY:RTX_C_FUNCTIONS_THROW>>,/EHs,/EHsc>)
     target_compile_definitions(rtx_platform_options INTERFACE
         NOMINMAX
         NOGDI  # wingdi.h defines macros such as DeviceCapabilities and ERROR

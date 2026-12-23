@@ -1,5 +1,7 @@
 #include "ui/main_window.hpp"
 
+#include "ui/assistant_panel.hpp"
+
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -35,7 +37,11 @@ void MainWindow::buildDockLayout(std::uint32_t dockspaceId) {
     ImGuiID center = 0;
     const ImGuiID right =
         ImGui::DockBuilderSplitNode(dockspaceId, ImGuiDir_Right, 0.25F, nullptr, &center);
+    // The Assistant gets a column of its own between the Viewport and Stats.
+    const ImGuiID assistant =
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.3F, nullptr, &center);
     ImGui::DockBuilderDockWindow(kStatsTitle, right);
+    ImGui::DockBuilderDockWindow(kAssistantTitle, assistant);
     ImGui::DockBuilderDockWindow(kViewportTitle, center);
     ImGui::DockBuilderFinish(dockspaceId);
     layoutBuilt_ = true;

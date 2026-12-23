@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented; live microphone and Linux checks open
 
 **Input**: User description: "Add an Assistant panel with a text chat and push-to-talk voice input that is transcribed on this machine. There are no AI replies yet: the goal is to see how well speech is recognised, Ukrainian with many English technical terms, before a language model is connected."
 
@@ -160,7 +160,7 @@ The user picks where recognition runs (a GPU or the CPU) and the language, and c
   reorder existing text, and MUST NOT be sent automatically.
 - **FR-008**: The panel MUST show the state: microphone starting, recording with time and level,
   loading the model, recognising.
-- **FR-009**: Presses shorter than 0.3 s and recordings without sound MUST be ignored with a hint.
+- **FR-009**: Presses shorter than 0.3 s and recordings without speech (silence, even noise, a click) MUST be ignored with a hint.
 - **FR-010**: Loss of focus, minimising, and the 2 minute limit MUST end the recording; what was
   recorded MUST be recognised.
 - **FR-011**: For every phrase the panel MUST show its length and the recognition time; loading the

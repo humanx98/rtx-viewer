@@ -31,7 +31,8 @@ prompt.
 
 - GCC 14+ or Clang 18+.
 - The Vulkan SDK set up for your shell: `source <sdk>/<version>/setup-env.sh`.
-- System packages (Ubuntu / Debian names):
+- System packages (Ubuntu / Debian names); also `spirv-headers` when the Vulkan headers do not come
+  from the LunarG SDK:
 
 ```bash
 sudo apt install pkg-config libgtk-3-dev xorg-dev libwayland-dev libxkbcommon-dev clang-format clang-tidy
@@ -63,7 +64,8 @@ ctest --preset debug --output-on-failure
 
 On Windows the program is `build\debug\src\rtx-viewer.exe`; every other command is the same.
 
-Use `--preset release` for an optimized build. The unit tests need no GPU or display.
+Use `--preset release` for an optimized build. The unit tests need no GPU, display, microphone or
+speech model.
 
 ## Quality gates
 
@@ -84,6 +86,8 @@ under `third_party/` (git submodules) is exempt.
 | Stats → Viewport → VSync | Limit the frame rate to the display refresh (on by default) |
 | Left-drag in the Viewport | Orbit the camera |
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
+| Assistant → `Enter` or `Send` | Put the text of the input field into the history (`Shift+Enter`: new line) |
+| Assistant → hold `Hold to talk` | Record speech while the button is held; the text is added to the input field |
 | `Ctrl+Q` | Quit |
 
 `rtx-viewer [--backend vulkan-rt|vulkan-rq|hiprt] [--gpu <text>] [--viewport-gpu <text>] [model.obj ...]`
@@ -120,6 +124,40 @@ fail or injects a run-time failure on the 100th GPU frame (fallback checks).
 backend in list order) and
 `RTX_VIEWER_VIEWPORT_SWITCH_TEST=<n>` n viewport device changes before the dump;
 `RTX_VIEWER_LOG_STATS=1` logs every stats refresh (scripted checks).
+
+## Assistant panel
+
+The Assistant panel next to Stats is a text chat with voice input. It does not answer yet: the
+history shows only your own messages and is not saved.
+
+Hold **Hold to talk** while you speak and release it when you are done. The recording is recognised
+on this machine and its text is added to the input field, where you can correct it before sending;
+nothing is sent by itself. Recordings under 0.3 s and recordings without speech are ignored, and a recording ends
+after 120 s or when the window loses the focus. Audio is never stored and never leaves the machine.
+
+Voice input needs a speech model in `models/` (not in git). The panel offers to download
+`ggml-large-v3-turbo-q5_0.bin` (574 MB, from `huggingface.co/ggerganov/whisper.cpp`) with the `curl`
+of the system; Windows includes it, on Linux install the package `curl`. An interrupted download
+continues where it stopped. After that no network is needed. Other
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) models work too: put `ggml-<name>.bin` into
+`models/` and choose it under **Voice settings**. The model is loaded at the first use of the button
+and then stays in the memory of the chosen device; choosing another model or device frees it.
+
+**Voice settings** has the model, the device (the discrete GPU by default, other GPUs, the CPU) and
+the language (Ukrainian by default, English, detection). When the GPU cannot load the model, the CPU
+is used and the panel says so.
+
+Do not compare backends while speech is being recognised on the same GPU: trace times are then up
+to two and a half times longer. Closing the viewer during recognition on the CPU hides the window at
+once; the process ends a few seconds later.
+
+`config/voice_terms.txt` lists terms that recognition should know, one per line; edit it at any
+time, it is read before every phrase. Keep it short: the model reads at most 223 tokens (parts
+of words), and the panel warns when the list is longer.
+
+For scripted checks, `RTX_VIEWER_VOICE_TEST=<file>[;<file>…]` recognises audio files (WAV, MP3,
+FLAC) as if they were spoken and logs the result; the other variables are listed in the
+[contract](specs/008-assistant-panel/contracts/ui.md).
 
 ## HIPRT backend
 

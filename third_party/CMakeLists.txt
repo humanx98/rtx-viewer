@@ -53,6 +53,7 @@ add_subdirectory(nativefiledialog-extended)
 set(_imgui_dir "${CMAKE_CURRENT_SOURCE_DIR}/imgui")
 add_library(rtx_imgui STATIC
     "${_imgui_dir}/imgui.cpp"
+    "${_imgui_dir}/misc/cpp/imgui_stdlib.cpp"
     "${_imgui_dir}/imgui_demo.cpp"
     "${_imgui_dir}/imgui_draw.cpp"
     "${_imgui_dir}/imgui_tables.cpp"
@@ -130,6 +131,57 @@ if(RTX_HAVE_HIPRT)
     endif()
     add_library(hiprt::hiprt ALIAS rtx_hiprt_lib)
 endif()
+
+# --- whisper.cpp with ggml (feature 008, research R1) -----------------------------------------
+# Shared libraries: ggml compiles Vulkan-Hpp with other settings than this project, and the two
+# must not meet in one binary. They are placed next to the viewer.
+block()
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)  # option() respects the variables below
+    set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)  # CMAKE_MSVC_RUNTIME_LIBRARY is respected
+    set(CMAKE_CXX_STANDARD 17)
+    set(BUILD_SHARED_LIBS ON)
+    set(WHISPER_BUILD_IS_DEV OFF)
+    set(WHISPER_BUILD_TESTS OFF)
+    set(WHISPER_BUILD_EXAMPLES OFF)
+    set(WHISPER_ALL_WARNINGS OFF)
+    set(GGML_VULKAN ON)
+    set(GGML_OPENMP OFF)
+    set(GGML_CCACHE OFF)
+    # A fixed instruction set (x64 with AVX2) instead of the one of the build machine. The detection
+    # of ggml also fails with optimised debug flags: it reported AVX-512 on a CPU without it.
+    set(GGML_NATIVE OFF)
+    foreach(_set IN ITEMS SSE42 AVX AVX2 BMI2 FMA F16C)
+        set(GGML_${_set} ON)
+    endforeach()
+    # Optimised in debug builds too: the CPU backend is unusably slow otherwise.
+    if(MSVC)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+        set(CMAKE_C_FLAGS_DEBUG "/O2 /DNDEBUG")
+        set(CMAKE_CXX_FLAGS_DEBUG "/O2 /DNDEBUG")
+    else()
+        set(CMAKE_C_FLAGS_DEBUG "-O3 -DNDEBUG")
+        set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG")
+    endif()
+    add_subdirectory(whisper.cpp EXCLUDE_FROM_ALL)
+endblock()
+set_target_properties(whisper ggml ggml-base ggml-cpu ggml-vulkan PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/src")
+if(MSVC)
+    target_compile_options(whisper PRIVATE /wd4244)  # reported inside standard headers despite /w
+endif()
+add_library(rtx_whisper INTERFACE)
+target_link_libraries(rtx_whisper INTERFACE whisper ggml)
+add_library(whisper::whisper ALIAS rtx_whisper)
+
+# --- miniaudio (microphone capture; loads the audio system of the platform at run time) -------
+add_library(rtx_miniaudio STATIC "${CMAKE_CURRENT_SOURCE_DIR}/miniaudio/miniaudio.c")
+target_include_directories(rtx_miniaudio SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/miniaudio")
+target_compile_definitions(rtx_miniaudio PUBLIC MA_NO_ENCODING MA_NO_GENERATION MA_NO_ENGINE)
+target_link_libraries(rtx_miniaudio PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+if(UNIX)
+    target_link_libraries(rtx_miniaudio PUBLIC m)
+endif()
+add_library(miniaudio::miniaudio ALIAS rtx_miniaudio)
 
 # --- Catch2 v3 --------------------------------------------------------------------------------
 set(CATCH_INSTALL_DOCS OFF CACHE BOOL "" FORCE)

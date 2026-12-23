@@ -15,6 +15,7 @@ namespace {
 
 constexpr const char* kViewportTitle = "Viewport";
 constexpr const char* kStatsTitle = "Stats";
+constexpr ImU32 kPausedColor = IM_COL32(255, 200, 80, 255);
 
 void centeredText(ImVec2 origin, ImVec2 size, const std::string& text, ImU32 color) {
     ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -331,8 +332,29 @@ void MainWindow::drawRendererSection(const UiState& state, UiActions& actions) {
     ImGui::PopID();
 }
 
+void MainWindow::drawPauseButton(const UiState& state, UiActions& actions) {
+    ImGui::BeginDisabled(state.noDeviceMessage.has_value());
+    if (ImGui::Button(state.paused ? "Resume###pause" : "Pause###pause",
+                      ImVec2(ImGui::GetFontSize() * 6.0F, 0.0F))) {
+        actions.requestedPause = !state.paused;
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", state.paused ? "Continues rendering."
+                                             : "Stops rendering; the last frame stays visible.\n"
+                                               "The camera does not move while paused.");
+    }
+    if (state.paused) {
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Text, kPausedColor);
+        ImGui::TextUnformatted("Rendering is paused");
+        ImGui::PopStyleColor();
+    }
+}
+
 void MainWindow::drawStatsPanel(const UiState& state, UiActions& actions, MessageLog& messages) {
     if (ImGui::Begin(kStatsTitle, nullptr, ImGuiWindowFlags_NoCollapse)) {
+        drawPauseButton(state, actions);
         drawRendererSection(state, actions);
         drawViewportSection(state, actions);
         drawFramePathSection(state, actions);

@@ -84,6 +84,7 @@ under `third_party/` (git submodules) is exempt.
 | Stats → Renderer | Pick the renderer backend (Vulkan RT pipeline / Vulkan ray query / HIPRT) and the GPU it runs on |
 | Stats → Viewport | Pick the GPU the window is presented from (the viewport backend is Vulkan only, for now) |
 | Stats → Viewport → VSync | Limit the frame rate to the display refresh (on by default) |
+| Stats → `Pause` / `Resume` | Stop rendering and continue it |
 | Left-drag in the Viewport | Orbit the camera |
 | `W` / `A` / `S` / `D` | Move forward / left / back / right |
 | Assistant → `Enter` or `Send` | Put the text of the input field into the history (`Shift+Enter`: new line) |
@@ -111,6 +112,12 @@ display (present mode FIFO). It is on by default and can be switched at any time
 when you compare backends**: the frame rate is then unlimited (the first available of IMMEDIATE /
 MAILBOX), while with vsync the GPU is idle most of the time, may lower its clocks and then reports
 longer trace times.
+
+**Pause** at the top of the Stats panel stops rendering while you do not need it, so that the GPU is
+almost idle; the button then reads **Resume**. The last frame stays visible, the camera does not move,
+and no trace time or frame rate is shown. Everything else keeps working, including the Assistant.
+A single new frame is rendered when the picture has to change: after resizing the Viewport, opening a
+model or choosing another backend or GPU. The viewer always starts unpaused.
 
 Environment variables: `RTX_VIEWER_VSYNC=1|0` starts with vsync on or off (default: on);
 `RTX_VIEWER_VALIDATION=1|0` forces the Khronos validation layer on or off

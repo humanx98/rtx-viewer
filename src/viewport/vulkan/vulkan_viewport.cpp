@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
@@ -89,6 +90,7 @@ public:
             glfwSetWindowShouldClose(window_, GLFW_TRUE);
         }
     }
+    bool waitEvents(std::chrono::milliseconds timeout) override;
     [[nodiscard]] bool beginFrame() override;
     [[nodiscard]] std::expected<void, core::Error>
     uploadFrame(const render::FrameView& frame) override {
@@ -350,6 +352,13 @@ void VulkanViewport::shutdown() {
         glfwDestroyWindow(window_);
         window_ = nullptr;
     }
+}
+
+bool VulkanViewport::waitEvents(std::chrono::milliseconds timeout) {
+    // GLFW does not tell why the wait ended.
+    const auto start = std::chrono::steady_clock::now();
+    glfwWaitEventsTimeout(std::chrono::duration<double>(timeout).count());
+    return std::chrono::steady_clock::now() - start < timeout;
 }
 
 bool VulkanViewport::beginFrame() {

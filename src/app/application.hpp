@@ -5,6 +5,7 @@
 #include "app/model_loading.hpp"
 #include "assistant/assistant.hpp"
 #include "render/backend_registry.hpp"
+#include "render/render_pause.hpp"
 #include "render/render_stats.hpp"
 #include "render/renderer.hpp"
 #include "render/vulkan_common/vulkan_instance.hpp"
@@ -62,6 +63,10 @@ private:
                         const std::string& text, std::string_view useVerb);
     void frame(float dtSeconds);
     void drawAssistant();
+    // While paused: waits for window events, so that an unchanged window is not redrawn all the
+    // time.
+    void waitWhilePaused();
+    void setPaused(bool paused);
     void beginLoad();
     void startLoad(std::filesystem::path path);
     void pollLoad();
@@ -69,6 +74,8 @@ private:
     void performViewportRebuild();
     // Re-runs the frame-path self-checks and decision for the current renderer / viewport pair.
     void refreshFramePath();
+    // Paused with two frames in flight: shows the frame that was traced last.
+    void presentPendingFrame();
     [[nodiscard]] bool renderOnGpuPath(const render::CameraData& camera, render::Extent2D extent);
     struct SwitchRequest {
         render::BackendId backend;
@@ -99,6 +106,9 @@ private:
     scene::OrbitCamera camera_;
     scene::ObjMeshLoader loader_;
     render::RollingStats stats_;
+    render::RenderPause pause_;
+    // GPU path: the UI was drawn with a shared frame that no semaphore tells the renderer about.
+    bool unsignalledRead_{false};
     ui::MessageLog messages_;
     ui::MainWindow mainWindow_;
     std::unique_ptr<assistant::Assistant> assistant_;

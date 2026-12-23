@@ -50,6 +50,8 @@ public:
                             render::Extent2D extent);
     // After a successful render on the GPU path (pipelined: the frame becomes pending).
     void rendered(const render::FrameSync& sync);
+    // The rendered frame that waits to be presented (pipelined), if any; the caller presents it.
+    [[nodiscard]] std::optional<render::FrameSync> takePending();
     // A render / present failure on the GPU path: drops one level with `failed: <reason>`.
     void onRuntimeFailure(render::Renderer& renderer, viewport::Viewport& viewport,
                           const std::string& reason);

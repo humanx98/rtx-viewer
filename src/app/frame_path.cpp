@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <format>
+#include <utility>
 
 namespace rtx::app {
 
@@ -260,6 +261,10 @@ void FramePathController::rendered(const render::FrameSync& sync) {
     if (sync.pipelined) {
         pending_ = sync;
     }
+}
+
+std::optional<render::FrameSync> FramePathController::takePending() {
+    return std::exchange(pending_, std::nullopt);
 }
 
 void FramePathController::onRuntimeFailure(render::Renderer& renderer, viewport::Viewport& viewport,

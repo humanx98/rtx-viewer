@@ -45,6 +45,7 @@ rtx_set_warnings(rtx_scene)
 add_library(rtx_render_api STATIC
     render/device_selection.cpp
     render/render_stats.cpp
+    render/render_pause.cpp
     render/backend_registry.cpp
     render/frame_path.cpp
 )

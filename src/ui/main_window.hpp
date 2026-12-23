@@ -47,7 +47,8 @@ struct UiState {
     std::span<const render::DeviceCandidate> viewportDevices;
     std::optional<std::uint32_t> activeViewportDevice;
     std::optional<std::string> rebuildingViewportName;
-    bool vsync{true};  // the presentation mode in use
+    bool vsync{true};    // the presentation mode in use
+    bool paused{false};  // rendering is paused; `stats` is not valid then
 
     // Frame path section (feature 005): availability from the self-checks, the checkboxes,
     // the effective configuration; controls are enabled only when idle on the same GPU.
@@ -71,6 +72,7 @@ struct UiActions {
     std::optional<std::uint32_t> requestedViewportDevice;  // a presentable, non-active device
     std::optional<bool> requestedVsync;                    // the VSync checkbox changed
     std::optional<render::InteropUserState> requestedInteropState;  // a checkbox changed
+    std::optional<bool> requestedPause;  // the Pause / Resume button was clicked
 };
 
 class MainWindow {
@@ -84,6 +86,7 @@ public:
 private:
     void drawMenuBar(const UiState& state, UiActions& actions);
     void drawViewportPanel(const UiState& state, UiActions& actions, const DrawFrameFn& drawFrame);
+    static void drawPauseButton(const UiState& state, UiActions& actions);
     void drawRendererSection(const UiState& state, UiActions& actions);
     void drawViewportSection(const UiState& state, UiActions& actions);
     void drawFramePathSection(const UiState& state, UiActions& actions);

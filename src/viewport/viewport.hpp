@@ -32,6 +32,10 @@ public:
     // Asks the window to close; isOpen() returns false from the next event poll on.
     virtual void requestClose() = 0;
 
+    // Waits until a window event arrives, at most `timeout`. Returns true when one arrived. Call it
+    // before beginFrame when the window does not have to be redrawn at once.
+    virtual bool waitEvents(std::chrono::milliseconds timeout) = 0;
+
     // Polls window events and starts a UI frame. Returns false when the frame must be skipped
     // (e.g. minimized window); the caller then just loops. When it returns true, endFrame()
     // must be called for this frame.

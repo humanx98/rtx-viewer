@@ -361,6 +361,7 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         if (state_ == State::RebuildingViewport) {
             performViewportRebuild();
         }
+        waitWhilePaused();
         if (!viewport_->beginFrame()) {
             assistant_->update(false);  // a minimised window ends the recording
             continue;
@@ -381,6 +382,32 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
         ++phases_.frames;
     }
     return exitCode_;
+}
+
+void Application::waitWhilePaused() {
+    auto activity = render::UiActivity::Idle;
+    if (state_ == State::Switching || state_ == State::RebuildingViewport) {
+        activity = render::UiActivity::Busy;
+    } else if (state_ == State::Loading || assistant_->busy() ||
+               assistant_->download().state() == speech::ModelDownload::State::Running) {
+        activity = render::UiActivity::Progress;
+    }
+    const auto timeout = pause_.nextWait(activity);
+    if (timeout > std::chrono::milliseconds::zero() && viewport_->waitEvents(timeout)) {
+        pause_.inputArrived();
+    }
+}
+
+void Application::setPaused(bool paused) {
+    pause_.setPaused(paused);
+    if (paused) {
+        core::logInfo("Rendering paused");
+        return;
+    }
+    core::logInfo("Rendering resumed ({} frames traced while paused)", pause_.framesWhilePaused());
+    // No value from before the pause is mixed into the new averages.
+    stats_ = render::RollingStats{};
+    phases_ = PhaseTimes{};
 }
 
 ui::UiState Application::uiState() const {
@@ -420,6 +447,7 @@ ui::UiState Application::uiState() const {
     state.viewportDevices = viewportDevices_;
     state.activeViewportDevice = viewport_->presentDeviceId();
     state.vsync = viewport_->vsync();
+    state.paused = pause_.paused();
     if (state_ == State::RebuildingViewport && pendingViewportDevice_) {
         for (const render::DeviceCandidate& c : state.viewportDevices) {
             if (c.info.id == *pendingViewportDevice_) {
@@ -446,7 +474,9 @@ void Application::frame(float dtSeconds) {
     pollLoad();
 
     ui::UiState state = uiState();
-    state.stats = stats_.snapshot();
+    if (!pause_.paused()) {
+        state.stats = stats_.snapshot();
+    }
     if (logStats_ && state.stats.valid &&
         (state.stats.avgGpuMs != lastLogged_.avgGpuMs || state.stats.fps != lastLogged_.fps)) {
         lastLogged_ = state.stats;
@@ -468,6 +498,9 @@ void Application::frame(float dtSeconds) {
     }
     if (actions.requestedVsync) {
         viewport_->setVsync(*actions.requestedVsync);
+    }
+    if (actions.requestedPause) {
+        setPaused(*actions.requestedPause);
     }
     if (actions.requestedInteropState && state_ == State::Idle) {
         framePath_.setUserState(*actions.requestedInteropState);
@@ -534,6 +567,8 @@ void Application::frame(float dtSeconds) {
     }
     if (state_ == State::Idle) {
         renderScene(actions, dtSeconds);
+    } else {
+        unsignalledRead_ = true;
     }
 }
 
@@ -682,6 +717,7 @@ void Application::refreshFramePath() {
         viewportDevice != nullptr && render::sameDevice(renderer_->device(), *viewportDevice);
     const std::string key = std::format("{}|{}|{}", renderer_->name(), renderer_->device().name,
                                         viewportDevice != nullptr ? viewportDevice->name : "");
+    pause_.invalidate();  // the viewport loses its frame
     framePath_.refresh(renderer_.get(), *viewport_, render::makeCameraData(camera_, aspectRatio()),
                        sameGpu, key);
     // Required levels (--frame-path gpu, --frame-sync semaphore, --frames-in-flight 2) are
@@ -697,13 +733,28 @@ void Application::refreshFramePath() {
     }
 }
 
+void Application::presentPendingFrame() {
+    const auto pending = framePath_.takePending();
+    if (!pending) {
+        return;
+    }
+    if (auto presented =
+            viewport_->presentSharedFrame(pending->slot, pending->frameNumber, pending->gpuSync);
+        !presented) {
+        framePath_.onRuntimeFailure(*renderer_, *viewport_, presented.error().message);
+        pause_.invalidate();
+        return;
+    }
+    unsignalledRead_ = false;
+}
+
 bool Application::renderOnGpuPath(const render::CameraData& camera, render::Extent2D extent) {
     FramePathController::Plan plan = framePath_.plan(*renderer_, *viewport_, extent);
     if (!plan.onGpu) {
         return false;
     }
     const double renderStart = glfwGetTime();
-    if (!plan.sync.gpuSync) {
+    if (!plan.sync.gpuSync || unsignalledRead_) {
         viewport_->waitForFrameReads();  // the previous read of the slot must be over
     }
     auto result = renderer_->render(camera, extent, &plan.sync);
@@ -721,6 +772,7 @@ bool Application::renderOnGpuPath(const render::CameraData& camera, render::Exte
             return false;
         }
     }
+    unsignalledRead_ = !plan.present.has_value();  // the UI then draws the previous frame again
     const double uploadEnd = glfwGetTime();
     phases_.render += (uploadStart - renderStart) * 1000.0;
     phases_.upload += (uploadEnd - uploadStart) * 1000.0;
@@ -813,22 +865,33 @@ void Application::pollLoad() {
     core::logInfo("Loaded {}: {} vertices, {} triangles (object {})", fileName,
                   object.mesh->positions.size(), object.mesh->triangleCount(), object.id.value);
     camera_.reset(aspectRatio());
+    pause_.invalidate();
 }
 
 void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
     if (!renderer_) {
         return;
     }
-    scene::CameraController::update(camera_, actions.cameraInput, dtSeconds);
+    if (!pause_.paused()) {
+        scene::CameraController::update(camera_, actions.cameraInput, dtSeconds);
+    }
 
     const render::Extent2D extent{.width = actions.viewportContentSize.x,
                                   .height = actions.viewportContentSize.y};
     if (extent.pixelCount() == 0) {
         return;  // collapsed / hidden panel: rendering pauses
     }
+    if (!pause_.takeFrame(extent)) {
+        unsignalledRead_ = true;
+        presentPendingFrame();
+        return;
+    }
 
     const render::CameraData cameraData = render::makeCameraData(camera_, aspectRatio());
     if (renderOnGpuPath(cameraData, extent)) {
+        if (pause_.paused()) {
+            presentPendingFrame();
+        }
         return;
     }
 

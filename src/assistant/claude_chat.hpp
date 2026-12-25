@@ -66,7 +66,8 @@ private:
     void ask();
     [[nodiscard]] std::string withScene();
     void takeCalls();
-    void finishedCall(std::uint64_t message, const std::string& tool, const operations::Step* step);
+    void finishedCall(std::uint64_t message, const std::string& tool,
+                      const mcp::Finished& finished);
     void answered(const claude::Agent::Answered& answer);
     void failed(const claude::Agent::Failed& problem);
     void finish(Reply reply);

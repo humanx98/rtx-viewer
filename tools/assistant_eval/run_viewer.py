@@ -66,7 +66,7 @@ def video_memory(viewer_pid, stop, peak):
 
 
 def run_viewer(args, commands, folder):
-    env = dict(os.environ, RTX_VIEWER_COMMANDS=";".join(commands), RTX_VIEWER_ASSETS=str(folder),
+    env = dict(os.environ, RTX_VIEWER_COMMANDS=";".join(commands), RTX_VIEWER_ASSISTANT="local", RTX_VIEWER_ASSETS=str(folder),
                RTX_VIEWER_DUMP_FRAME=str(folder / "end.ppm"), RTX_VIEWER_EXIT_AFTER_DUMP="1")
     if args.model:
         env["RTX_VIEWER_LLM_MODEL"] = args.model

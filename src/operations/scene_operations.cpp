@@ -1,5 +1,6 @@
 #include "operations/scene_operations.hpp"
 
+#include "core/log.hpp"
 #include "operations/snapshot_file.hpp"
 #include "scene/names.hpp"
 #include "scene/transform.hpp"
@@ -81,6 +82,25 @@ bool isChange(const Outcome& outcome) noexcept {
            std::holds_alternative<InstancePlaced>(outcome);
 }
 
+std::optional<std::string> notInList(const Operation& operation) {
+    if (std::holds_alternative<Undo>(operation)) {
+        return "Undo cannot be in a list, because it reaches back to changes before it.";
+    }
+    if (std::holds_alternative<SaveSnapshot>(operation)) {
+        return "A snapshot cannot be saved in a list: a file cannot be taken back when a later "
+               "entry fails.";
+    }
+    if (const auto* change = std::get_if<ChangeSetting>(&operation);
+        change != nullptr &&
+        (change->setting == Setting::Backend || change->setting == Setting::RendererGpu ||
+         change->setting == Setting::ViewportGpu)) {
+        return std::format("The setting {} cannot be changed in a list, because this takes several "
+                           "frames.",
+                           settingName(change->setting));
+    }
+    return std::nullopt;
+}
+
 MeshSummary summarize(const scene::SceneMesh& mesh) {
     return {.id = mesh.id, .name = mesh.name, .triangles = mesh.geometry->triangleCount()};
 }
@@ -113,7 +133,8 @@ void SceneOperations::submit(Operation operation, Callback done) {
                       .done = [done = std::move(done)](
                                   const std::vector<Step>& steps) { done(steps.front().result); },
                       .steps = {},
-                      .added = {}});
+                      .added = {},
+                      .list = {}});
 }
 
 void SceneOperations::submitBatch(std::vector<Operation> operations, scene::UndoGroup group,
@@ -122,7 +143,23 @@ void SceneOperations::submitBatch(std::vector<Operation> operations, scene::Undo
                       .batch = group,
                       .done = std::move(done),
                       .steps = {},
-                      .added = {}});
+                      .added = {},
+                      .list = {}});
+}
+
+void SceneOperations::submitList(std::vector<Operation> operations, scene::UndoGroup group,
+                                 Observer observer, ListCallback done) {
+    queue_.push_back({.operations = std::move(operations),
+                      .batch = std::nullopt,
+                      .done = {},
+                      .steps = {},
+                      .added = {},
+                      .list = std::make_unique<List>(List{.group = group,
+                                                          .observer = std::move(observer),
+                                                          .done = std::move(done),
+                                                          .models = {},
+                                                          .waiting = 0,
+                                                          .before = {}})});
 }
 
 void SceneOperations::update() {
@@ -134,7 +171,11 @@ void SceneOperations::update() {
                 editor_->beginGroup(*active_->batch);
             }
         }
-        startNext();
+        if (active_->list) {
+            runList();
+        } else {
+            startNext();
+        }
     }
 }
 
@@ -149,18 +190,29 @@ void SceneOperations::startNext() {
         operation = resolveAdd(*add);
     }
     if (const auto* add = std::get_if<AddMesh>(&operation); add != nullptr) {
-        startAdding(*add);
+        auto prepared = prepareAdding(*add);
+        if (auto* loading = std::get_if<Loading>(&prepared); loading != nullptr) {
+            startLoading(std::move(*loading));
+        } else {
+            finish(std::move(std::get<Result>(prepared)));
+        }
         return;
     }
     if (std::holds_alternative<Undo>(operation)) {
         startUndo();
         return;
     }
-    if (const auto* change = std::get_if<ChangeSetting>(&operation); change != nullptr) {
-        startChanging(*change);
+    if (const auto* setting = std::get_if<ChangeSetting>(&operation); setting != nullptr) {
+        if (auto result = change(*setting); result) {
+            finish(std::move(*result));
+        }
         return;
     }
-    finish(std::visit(
+    finish(runNow(operation));
+}
+
+Result SceneOperations::runNow(const Operation& operation) {
+    return std::visit(
         [&]<class T>(const T& other) -> Result {
             if constexpr (std::is_same_v<T, AddMesh> || std::is_same_v<T, AddObject> ||
                           std::is_same_v<T, Undo> || std::is_same_v<T, ChangeSetting>) {
@@ -169,17 +221,26 @@ void SceneOperations::startNext() {
                 return run(other);
             }
         },
-        operation));
+        operation);
+}
+
+std::vector<InstanceSummary> SceneOperations::samePlace(const scene::SceneInstance& added) const {
+    return active_->list ? std::vector<InstanceSummary>{} : summarize(editor_->samePlace(added));
+}
+
+void SceneOperations::noteAdded(const Result& result) {
+    if (!result) {
+        return;
+    }
+    if (const auto* mesh = std::get_if<MeshAdded>(&*result); mesh != nullptr) {
+        active_->added.push_back(mesh->instance.id);
+    } else if (const auto* added = std::get_if<InstanceAdded>(&*result); added != nullptr) {
+        active_->added.push_back(added->instance.id);
+    }
 }
 
 void SceneOperations::finish(Result result) {
-    if (result) {
-        if (const auto* mesh = std::get_if<MeshAdded>(&*result); mesh != nullptr) {
-            active_->added.push_back(mesh->instance.id);
-        } else if (const auto* added = std::get_if<InstanceAdded>(&*result); added != nullptr) {
-            active_->added.push_back(added->instance.id);
-        }
-    }
+    noteAdded(result);
     const bool last = !result || active_->steps.size() == active_->operations.size();
     active_->steps.back().result = std::move(result);
     for (ByHand& change : std::exchange(byHand_, {})) {
@@ -196,6 +257,116 @@ void SceneOperations::finish(Result result) {
     finished->done(finished->steps);
 }
 
+void SceneOperations::runList() {
+    if (active_->operations.size() > kLongestList) {
+        finishList(ListFailure{
+            .entry = {},
+            .error = {.code = core::ErrorCode::InvalidArgument,
+                      .message = std::format("A list can have at most {} entries, not {}.",
+                                             kLongestList, active_->operations.size())}});
+        return;
+    }
+    // Before a model is loaded for nothing.
+    for (std::size_t i = 0; i < active_->operations.size(); ++i) {
+        if (auto reason = notInList(active_->operations[i]); reason) {
+            finishList(ListFailure{.entry = i,
+                                   .error = {.code = core::ErrorCode::InvalidArgument,
+                                             .message = std::move(*reason)}});
+            return;
+        }
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const scene::OrbitCamera camera = viewer_->camera();
+    active_->steps.clear();
+    active_->steps.reserve(active_->operations.size());
+    active_->added.clear();
+    editor_->beginGroup(active_->list->group);
+    editor_->beginTogether();
+    for (std::size_t i = 0; i < active_->operations.size(); ++i) {
+        Step& step = active_->steps.emplace_back(
+            Step{.operation = active_->operations[i], .result = Outcome{}});
+        auto outcome = runEntry(step.operation);
+        if (auto* model = std::get_if<Loading>(&outcome); model != nullptr) {
+            takeBackList(camera);
+            active_->list->waiting = i;
+            startLoading(std::move(*model));
+            return;
+        }
+        step.result = std::move(std::get<Result>(outcome));
+        noteAdded(step.result);
+        if (!step.result) {
+            const core::Error error = step.result.error();
+            takeBackList(camera);
+            finishList(ListFailure{.entry = i, .error = error});
+            return;
+        }
+        if (active_->list->observer) {
+            active_->list->observer(i, step);
+        }
+    }
+    if (auto shown = editor_->commit("list"); !shown) {
+        takeBackList(camera);
+        finishList(
+            ListFailure{.entry = {},
+                        .error = {.code = shown.error().code,
+                                  .message = std::format("The renderer cannot show the result: {}.",
+                                                         shown.error().message)}});
+        return;
+    }
+    editor_->endGroup();
+    const std::chrono::duration<double, std::milli> time = std::chrono::steady_clock::now() - start;
+    core::logInfo("List: {} entries in {:.2f} ms", active_->operations.size(), time.count());
+    finishList(std::nullopt);
+}
+
+std::variant<Result, SceneOperations::Loading> SceneOperations::runEntry(Operation& operation) {
+    resolveReferences(operation);
+    if (const auto* add = std::get_if<AddObject>(&operation); add != nullptr) {
+        operation = resolveAdd(*add);
+    }
+    if (const auto* setting = std::get_if<ChangeSetting>(&operation); setting != nullptr) {
+        // Always at once, see notInList().
+        return change(*setting).value_or(
+            core::makeError(core::ErrorCode::Busy, "This cannot be changed at the moment."));
+    }
+    const auto* add = std::get_if<AddMesh>(&operation);
+    if (add == nullptr) {
+        return runNow(operation);
+    }
+    auto prepared = prepareAdding(*add);
+    auto* loading = std::get_if<Loading>(&prepared);
+    if (loading == nullptr) {
+        return prepared;
+    }
+    const auto& models = active_->list->models;
+    const auto model = std::ranges::find_if(
+        models, [&](const LoadedModel& m) { return scene::sameSource(m.source, loading->source); });
+    if (model != models.end()) {
+        return addLoaded(*loading, model->geometry);
+    }
+    loading->purpose = LoadFor::List;
+    return prepared;
+}
+
+void SceneOperations::takeBackList(const scene::OrbitCamera& camera) {
+    editor_->endGroup();
+    editor_->rollBack();
+    if (viewer_->camera() != camera) {
+        viewer_->setCamera(camera);
+    }
+    for (const SettingValue& before :
+         std::exchange(active_->list->before, {}) | std::views::reverse) {
+        if (const auto applied = viewer_->apply(before); !applied || !*applied) {
+            core::logError("A setting that a failed list had changed could not be set back");
+        }
+    }
+}
+
+void SceneOperations::finishList(std::optional<ListFailure> failure) {
+    const auto finished = std::move(active_);  // the callback may submit more
+    finished->list->done({.steps = std::move(finished->steps), .failure = std::move(failure)});
+}
+
 void SceneOperations::resolveReferences(Operation& operation) const {
     std::visit(
         [&]<class T>(T& any) {
@@ -204,15 +375,14 @@ void SceneOperations::resolveReferences(Operation& operation) const {
                 if (mesh == nullptr) {
                     return;
                 }
-                const auto instances = editor_->scene().instancesOf(mesh->id);
                 for (const scene::InstanceId added : active_->added | std::views::reverse) {
-                    const auto found =
-                        std::ranges::find(instances, added, &scene::SceneInstance::id);
-                    if (found != instances.end()) {
+                    const scene::SceneInstance* found = editor_->scene().find(added);
+                    if (found != nullptr && found->mesh == mesh->id) {
                         any.instance = found->name;
                         return;
                     }
                 }
+                const auto instances = editor_->scene().instancesOf(mesh->id);
                 if (instances.size() == 1) {
                     any.instance = instances.front().name;
                 }
@@ -235,29 +405,41 @@ Operation SceneOperations::resolveAdd(const AddObject& add) const {
     return AddMesh{.model = add.model, .name = add.name};
 }
 
-void SceneOperations::startAdding(const AddMesh& add) {
+void SceneOperations::startLoading(Loading loading) {
+    const scene::MeshSource source = loading.source;
+    loading_ = std::move(loading);
+    startLoading_(source);
+}
+
+std::variant<Result, SceneOperations::Loading>
+SceneOperations::prepareAdding(const AddMesh& add) const {
     const auto model = catalog_.find(add.model);
     if (!model) {
-        finish(std::unexpected(model.error()));
-        return;
+        return Result{std::unexpected(model.error())};
     }
     const scene::MeshSource source = scene::fileSource(model->path);
     if (const scene::SceneMesh* loaded = editor_->findMesh(source); loaded != nullptr) {
-        finish(MeshAlreadyLoaded{.mesh = summarize(*loaded)});
-        return;
+        return Result{MeshAlreadyLoaded{.mesh = summarize(*loaded)}};
     }
     std::string name = scene::nameFromFile(model->path);
     if (add.name) {
         // Checked before the file is read, which can take long.
         auto available = editor_->availableName(*add.name);
         if (!available) {
-            finish(std::unexpected(std::move(available.error())));
-            return;
+            return Result{std::unexpected(std::move(available.error()))};
         }
         name = std::move(*available);
     }
-    loading_ = Loading{.name = std::move(name), .source = source};
-    startLoading_(source);
+    return Loading{.purpose = LoadFor::Adding, .name = std::move(name), .source = source};
+}
+
+Result SceneOperations::addLoaded(const Loading& loading, std::shared_ptr<const scene::Mesh> mesh) {
+    return editor_->addMesh(loading.name, std::move(mesh), loading.source)
+        .transform([&](const scene::AddedMesh& added) -> Outcome {
+            return MeshAdded{.mesh = summarize(added.mesh),
+                             .instance = summarize(added.instance),
+                             .samePlace = samePlace(added.instance)};
+        });
 }
 
 void SceneOperations::startUndo() {
@@ -268,22 +450,40 @@ void SceneOperations::startUndo() {
 
 void SceneOperations::continueUndo(std::optional<Result> result) {
     while (!result) {
-        if (const auto source = editor_->meshToUndo(); source) {
+        const auto source = editor_->meshToUndo();
+        const std::any* before = editor_->outsideToUndo();
+        if (source || before != nullptr) {
+            // These do not wait for the renderer, so it is told now about the changes before.
+            if (auto shown = editor_->commit(); !shown) {
+                result = std::unexpected(std::move(shown.error()));
+                break;
+            }
+        }
+        if (source) {
             // The history cannot change meanwhile: the queue waits.
-            loading_ = Loading{.name = {}, .source = *source};
-            startLoading_(*source);
+            startLoading({.purpose = LoadFor::Undo, .name = {}, .source = *source});
             return;
         }
-        if (const std::any* before = editor_->outsideToUndo(); before != nullptr) {
+        if (before != nullptr) {
             result = undoOutside(*before);
             if (applying_) {
                 return;
             }
             continue;
         }
+        if (!editor_->together() && editor_->undoesSeveral()) {
+            editor_->beginTogether();  // the renderer is told once about all of them
+        }
         result = undo(nullptr);
     }
-    finish(std::move(*result));
+    finishUndo(std::move(*result));
+}
+
+void SceneOperations::finishUndo(Result result) {
+    if (auto shown = editor_->commit(); !shown) {
+        result = std::unexpected(std::move(shown.error()));
+    }
+    finish(std::move(result));
 }
 
 void SceneOperations::modelLoaded(
@@ -293,16 +493,19 @@ void SceneOperations::modelLoaded(
     }
     const Loading finished = std::move(*loading_);
     loading_.reset();
-    if (finished.name) {
-        finish(std::move(mesh)
-                   .and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
-                       return editor_->addMesh(*finished.name, std::move(loaded), finished.source);
-                   })
-                   .transform([&](const scene::AddedMesh& added) -> Outcome {
-                       return MeshAdded{.mesh = summarize(added.mesh),
-                                        .instance = summarize(added.instance),
-                                        .samePlace = summarize(editor_->samePlace(added.instance))};
-                   }));
+    if (finished.purpose == LoadFor::List) {
+        if (mesh) {
+            active_->list->models.push_back(
+                {.source = finished.source, .geometry = std::move(*mesh)});
+        } else {
+            finishList(ListFailure{.entry = active_->list->waiting, .error = mesh.error()});
+        }
+        return;  // update() runs the list again
+    }
+    if (finished.purpose == LoadFor::Adding) {
+        finish(std::move(mesh).and_then([&](std::shared_ptr<const scene::Mesh> loaded) {
+            return addLoaded(finished, std::move(loaded));
+        }));
         return;
     }
     if (!mesh) {
@@ -378,8 +581,7 @@ Result SceneOperations::run(const AddInstance& operation) {
     }
     return editor_->addInstance(*mesh, operation.name)
         .transform([&](const scene::SceneInstance& instance) -> Outcome {
-            return InstanceAdded{.instance = summarize(instance),
-                                 .samePlace = summarize(editor_->samePlace(instance))};
+            return InstanceAdded{.instance = summarize(instance), .samePlace = samePlace(instance)};
         });
 }
 
@@ -454,7 +656,7 @@ std::optional<Result> SceneOperations::undone(scene::UndoneChange change, std::s
     if (!undone_) {
         undone_ = ChangeUndone{
             .what = {}, .changes = 0, .problems = {}, .stepsLeft = 0, .changedSource = {}};
-        lastWhole_.clear();
+        lastWhole_ = 0;
     }
     undone_->stepsLeft = change.stepsLeft;
     if (change.changedSource) {
@@ -462,11 +664,11 @@ std::optional<Result> SceneOperations::undone(scene::UndoneChange change, std::s
     }
     if (!problem.empty()) {
         undone_->problems.push_back(std::move(problem));
-    } else if (!change.partOfWhole || change.what != lastWhole_) {
+    } else if (change.whole == 0 || change.whole != lastWhole_) {
         undone_->what += (undone_->changes == 0 ? "" : ", ") + change.what;
         ++undone_->changes;
     }
-    lastWhole_ = change.partOfWhole ? std::move(change.what) : std::string{};
+    lastWhole_ = change.whole;
     if (change.groupContinues) {
         return std::nullopt;
     }
@@ -536,18 +738,16 @@ void SceneOperations::settingApplied(Viewer::Applied result) {
     }
 }
 
-void SceneOperations::startChanging(const ChangeSetting& operation) {
+std::optional<Result> SceneOperations::change(const ChangeSetting& operation) {
     const SettingsState state = viewer_->settings();
     const SettingInfo info = describeSetting(state, operation.setting);
     const auto choice = findChoice(state, info, operation.value);
     if (!choice) {
-        finish(std::unexpected(choice.error()));
-        return;
+        return std::unexpected(choice.error());
     }
     if (choice->value == info.value) {
-        finish(SettingChanged{
-            .setting = info, .before = info.value, .changed = false, .consequences = {}});
-        return;
+        return SettingChanged{
+            .setting = info, .before = info.value, .changed = false, .consequences = {}};
     }
     Applying change{.before = presentValue(state, choice->apply),
                     .undo = false,
@@ -555,14 +755,17 @@ void SceneOperations::startChanging(const ChangeSetting& operation) {
     const auto applied = viewer_->apply(choice->apply);
     if (!applied) {
         applying_ = std::move(change);
-        return;
+        return std::nullopt;
     }
-    finish(settingChanged(change, *applied));
+    return settingChanged(change, *applied);
 }
 
 Result SceneOperations::settingChanged(const Applying& change, const Viewer::Applied& result) {
     if (!result) {
         return std::unexpected(result.error());
+    }
+    if (active_->list) {
+        active_->list->before.push_back(change.before);
     }
     const SettingsState state = viewer_->settings();
     const SettingValue now = presentValue(state, change.before);

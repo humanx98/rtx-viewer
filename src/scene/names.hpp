@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -32,9 +33,9 @@ namespace rtx::scene {
 [[nodiscard]] std::string uniqueName(const std::string& name,
                                      const std::function<bool(std::string_view)>& taken);
 
-// `base` with the lowest free number: "lucy_1", "lucy_2".
-[[nodiscard]] std::string numberedName(const std::string& base,
-                                       const std::function<bool(std::string_view)>& taken);
+// `base` with the lowest number that is free among `present`: "lucy_1", "lucy_2".
+[[nodiscard]] std::string numberedName(std::string_view base,
+                                       std::span<const std::string_view> present);
 
 // The number of "3"; nothing for any other text.
 [[nodiscard]] std::optional<std::uint32_t> parseNumber(std::string_view text) noexcept;

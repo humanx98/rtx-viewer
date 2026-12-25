@@ -8,6 +8,7 @@
 #include "scene/scene_editor.hpp"
 
 #include <any>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <expected>
@@ -15,7 +16,9 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace rtx::operations {
@@ -27,6 +30,21 @@ struct Step {
     Operation operation;
     Result result;
 };
+
+// The most entries of a list (specs/014-operation-lists/research.md).
+inline constexpr std::size_t kLongestList = 1000;
+
+struct ListFailure {
+    std::optional<std::size_t> entry;  // index; nothing: it is about the whole list
+    core::Error error;
+};
+struct ListResult {
+    std::vector<Step> steps;             // up to the failed one; empty when nothing was run
+    std::optional<ListFailure> failure;  // then nothing of the list remains
+};
+
+// Why `operation` cannot be in a list; nothing: it can.
+[[nodiscard]] std::optional<std::string> notInList(const Operation& operation);
 
 // Runs operations one after the other. Everything that is not chat text belongs here: finding
 // objects and models, checks, results, and one history for scene, camera and settings.
@@ -54,6 +72,14 @@ public:
     }
     // For several batches that are one step for undo.
     void submitBatch(std::vector<Operation> operations, scene::UndoGroup group, BatchCallback done);
+    // Called after every entry of a list that was carried out, with its index, while the scene is
+    // as the entry left it. It can begin again with 0.
+    using Observer = std::function<void(std::size_t, const Step&)>;
+    using ListCallback = std::function<void(const ListResult&)>;
+    // Queues a list, not empty: all of it takes effect at once, or nothing. References are as in
+    // submitBatch(). Models that are missing are loaded before.
+    void submitList(std::vector<Operation> operations, scene::UndoGroup group, Observer observer,
+                    ListCallback done);
     [[nodiscard]] scene::UndoGroup newGroup() noexcept { return editor_->newGroup(); }
 
     // Runs the queue until it is empty or something takes longer. Call it only when the scene
@@ -78,15 +104,30 @@ public:
     [[nodiscard]] const scene::ModelCatalog& catalog() const noexcept { return catalog_; }
 
 private:
+    struct LoadedModel {
+        scene::MeshSource source;
+        std::shared_ptr<const scene::Mesh> geometry;
+    };
+    struct List {
+        scene::UndoGroup group{0};
+        Observer observer;
+        ListCallback done;
+        std::vector<LoadedModel> models;   // loaded for it
+        std::size_t waiting{0};            // the entry that needs the model being loaded
+        std::vector<SettingValue> before;  // of the settings it has changed
+    };
     struct Request {
         std::vector<Operation> operations;
         std::optional<scene::UndoGroup> batch;  // nothing: a single operation
         BatchCallback done;
         std::vector<Step> steps;               // finished
         std::vector<scene::InstanceId> added;  // by a batch, the last one at the end
+        std::unique_ptr<List> list;            // null: not a list
     };
+    enum class LoadFor : std::uint8_t { Adding, Undo, List };
     struct Loading {
-        std::optional<std::string> name;  // of the new mesh; nothing: for undo
+        LoadFor purpose{LoadFor::Adding};
+        std::string name;  // of the new mesh
         scene::MeshSource source;
     };
     struct Applying {
@@ -98,10 +139,25 @@ private:
     // Starts the next operation of `active_`; finish() follows at once or after loading.
     void startNext();
     void finish(Result result);
+    // From the first entry; again when a model has been loaded.
+    void runList();
+    // One entry: its result, or the model that it needs.
+    [[nodiscard]] std::variant<Result, Loading> runEntry(Operation& operation);
+    void takeBackList(const scene::OrbitCamera& camera);
+    void finishList(std::optional<ListFailure> failure);
+    // Others where a new instance is. Not looked for in a list, which normally places it next.
+    [[nodiscard]] std::vector<InstanceSummary> samePlace(const scene::SceneInstance& added) const;
+    // Remembers what the batch has added.
+    void noteAdded(const Result& result);
+    // What neither loads nor waits.
+    [[nodiscard]] Result runNow(const Operation& operation);
     // Replaces what only a batch may write.
     void resolveReferences(Operation& operation) const;
     [[nodiscard]] Operation resolveAdd(const AddObject& add) const;
-    void startAdding(const AddMesh& add);
+    // The result, or what has to be loaded for it.
+    [[nodiscard]] std::variant<Result, Loading> prepareAdding(const AddMesh& add) const;
+    [[nodiscard]] Result addLoaded(const Loading& loading, std::shared_ptr<const scene::Mesh> mesh);
+    void startLoading(Loading loading);
     // At once, or after loading a deleted mesh. Continues until the whole batch is taken back.
     void startUndo();
     // Takes back until there is a result or a mesh has to be loaded.
@@ -115,7 +171,10 @@ private:
     [[nodiscard]] std::optional<Result> settingUndone(const Viewer::Applied& result);
 
     [[nodiscard]] bool undoing() const noexcept;
-    void startChanging(const ChangeSetting& operation);
+    // The end of an undo: tells the renderer what was collected.
+    void finishUndo(Result result);
+    // Nothing: it takes longer.
+    [[nodiscard]] std::optional<Result> change(const ChangeSetting& operation);
     [[nodiscard]] Result settingChanged(const Applying& change, const Viewer::Applied& result);
     // Moves the camera and records it as `what`.
     [[nodiscard]] Result move(std::expected<scene::CameraMove, core::Error> move, std::string what);
@@ -153,7 +212,7 @@ private:
     std::deque<Request> queue_;
     std::unique_ptr<Request> active_;
     std::optional<ChangeUndone> undone_;  // so far, of a batch that is being taken back
-    std::string lastWhole_;               // of UndoneChange::partOfWhole
+    std::uint64_t lastWhole_{0};          // of UndoneChange::whole
     std::optional<Loading> loading_;
     std::optional<Applying> applying_;
     std::optional<std::uint64_t> movement_;  // the step of the last movement by hand

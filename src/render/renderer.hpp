@@ -114,6 +114,9 @@ public:
     // in the order of their ids. All of `instances` are added or none.
     [[nodiscard]] virtual std::expected<void, core::Error>
     addInstances(std::span<const MeshInstance> instances) = 0;
+    // These in place of all present ones; may be empty. For many changes at once.
+    [[nodiscard]] virtual std::expected<void, core::Error>
+    setInstances(std::span<const MeshInstance> instances) = 0;
     [[nodiscard]] virtual std::expected<void, core::Error> removeInstance(scene::InstanceId id) = 0;
     [[nodiscard]] virtual std::expected<void, core::Error>
     setPlacement(scene::InstanceId id, const glm::mat4& placement) = 0;

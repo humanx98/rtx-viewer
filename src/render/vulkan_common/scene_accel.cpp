@@ -373,6 +373,12 @@ std::expected<void, core::Error> SceneAccel::addInstances(std::span<const MeshIn
     return replaceInstances(std::move(all));
 }
 
+std::expected<void, core::Error> SceneAccel::setInstances(std::span<const MeshInstance> instances) {
+    std::vector<MeshInstance> all{instances.begin(), instances.end()};
+    std::ranges::sort(all, {}, &MeshInstance::id);
+    return replaceInstances(std::move(all));
+}
+
 std::expected<void, core::Error> SceneAccel::removeInstance(scene::InstanceId id) {
     std::vector<MeshInstance> rest = instances_;
     if (std::erase_if(rest, [&](const MeshInstance& i) { return i.id == id; }) == 0) {

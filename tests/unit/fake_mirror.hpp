@@ -42,6 +42,16 @@ public:
             }
         });
     }
+    [[nodiscard]] Status setInstances(std::span<const rtx::scene::SceneInstance> all) override {
+        return change("set instances", [&] {
+            instances.clear();
+            for (const auto& instance : all) {
+                CHECK(meshes.contains(instance.mesh));
+                CHECK(instance.visible);
+                instances[instance.id] = {.mesh = instance.mesh, .placement = instance.placement};
+            }
+        });
+    }
     [[nodiscard]] Status removeInstance(rtx::scene::InstanceId id) override {
         return change("remove instance", [&] { CHECK(instances.erase(id) == 1); });
     }

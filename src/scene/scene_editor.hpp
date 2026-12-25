@@ -40,6 +40,8 @@ public:
     [[nodiscard]] virtual Status addMesh(const SceneMesh& mesh) = 0;
     [[nodiscard]] virtual Status removeMesh(MeshId id) = 0;  // with its instances
     [[nodiscard]] virtual Status addInstances(std::span<const SceneInstance> instances) = 0;
+    // These in place of all present ones; may be empty.
+    [[nodiscard]] virtual Status setInstances(std::span<const SceneInstance> instances) = 0;
     [[nodiscard]] virtual Status removeInstance(InstanceId id) = 0;
     [[nodiscard]] virtual Status setPlacement(InstanceId id, const glm::mat4& placement) = 0;
 };
@@ -76,8 +78,9 @@ struct PlacedInstance {
 
 struct UndoneChange {
     std::string what;  // "delete instance lucy_1 (#2)"
-    // The change is one of several with the same `what`, which are one for the user.
-    bool partOfWhole{false};
+    // Changes with the same number are one for the user and have the same `what`; 0: a change of
+    // its own.
+    std::uint64_t whole{0};
     std::size_t stepsLeft{0};
     // Set when a deleted mesh was read again and is no longer what it was.
     std::optional<MeshSource> changedSource;
@@ -169,6 +172,8 @@ public:
     }
     // What the user can take back: a group counts as one.
     [[nodiscard]] std::size_t undoSteps() const noexcept;
+    // Whether undoing the last step takes back more than one change.
+    [[nodiscard]] bool undoesSeveral() const noexcept;
 
     // The changes between these two calls belong together. undo() still takes back one change and
     // tells whether the group goes on.
@@ -177,13 +182,23 @@ public:
     // this description.
     void beginGroup(UndoGroup group, std::string whole = {}) noexcept {
         group_ = group;
-        whole_ = std::move(whole);
+        whole_ = newWhole(std::move(whole));
     }
     [[nodiscard]] UndoGroup newGroup() noexcept { return ++lastGroup_; }
     void endGroup() noexcept {
         group_ = kNoGroup;
-        whole_.clear();
+        whole_ = {};
     }
+
+    // Changes that take effect together or not at all. Between these calls the scene changes, but
+    // the mirror is told nothing; commit() then passes on only the difference. undo() can be used
+    // too, except for a deleted mesh. See specs/014-operation-lists/research.md.
+    void beginTogether();
+    [[nodiscard]] bool together() const noexcept { return together_.has_value(); }
+    // When the mirror fails, everything is as it was at the beginning. With `kind`, such as "list",
+    // the changes are one for the user.
+    std::expected<void, core::Error> commit(std::string_view kind = {});
+    void rollBack();
 
 private:
     static constexpr UndoGroup kNoGroup = 0;
@@ -217,13 +232,33 @@ private:
                      MeshRenamed, Outside>
             change;
         UndoGroup group{kNoGroup};
-        bool partOfWhole{false};
+        std::uint64_t whole{0};
         std::uint64_t number{0};
+    };
+    // A description that several changes share.
+    struct Whole {
+        std::string what;
+        std::uint64_t number{0};
+    };
+    struct Together {
+        Scene before;
+        SceneMirror* mirror;
+        std::size_t kept{0};           // steps of the history from before that are still there
+        std::vector<UndoStep> undone;  // the others, the newest first
     };
     using Status = SceneMirror::Status;
 
+    [[nodiscard]] Whole newWhole(std::string what) noexcept {
+        const std::uint64_t number = what.empty() ? 0 : ++lastWhole_;
+        return {.what = std::move(what), .number = number};
+    }
+    // Tells the mirror what is different from `before`, or nothing when it fails.
+    Status passOn(const Scene& before);
+    void shortenHistory();
     [[nodiscard]] std::optional<ObjectId> lookUp(std::string_view reference) const;
     [[nodiscard]] bool nameTaken(std::string_view name) const;
+    // For an instance that got no name.
+    [[nodiscard]] std::string freeInstanceName(std::string_view mesh) const;
     [[nodiscard]] std::expected<SceneInstance, core::Error> instance(InstanceId id) const;
     // Adds a mesh and its instances to mirror and scene, or nothing.
     Status insert(SceneMesh mesh, const std::vector<SceneInstance>& instances);
@@ -254,7 +289,9 @@ private:
     SceneMirror* mirror_;
     std::deque<UndoStep> history_;  // newest last
     UndoGroup group_{kNoGroup};     // of the changes made now
-    std::string whole_;
+    Whole whole_;
+    std::optional<Together> together_;
+    std::uint64_t lastWhole_{0};
     std::uint64_t lastNumber_{0};
     UndoGroup lastGroup_{kNoGroup};
 };

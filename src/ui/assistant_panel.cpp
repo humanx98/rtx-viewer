@@ -454,8 +454,13 @@ void drawExternalAccess(mcp::ExternalAccess& external) {
         return;
     }
     bool enabled = external.enabled();
-    if (ImGui::Checkbox("May change this scene", &enabled)) {
+    if (ImGui::Checkbox("May look at this scene", &enabled)) {
         external.setEnabled(enabled);
+    }
+    ImGui::SetItemTooltip("Questions about scene, camera and settings, and pictures");
+    bool mayChange = external.mayChange();
+    if (ImGui::Checkbox("May change this scene", &mayChange)) {
+        external.setMayChange(mayChange);
     }
     if (!external.problem().empty()) {
         textErrorWrapped(external.problem());

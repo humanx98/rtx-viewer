@@ -30,6 +30,7 @@ add_executable(rtx_unit_tests
     unit/mcp_tests.cpp
     unit/claude_tests.cpp
     unit/claude_chat_tests.cpp
+    unit/operation_list_tests.cpp
     unit/viewer_control_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE

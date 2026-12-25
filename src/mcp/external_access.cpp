@@ -38,8 +38,16 @@ namespace {
 
 }  // namespace
 
+void ExternalAccess::setMayChange(bool allowed) {
+    if (allowed) {
+        setEnabled(true);
+    }
+    mayChange_ = allowed && enabled();
+}
+
 void ExternalAccess::setEnabled(bool enabled) {
     problem_.clear();
+    mayChange_ = mayChange_ && enabled;
     if (enabled == this->enabled()) {
         return;
     }
@@ -81,11 +89,12 @@ void ExternalAccess::update() {
         if (call == nullptr) {
             return;
         }
-        tools_->run(std::move(call), operations_->newGroup(), [this](const operations::Step* step) {
-            if (step != nullptr) {
-                done_(*step);
-            }
-        });
+        tools_->run(std::move(call), operations_->newGroup(),
+                    mayChange_ ? Access::Change : Access::Read, [this](const Finished& finished) {
+                        if (!finished.steps.empty()) {
+                            done_(finished);
+                        }
+                    });
     }
 }
 

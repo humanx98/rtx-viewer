@@ -30,6 +30,7 @@ public:
     [[nodiscard]] Status addMesh(const scene::SceneMesh& mesh) override;
     [[nodiscard]] Status removeMesh(scene::MeshId id) override;
     [[nodiscard]] Status addInstances(std::span<const scene::SceneInstance> instances) override;
+    [[nodiscard]] Status setInstances(std::span<const scene::SceneInstance> instances) override;
     [[nodiscard]] Status removeInstance(scene::InstanceId id) override;
     [[nodiscard]] Status setPlacement(scene::InstanceId id, const glm::mat4& placement) override;
 

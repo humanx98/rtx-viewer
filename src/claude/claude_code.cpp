@@ -119,7 +119,8 @@ private:
                    Failed{.problem = Problem::NotInstalled,
                           .message =
                               "Claude Code was not found on this computer. Install it from "
-                              "claude.com/claude-code, sign in, and send the message again."});
+                              "claude.com/claude-code, sign in, and send the message again. Or "
+                              "choose the local model below."});
             return;
         }
         std::error_code ec;

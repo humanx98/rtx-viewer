@@ -1,4 +1,5 @@
 #include "assistant/claude_chat.hpp"
+#include "assistant/responder.hpp"
 #include "core/local_http.hpp"
 #include "fake_mirror.hpp"
 #include "fake_viewer.hpp"
@@ -172,6 +173,47 @@ TEST_CASE("A failed operation is told to Claude and shown", "[claude-chat]") {
     REQUIRE(f.replies.size() == 2);
     CHECK(f.replies[0].error);
     CHECK_FALSE(f.replies[1].error);
+}
+
+TEST_CASE("A list is shown shortened and is part of the message", "[claude-chat][list]") {
+    Fixture f;
+    f.send("постав багато");
+    f.call("move", kUp);
+    std::string entries = R"(["describe_object","lucy_1"])";
+    for (int i = 0; i < 50; ++i) {
+        entries += R"(,["add_object","lucy"],["set_position","lucy",0,1,0])";
+    }
+    CHECK(f.call("run_list", R"({"entries":[)" + entries + "]}").contains("lucy_2 to lucy_51"));
+    CHECK(f.call("run_list", R"({"entries":[["add_object","lucy"],["move","horse",0,1,0]]})")
+              .contains("Entry 2 (move)"));
+    f.answer("Є.");
+    REQUIRE(f.replies.size() == 5);
+    const std::string shown = plainText(f.replies[1]);
+    INFO(shown);
+    CHECK(
+        shown.starts_with("List: 100 changes, 1 question\n/add instance lucy\n/position lucy_2 "));
+    CHECK(shown.ends_with("and 92 more"));
+    CHECK(f.replies[2].error);
+    CHECK(plainText(f.replies[2]).ends_with("Nothing of the list was done."));
+    CHECK(plainText(f.replies[3]) == "Looked at: /info lucy_1");
+    CHECK(f.scene.instances().size() == 51);
+
+    std::string undone;
+    f.operations.submit(ops::Undo{}, [&](const auto& result) {
+        undone = std::get<ops::ChangeUndone>(*result).what;
+    });
+    f.operations.update();
+    CHECK(f.scene.instances().size() == 1);
+    CHECK(f.height() == 0.0F);
+    CHECK(undone.contains("list of 100 changes: "));
+    CHECK(undone.size() < 300);
+}
+
+TEST_CASE("Claude is selected at the start", "[claude-chat]") {
+    CHECK(Responder{}.claude);
+    Fixture f;
+    f.chat.update();
+    CHECK(f.agent->questions.empty());  // nothing before the first message
 }
 
 TEST_CASE("Stop keeps what was done and refuses the rest", "[claude-chat]") {

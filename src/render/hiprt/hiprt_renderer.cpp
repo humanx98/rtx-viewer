@@ -193,6 +193,8 @@ public:
     [[nodiscard]] std::expected<void, core::Error> removeMesh(scene::MeshId id) override;
     [[nodiscard]] std::expected<void, core::Error>
     addInstances(std::span<const MeshInstance> instances) override;
+    [[nodiscard]] std::expected<void, core::Error>
+    setInstances(std::span<const MeshInstance> instances) override;
     [[nodiscard]] std::expected<void, core::Error> removeInstance(scene::InstanceId id) override;
     [[nodiscard]] std::expected<void, core::Error>
     setPlacement(scene::InstanceId id, const glm::mat4& placement) override;
@@ -526,6 +528,14 @@ HiprtRenderer::addInstances(std::span<const MeshInstance> instances) {
     RTX_EXPECT_TRY(waitLaunched());
     std::vector<MeshInstance> all = instances_;
     all.insert(all.end(), instances.begin(), instances.end());
+    std::ranges::sort(all, {}, &MeshInstance::id);
+    return replaceInstances(std::move(all));
+}
+
+std::expected<void, core::Error>
+HiprtRenderer::setInstances(std::span<const MeshInstance> instances) {
+    RTX_EXPECT_TRY(waitLaunched());
+    std::vector<MeshInstance> all{instances.begin(), instances.end()};
     std::ranges::sort(all, {}, &MeshInstance::id);
     return replaceInstances(std::move(all));
 }

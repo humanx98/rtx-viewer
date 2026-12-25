@@ -6,6 +6,7 @@
 #include <memory>
 #include <ranges>
 #include <system_error>
+#include <vector>
 
 namespace rtx::scene {
 
@@ -94,15 +95,22 @@ std::string uniqueName(const std::string& name,
     return result;
 }
 
-std::string numberedName(const std::string& base,
-                         const std::function<bool(std::string_view)>& taken) {
-    std::string result;
-    std::uint32_t number = 0;
-    do {
-        ++number;
-        result = std::format("{}_{}", base, number);
-    } while (taken(result));
-    return result;
+std::string numberedName(std::string_view base, std::span<const std::string_view> present) {
+    // Of n names, at least one of the numbers 1 to n + 1 is free.
+    std::vector<bool> taken(present.size() + 2);
+    for (const std::string_view name : present) {
+        if (name.size() < base.size() + 2 || name[base.size()] != '_' ||
+            !sameName(name.substr(0, base.size()), base)) {
+            continue;
+        }
+        const std::string_view end = name.substr(base.size() + 1);
+        if (const auto number = parseNumber(end);
+            number && !end.starts_with('0') && *number < taken.size()) {
+            taken[*number] = true;
+        }
+    }
+    const auto free = std::find(taken.begin() + 1, taken.end(), false);
+    return std::format("{}_{}", base, free - taken.begin());
 }
 
 std::optional<std::uint32_t> parseNumber(std::string_view text) noexcept {

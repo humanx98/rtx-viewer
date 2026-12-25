@@ -460,6 +460,38 @@ Reply describe(const std::vector<operations::Step>& steps,
     return reply;
 }
 
+Reply describe(const mcp::Finished& finished) {
+    constexpr std::size_t kShown = 8;
+    const std::span<const operations::Step> steps = finished.steps;
+    if (!finished.list) {
+        return describe(steps.front());
+    }
+    if (!finished.problem.empty()) {
+        return {.blocks = {std::format("List stopped at entry {}: {}", steps.size(),
+                                       formatCommand(steps.back().operation)),
+                           finished.problem, "Nothing of the list was done."},
+                .error = true};
+    }
+    std::vector<const operations::Step*> changes;
+    for (const operations::Step& step : steps) {
+        if (operations::isChange(*step.result)) {
+            changes.push_back(&step);
+        }
+    }
+    const auto questions = static_cast<std::size_t>(std::ranges::count_if(
+        steps, [](const operations::Step& step) { return operations::onlyReads(step.operation); }));
+    std::string line =
+        std::format("List: {} change{}, {} question{}", changes.size(),
+                    changes.size() == 1 ? "" : "s", questions, questions == 1 ? "" : "s");
+    for (std::size_t i = 0; i < std::min(changes.size(), kShown); ++i) {
+        line += "\n" + formatCommand(changes[i]->operation);
+    }
+    if (changes.size() > kShown) {
+        line += std::format("\nand {} more", changes.size() - kShown);
+    }
+    return text(std::move(line));
+}
+
 Reply describe(Refusal refusal, bool allNamesKnown) {
     std::string line;
     switch (refusal) {

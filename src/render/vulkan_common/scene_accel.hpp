@@ -55,9 +55,11 @@ public:
                                                            const scene::Mesh& mesh);
     // Frees the geometry, after rebuilding the TLAS without the instances of the mesh.
     [[nodiscard]] std::expected<void, core::Error> removeMesh(scene::MeshId id);
-    // These two rebuild the object table and the TLAS.
+    // These three rebuild the object table and the TLAS.
     [[nodiscard]] std::expected<void, core::Error>
     addInstances(std::span<const MeshInstance> instances);
+    [[nodiscard]] std::expected<void, core::Error>
+    setInstances(std::span<const MeshInstance> instances);
     [[nodiscard]] std::expected<void, core::Error> removeInstance(scene::InstanceId id);
     // Builds the TLAS again in place; geometry, object table and buffers stay.
     [[nodiscard]] std::expected<void, core::Error> setPlacement(scene::InstanceId id,

@@ -118,9 +118,9 @@ std::unique_ptr<claude::Agent> createClaude() {
 
 assistant::Responder startResponder() {
     assistant::Responder responder;
-    if (const std::string name = environment("RTX_VIEWER_ASSISTANT"); name == "claude") {
-        responder.claude = true;
-    } else if (!name.empty() && name != "local") {
+    if (const std::string name = environment("RTX_VIEWER_ASSISTANT"); name == "local") {
+        responder.claude = false;
+    } else if (!name.empty() && name != "claude") {
         core::logWarn("RTX_VIEWER_ASSISTANT: '{}' is not local or claude", name);
     }
     if (const std::string model = environment("RTX_VIEWER_CLAUDE_MODEL"); !model.empty()) {
@@ -148,8 +148,12 @@ mcp::ExternalAccess::Config externalAccessConfig() {
     return config;
 }
 
-bool externalAccessWanted() {
-    return environment("RTX_VIEWER_MCP") == "1";
+void allowExternalAccess(mcp::ExternalAccess& access) {
+    if (const std::string wanted = environment("RTX_VIEWER_MCP"); wanted == "1") {
+        access.setMayChange(true);
+    } else if (wanted == "read") {
+        access.setEnabled(true);
+    }
 }
 
 VoiceTest::VoiceTest() : exit_(environment("RTX_VIEWER_VOICE_TEST_EXIT") == "1") {

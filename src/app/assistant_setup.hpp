@@ -34,9 +34,10 @@ createLanguageSetup(std::span<const render::DeviceInfo> gpus);
 // Who answers at the start. Reads RTX_VIEWER_ASSISTANT and RTX_VIEWER_CLAUDE_MODEL.
 [[nodiscard]] assistant::Responder startResponder();
 
-// The server for other sessions. Reads RTX_VIEWER_MCP_PORT; RTX_VIEWER_MCP=1 switches it on.
+// The server for other sessions. Reads RTX_VIEWER_MCP_PORT; RTX_VIEWER_MCP=1 lets them change
+// the scene, RTX_VIEWER_MCP=read only look at it.
 [[nodiscard]] mcp::ExternalAccess::Config externalAccessConfig();
-[[nodiscard]] bool externalAccessWanted();
+void allowExternalAccess(mcp::ExternalAccess& access);
 
 // Debug aid: RTX_VIEWER_VOICE_TEST=<file>[;<file>...] recognises audio files one after the other as
 // if they had been spoken and logs the results; RTX_VIEWER_VOICE_TEST_EXIT=1 then closes the

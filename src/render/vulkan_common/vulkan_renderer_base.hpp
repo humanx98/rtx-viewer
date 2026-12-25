@@ -29,6 +29,8 @@ public:
     [[nodiscard]] std::expected<void, core::Error> removeMesh(scene::MeshId id) final;
     [[nodiscard]] std::expected<void, core::Error>
     addInstances(std::span<const MeshInstance> instances) final;
+    [[nodiscard]] std::expected<void, core::Error>
+    setInstances(std::span<const MeshInstance> instances) final;
     [[nodiscard]] std::expected<void, core::Error> removeInstance(scene::InstanceId id) final;
     [[nodiscard]] std::expected<void, core::Error> setPlacement(scene::InstanceId id,
                                                                 const glm::mat4& placement) final;

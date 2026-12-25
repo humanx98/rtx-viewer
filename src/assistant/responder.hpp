@@ -8,7 +8,7 @@ namespace rtx::assistant {
 
 // Who answers the messages that are not commands.
 struct Responder {
-    bool claude{false};  // false: the local model
+    bool claude{true};  // false: the local model
     // Short names always mean the newest model of their kind.
     std::vector<std::string> claudeModels{"haiku", "sonnet", "opus"};
     std::size_t claudeModel{0};

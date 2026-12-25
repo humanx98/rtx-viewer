@@ -20,8 +20,8 @@ public:
         std::uint16_t port{47391};
         std::filesystem::path keyFile;  // made when it is missing
     };
-    // Every operation of a session, after it.
-    using Done = std::function<void(const operations::Step&)>;
+    // Every call of a session that ran an operation, after it.
+    using Done = std::function<void(const Finished&)>;
 
     // The references must outlive this object.
     ExternalAccess(operations::SceneOperations& operations, SceneTools& tools, Config config,
@@ -29,8 +29,13 @@ public:
         : operations_(&operations), tools_(&tools), config_(std::move(config)),
           done_(std::move(done)) {}
 
+    // The server: sessions may look at the scene. Switching it off also takes back the permission
+    // to change.
     void setEnabled(bool enabled);
     [[nodiscard]] bool enabled() const noexcept { return server_ != nullptr; }
+    // Whether they may also change something. Switches the server on when it is needed.
+    void setMayChange(bool allowed);
+    [[nodiscard]] bool mayChange() const noexcept { return mayChange_ && enabled(); }
     // Why it could not be switched on; empty: no problem.
     [[nodiscard]] const std::string& problem() const noexcept { return problem_; }
     [[nodiscard]] std::string address() const;
@@ -45,6 +50,7 @@ private:
     Config config_;
     Done done_;
     std::string problem_;
+    bool mayChange_{false};
     std::unique_ptr<Server> server_;
 };
 

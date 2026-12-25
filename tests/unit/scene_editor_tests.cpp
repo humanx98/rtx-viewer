@@ -97,10 +97,12 @@ TEST_CASE("A name that is taken gets the next free number", "[names]") {
 }
 
 TEST_CASE("Instances get the lowest free number", "[names]") {
-    const std::vector<std::string> used{"lucy_1", "lucy_3"};
-    const auto taken = [&](std::string_view n) { return std::ranges::contains(used, n); };
-    CHECK(numberedName("lucy", taken) == "lucy_2");
-    CHECK(numberedName("cube", taken) == "cube_1");
+    const std::vector<std::string_view> present{"lucy_1",  "LUCY_3",     "lucy",  "lucy_02",
+                                                "lucy_2x", "lucy_99999", "lucy_", "cube_2"};
+    CHECK(numberedName("lucy", present) == "lucy_2");
+    CHECK(numberedName("cube", present) == "cube_1");
+    CHECK(numberedName("lucy", {}) == "lucy_1");
+    CHECK(numberedName("lucy", std::vector<std::string_view>{"lucy_1", "lucy_2"}) == "lucy_3");
 }
 
 TEST_CASE("A mesh is added with its first instance", "[editor]") {

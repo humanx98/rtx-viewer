@@ -16,7 +16,8 @@ namespace rtx::assistant {
 namespace {
 
 constexpr std::size_t kLongestMessage = 4000;  // characters
-constexpr std::size_t kLongestScene = 6000;    // bytes that are sent without being asked for
+constexpr std::size_t kShownLooks = 10;
+constexpr std::size_t kLongestScene = 6000;  // bytes that are sent without being asked for
 
 template <class... Fs>
 struct Overloaded : Fs... {
@@ -112,8 +113,11 @@ void ClaudeChat::finish(Reply reply) {
     retrying_ = false;
     if (!looks_.empty()) {
         std::string line = "Looked at: ";
-        for (std::size_t i = 0; i < looks_.size(); ++i) {
+        for (std::size_t i = 0; i < std::min(looks_.size(), kShownLooks); ++i) {
             line += (i == 0 ? "" : ", ") + looks_[i];
+        }
+        if (looks_.size() > kShownLooks) {
+            line += std::format(" and {} more", looks_.size() - kShownLooks);
         }
         looks_.clear();
         answer_(plain(std::move(line)));
@@ -205,14 +209,15 @@ void ClaudeChat::takeCalls() {
         retrying_ = false;
         ++running_;
         const std::string tool = call->tool().name;
-        tools_->run(std::move(call), group_, [this, tool, message = number_](const auto* step) {
-            finishedCall(message, tool, step);
-        });
+        tools_->run(std::move(call), group_, mcp::Access::Change,
+                    [this, tool, message = number_](const mcp::Finished& finished) {
+                        finishedCall(message, tool, finished);
+                    });
     }
 }
 
 void ClaudeChat::finishedCall(std::uint64_t message, const std::string& tool,
-                              const operations::Step* step) {
+                              const mcp::Finished& finished) {
     const bool present = busy() && message == number_;
     if (present) {
         --running_;
@@ -220,21 +225,28 @@ void ClaudeChat::finishedCall(std::uint64_t message, const std::string& tool,
             state_ = State::Thinking;
         }
     }
-    if (step != nullptr && !operations::onlyReads(step->operation)) {
-        if (present && step->result && operations::isChange(*step->result)) {
+    const auto look = [&](std::string what) {
+        if (present && !std::ranges::contains(looks_, what)) {
+            looks_.push_back(std::move(what));
+        }
+    };
+    if (tool == mcp::kSnapshotTool) {
+        look("a snapshot");
+    }
+    bool changing = !finished.problem.empty();
+    for (const operations::Step& step : finished.steps) {
+        if (operations::onlyReads(step.operation)) {
+            look(formatCommand(step.operation));
+            continue;
+        }
+        changing = true;
+        if (present && finished.problem.empty() && step.result &&
+            operations::isChange(*step.result)) {
             ++changes_;
         }
-        answer_(describe(*step));
-    } else if (present) {
-        std::string look;
-        if (tool == mcp::kSnapshotTool) {
-            look = "a snapshot";
-        } else if (step != nullptr) {
-            look = formatCommand(step->operation);
-        }
-        if (!look.empty() && !std::ranges::contains(looks_, look)) {
-            looks_.push_back(std::move(look));
-        }
+    }
+    if (changing) {
+        answer_(describe(finished));
     }
 }
 

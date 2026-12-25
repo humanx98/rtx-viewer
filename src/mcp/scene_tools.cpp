@@ -1,6 +1,7 @@
 #include "mcp/scene_tools.hpp"
 
 #include "core/path_text.hpp"
+#include "scene/names.hpp"
 #include "scene/transform.hpp"
 
 #include <algorithm>
@@ -210,6 +211,22 @@ constexpr std::array kTools = {
                        "the user wants a file; to look at the scene use take_snapshot.",
         .parameters =
             R"({"type":"object","properties":{"name":{"type":"string"}},"additionalProperties":false})"},
+    ToolInfo{
+        .name = kListTool,
+        .title = "Run a list",
+        .description =
+            "Carries out many operations and questions in one call, in their order, all at once "
+            "or, when one fails, none. Each entry is the name of a tool and its values in the "
+            "order of its parameters: "
+            "[[\"add_object\",\"cube\"],[\"set_position\",\"cube\",-3,0,1],"
+            "[\"describe_object\",\"lucy_1\"]]. After add_object, the name of its mesh means the "
+            "new "
+            "instance, so no names are needed to place it. An answer shows things as they are at "
+            "its entry, but arrives only at the end: ask in one list and change in the next when "
+            "you need numbers first. At most 1000 entries. Not possible in a list: undo, "
+            "take_snapshot, save_snapshot, run_list, and changing backend, gpu or viewport-gpu.",
+        .parameters =
+            R"({"type":"object","properties":{"entries":{"type":"array","minItems":1,"maxItems":1000,"items":{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}}},"required":["entries"],"additionalProperties":false})"},
     ToolInfo{.name = "undo",
              .title = "Undo",
              .description = "Takes back what the present message has changed so far; when that is "
@@ -477,6 +494,164 @@ private:
     return std::nullopt;
 }
 
+// --- Lists ---
+
+constexpr std::size_t kLongestAnswers = 50'000;  // characters; Claude Code cuts longer results
+constexpr std::size_t kMostNotes = 20;
+constexpr std::string_view kMayOnlyLook =
+    "This session may look at the scene but not change it. The user can allow it with 'May change "
+    "this scene' in the Assistant panel of the viewer. Nothing was done.";
+
+// The answer to a list, built while it runs.
+class ListAnswer {
+public:
+    // Entries before it, when the list began again, are forgotten.
+    void add(std::size_t entry, std::string_view tool, std::size_t skip, const ops::Step& step,
+             const scene::Scene& scene) {
+        if (entry == 0) {
+            *this = {};
+        }
+        ++entries_;
+        const ops::Outcome& outcome = *step.result;
+        if (!ops::onlyReads(step.operation)) {
+            addChange(entry, tool, step.operation, outcome);
+            return;
+        }
+        // After the first one that is too long all are left out, so that the rest can be asked for
+        // in one piece.
+        if (leftOut_.empty()) {
+            const std::string answer = std::holds_alternative<ops::ListScene>(step.operation)
+                                           ? describeScene(scene, skip)
+                                           : describeOutcome(outcome, scene);
+            if (answers_.size() + answer.size() <= kLongestAnswers) {
+                answers_ += std::format(R"({}{{"entry":{},"answer":{}}})",
+                                        answers_.empty() ? "" : ",", entry + 1, answer);
+                return;
+            }
+        }
+        leftOut_.push_back(count(entry + 1));
+    }
+
+    [[nodiscard]] std::string text() const {
+        Object result{{"entries", count(entries_)}};
+        if (!done_.empty()) {
+            Object done;
+            for (const auto& [tool, times] : done_) {
+                done.emplace_back(tool, count(times));
+            }
+            result.emplace_back("done", Value{std::move(done)});
+        }
+        if (!chosen_.empty()) {
+            Object chosen;
+            for (const auto& [mesh, instances] : chosen_) {
+                chosen.emplace_back(mesh, joined(instances));
+            }
+            result.emplace_back("names_chosen", Value{std::move(chosen)});
+        }
+        if (!notes_.empty()) {
+            result.emplace_back("notes", Value{notes_});
+        }
+        if (!leftOut_.empty()) {
+            result.emplace_back("answers_left_out", Value{leftOut_});
+        }
+        std::string text = json::format(Value{std::move(result)});
+        if (!answers_.empty()) {
+            text.pop_back();
+            text += R"(,"answers":[)" + answers_ + "]}";
+        }
+        return text;
+    }
+
+private:
+    void addChange(std::size_t entry, std::string_view tool, const ops::Operation& operation,
+                   const ops::Outcome& outcome) {
+        const auto done =
+            std::ranges::find(done_, tool, &std::pair<std::string, std::size_t>::first);
+        if (done == done_.end()) {
+            done_.emplace_back(tool, 1);
+        } else {
+            ++done->second;
+        }
+        if (const auto* mesh = std::get_if<ops::MeshAdded>(&outcome); mesh != nullptr) {
+            choose(mesh->mesh.name, mesh->instance.name);
+        } else if (const auto* added = std::get_if<ops::InstanceAdded>(&outcome);
+                   added != nullptr) {
+            if (const auto& add = std::get<ops::AddInstance>(operation); !add.name) {
+                choose(add.mesh, added->instance.name);
+            }
+        }
+        if (!ops::isChange(outcome)) {
+            note(entry, "nothing to change, it was so already");
+        }
+        if (const auto* placed = std::get_if<ops::InstancePlaced>(&outcome);
+            placed != nullptr && placed->skewRemoved) {
+            note(entry, "the skew of the matrix was removed");
+        }
+        if (const auto* setting = std::get_if<ops::SettingChanged>(&outcome); setting != nullptr) {
+            for (const ops::SettingInfo& other : setting->consequences) {
+                note(entry, std::format("because of it, {} is now {}",
+                                        ops::settingName(other.setting), other.value));
+            }
+        }
+        if (const auto* moved = std::get_if<ops::CameraMoved>(&outcome); moved != nullptr) {
+            if (moved->pitchLimited) {
+                note(entry, "89 degrees up or down is the limit");
+            }
+            if (moved->targetMoved) {
+                note(entry, "the camera was put at its target and looks in the same direction");
+            }
+            if (moved->hidden) {
+                note(entry, std::format("{} is hidden", *moved->hidden));
+            }
+        }
+    }
+    void choose(const std::string& mesh, const std::string& instance) {
+        auto found = std::ranges::find(chosen_, mesh,
+                                       &std::pair<std::string, std::vector<std::string>>::first);
+        if (found == chosen_.end()) {
+            found = chosen_.insert(chosen_.end(), {mesh, {}});
+        }
+        found->second.push_back(instance);
+    }
+    void note(std::size_t entry, std::string_view what) {
+        if (notes_.size() < kMostNotes) {
+            notes_.push_back(mcp::text(std::format("entry {}: {}", entry + 1, what)));
+        } else if (notes_.size() == kMostNotes) {
+            notes_.push_back(mcp::text("and more"));
+        }
+    }
+    // "cube_2", "cube_3", "cube_4" as "cube_2 to cube_4".
+    [[nodiscard]] static Value joined(const std::vector<std::string>& names) {
+        const auto number = [](std::string_view name) {
+            return scene::parseNumber(name.substr(name.rfind('_') + 1));
+        };
+        const auto follows = [&](std::string_view a, std::string_view b) {
+            const auto first = number(a);
+            const auto second = number(b);
+            return first && second && *second == *first + 1 &&
+                   a.substr(0, a.rfind('_')) == b.substr(0, b.rfind('_'));
+        };
+        Array result;
+        for (std::size_t i = 0; i < names.size();) {
+            std::size_t last = i;
+            while (last + 1 < names.size() && follows(names[last], names[last + 1])) {
+                ++last;
+            }
+            result.push_back(
+                mcp::text(last == i ? names[i] : std::format("{} to {}", names[i], names[last])));
+            i = last + 1;
+        }
+        return Value{std::move(result)};
+    }
+
+    std::size_t entries_{0};
+    std::vector<std::pair<std::string, std::size_t>> done_;                 // by tool
+    std::vector<std::pair<std::string, std::vector<std::string>>> chosen_;  // by mesh
+    Array notes_;
+    std::string answers_;
+    Array leftOut_;
+};
+
 template <class... Fs>
 struct Overloaded : Fs... {
     using Fs::operator()...;
@@ -546,6 +721,50 @@ std::expected<ops::Operation, std::string> parseCall(const ToolCall& call) {
         return std::unexpected(in.problem());
     }
     return operation;
+}
+
+std::expected<ToolCall, std::string> parseEntry(const Value& entry) {
+    const Array* const values = entry.array();
+    if (values == nullptr || values->empty() || values->front().string() == nullptr) {
+        return std::unexpected(
+            R"(an entry is a list that begins with the name of a tool: ["move","lucy_1",0,1,0])");
+    }
+    const std::string& name = *values->front().string();
+    const std::span<const ToolInfo> all = sceneTools();
+    const auto tool = std::ranges::find(all, name, &ToolInfo::name);
+    if (tool == all.end()) {
+        return std::unexpected(std::format("There is no tool '{}'", name));
+    }
+    if (name == kSnapshotTool || name == kListTool) {
+        return std::unexpected(std::format("{} cannot be in a list; call it on its own", name));
+    }
+    const auto schema = json::parse(tool->parameters);
+    const Value* const properties = schema ? schema->find("properties") : nullptr;
+    Object arguments;
+    std::string expected;
+    std::size_t next = 1;
+    if (properties != nullptr && properties->object() != nullptr) {
+        for (const auto& [parameter, description] : *properties->object()) {
+            expected += (expected.empty() ? "" : ", ") + parameter;
+            if (next >= values->size()) {
+                continue;
+            }
+            const Value* const type = description.find("type");
+            if (type != nullptr && type->string() != nullptr && *type->string() == "array") {
+                const auto rest = values->begin() + static_cast<std::ptrdiff_t>(next);
+                arguments.emplace_back(parameter, Value{Array(rest, values->end())});
+                next = values->size();
+            } else {
+                arguments.emplace_back(parameter, (*values)[next++]);
+            }
+        }
+    }
+    if (next < values->size()) {
+        return std::unexpected(expected.empty()
+                                   ? std::format("{} takes no values", name)
+                                   : std::format("too many values; {} takes: {}", name, expected));
+    }
+    return ToolCall{.name = name, .arguments = Value{std::move(arguments)}};
 }
 
 std::string describeScene(const scene::Scene& scene, std::size_t skip) {
@@ -706,7 +925,11 @@ std::string describeOutcome(const ops::Outcome& outcome, const scene::Scene& sce
         outcome);
 }
 
-void SceneTools::run(std::shared_ptr<Call> call, scene::UndoGroup group, Done done) {
+void SceneTools::run(std::shared_ptr<Call> call, scene::UndoGroup group, Access access, Done done) {
+    if (call->tool().name == kListTool) {
+        runList(std::move(call), group, access, std::move(done));
+        return;
+    }
     if (call->tool().name == kSnapshotTool) {
         snapshots_.push_back({.call = std::move(call), .done = std::move(done)});
         return;
@@ -714,11 +937,16 @@ void SceneTools::run(std::shared_ptr<Call> call, scene::UndoGroup group, Done do
     auto operation = parseCall(call->tool());
     if (!operation) {
         call->answer({.text = std::move(operation.error()), .png = {}, .error = true});
-        done(nullptr);
+        done({});
+        return;
+    }
+    if (access == Access::Read && !ops::onlyReads(*operation)) {
+        call->answer({.text = std::string{kMayOnlyLook}, .png = {}, .error = true});
+        done({});
         return;
     }
     if (!call->begin()) {
-        done(nullptr);
+        done({});
         return;
     }
     operations_->submitBatch(
@@ -735,7 +963,78 @@ void SceneTools::run(std::shared_ptr<Call> call, scene::UndoGroup group, Done do
                 call->answer(
                     {.text = describeOutcome(*step.result, operations_->scene()), .png = {}});
             }
-            done(&step);
+            done({.steps = steps, .list = false, .problem = {}});
+        });
+}
+
+void SceneTools::runList(std::shared_ptr<Call> call, scene::UndoGroup group, Access access,
+                         Done done) {
+    const auto refuse = [&](std::string why) {
+        call->answer({.text = std::move(why), .png = {}, .error = true});
+        done({});
+    };
+    const Value* const entries = call->tool().arguments.find("entries");
+    if (entries == nullptr || entries->array() == nullptr || entries->array()->empty()) {
+        refuse("'entries' has to be a list with at least one entry. Nothing was done.");
+        return;
+    }
+    const auto failed = [](std::size_t entry, std::string_view tool, std::string_view why) {
+        return std::format("Entry {}{} failed: {}{} Nothing of the list was done.", entry + 1,
+                           tool.empty() ? "" : std::format(" ({})", tool), why,
+                           why.ends_with('.') ? "" : ".");
+    };
+    struct Entry {
+        std::string tool;
+        std::size_t skip{0};
+    };
+    std::vector<Entry> known;
+    std::vector<ops::Operation> operations;
+    for (const Value& entry : *entries->array()) {
+        const std::size_t number = known.size();
+        auto single = parseEntry(entry);
+        if (!single) {
+            refuse(failed(number, {}, single.error()));
+            return;
+        }
+        auto operation = parseCall(*single);
+        if (!operation) {
+            refuse(failed(number, single->name, operation.error()));
+            return;
+        }
+        if (access == Access::Read && !ops::onlyReads(*operation)) {
+            refuse(std::format("Entry {} ({}) would change something. {}", number + 1, single->name,
+                               kMayOnlyLook));
+            return;
+        }
+        operations.push_back(std::move(*operation));
+        known.push_back({.tool = single->name, .skip = skipOf(*single)});
+    }
+    if (!call->begin()) {
+        done({});
+        return;
+    }
+    const auto answer = std::make_shared<ListAnswer>();
+    const auto tools = std::make_shared<const std::vector<Entry>>(std::move(known));
+    operations_->submitList(
+        std::move(operations), group,
+        [this, answer, tools](std::size_t entry, const ops::Step& step) {
+            answer->add(entry, (*tools)[entry].tool, (*tools)[entry].skip, step,
+                        operations_->scene());
+        },
+        [call = std::move(call), done = std::move(done), answer, tools,
+         failed](const ops::ListResult& result) {
+            if (!result.failure) {
+                call->answer({.text = answer->text(), .png = {}});
+                done({.steps = result.steps, .list = true, .problem = {}});
+                return;
+            }
+            const auto& [entry, error] = *result.failure;
+            call->answer(
+                {.text = entry ? failed(*entry, (*tools)[*entry].tool, error.message)
+                               : std::format("{} Nothing of the list was done.", error.message),
+                 .png = {},
+                 .error = true});
+            done({.steps = result.steps, .list = true, .problem = error.message});
         });
 }
 
@@ -749,7 +1048,7 @@ void SceneTools::update() {
                 snapshot ? std::move(*snapshot)
                          : ToolResult{.text = snapshot.error().message, .png = {}, .error = true});
         }
-        next.done(nullptr);
+        next.done({});
     }
 }
 

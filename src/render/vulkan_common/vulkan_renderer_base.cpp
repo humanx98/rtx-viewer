@@ -102,6 +102,12 @@ VulkanRendererBase::addInstances(std::span<const MeshInstance> instances) {
     return accel_.addInstances(instances);
 }
 
+std::expected<void, core::Error>
+VulkanRendererBase::setInstances(std::span<const MeshInstance> instances) {
+    RTX_VK_TRY(waitSubmitted());
+    return accel_.setInstances(instances);
+}
+
 std::expected<void, core::Error> VulkanRendererBase::removeInstance(scene::InstanceId id) {
     RTX_VK_TRY(waitSubmitted());
     return accel_.removeInstance(id);

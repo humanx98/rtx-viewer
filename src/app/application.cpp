@@ -647,16 +647,15 @@ void Application::setUpOperations() {
         std::make_unique<assistant::ClaudeChat>(*operations_, *sceneTools_, createClaude(), answer);
     responder_ = startResponder();
     externalAccess_ = std::make_unique<mcp::ExternalAccess>(
-        *operations_, *sceneTools_, externalAccessConfig(), [answer](const operations::Step& step) {
-            assistant::Reply reply = assistant::describe(step);
+        *operations_, *sceneTools_, externalAccessConfig(),
+        [answer](const mcp::Finished& finished) {
+            assistant::Reply reply = assistant::describe(finished);
             reply.blocks.insert(reply.blocks.begin(), "From another Claude Code session:");
             answer(std::move(reply));
         });
-    if (externalAccessWanted()) {
-        externalAccess_->setEnabled(true);
-        if (!externalAccess_->problem().empty()) {
-            addStartupMessage(externalAccess_->problem());
-        }
+    allowExternalAccess(*externalAccess_);
+    if (!externalAccess_->problem().empty()) {
+        addStartupMessage(externalAccess_->problem());
     }
     assistant_->onSentence([this](std::string_view text) -> std::optional<std::string> {
         if (responder_.claude) {

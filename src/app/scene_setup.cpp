@@ -80,6 +80,16 @@ RendererMirror::addInstances(std::span<const scene::SceneInstance> instances) {
         [&] { return (*renderer_)->addInstances(renderInstances(instances)); });
 }
 
+RendererMirror::Status
+RendererMirror::setInstances(std::span<const scene::SceneInstance> instances) {
+    pause_->invalidate();
+    if (*renderer_ == nullptr) {
+        return {};
+    }
+    return timed(std::format("set all {} instance(s)", instances.size()),
+                 [&] { return (*renderer_)->setInstances(renderInstances(instances)); });
+}
+
 RendererMirror::Status RendererMirror::removeInstance(scene::InstanceId id) {
     pause_->invalidate();
     if (*renderer_ == nullptr) {

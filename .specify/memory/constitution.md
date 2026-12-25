@@ -224,9 +224,9 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
   Voice input MUST stay optional: writing works without a microphone and without a speech model.
 - Text commands (messages that start with `/`) MUST work without any AI model. A command is only a
   way to write an operation: logic that another caller would need too belongs to the operation.
-- Ordinary sentences MAY be turned into scene operations by a language model on the user's machine, which
-  is the default; their text then MUST NOT leave it. Claude is an alternative under the rules of Principle
-  X. The local model only proposes: its answer is data that is checked like a command of the
+- Ordinary sentences go to the one that is selected in the panel: Claude, which is selected at the start, under
+  the rules of Principle X, or a language model on the user's machine; their text then MUST NOT leave it. The viewer
+  MUST NOT change the selection by itself, also when Claude cannot answer. The local model only proposes: its answer is data that is checked like a command of the
   user, and it reaches the scene only through the scene operations. The chat MUST show what was
   understood as text commands, and everything one message did MUST be one step of undo.
 - The process of the language model MUST be started by the viewer without a window, only when a message
@@ -259,11 +259,12 @@ who only compares backends, and a private microphone recording must stay private
   that can be loaded by name, and new pictures of the viewport in the folder `snapshots/`.
 - An operation that writes a file MUST NOT be able to write outside its folder, whatever name it is given, and
   MUST NOT overwrite a file. This holds for every caller.
-- The server MUST be off until the user switches it on or chooses Claude. It MUST listen on the loopback
+- The server MUST be off until the user switches it on or sends a message to Claude. Other sessions MUST be able to
+  change something only when the user has allowed that too, not just reading. It MUST listen on the loopback
   address only, MUST require a random key, and MUST refuse requests from web pages (`Origin`) and for
   another `Host`. Keys MUST NOT be written to a file under version control or to the log.
-- Claude MAY answer the Assistant, only after the user has chosen it. The panel MUST then say that messages,
-  scene data and pictures leave the computer. Everything else MUST keep working without Claude, without
+- Claude MAY answer the Assistant while it is selected. The panel MUST then say that messages, scene data and pictures
+  leave the computer. Before the user sends a message, nothing may be sent and Claude Code MUST NOT be started. Everything else MUST keep working without Claude, without
   Claude Code and without a network.
 - Claude MUST be reached only by running the Claude Code that the user has installed and signed in to,
   unmodified. The viewer MUST NOT install it, perform or imitate its sign-in, read or store its credentials,
@@ -276,7 +277,9 @@ who only compares backends, and a private microphone recording must stay private
 - For the process, the rules of Principle IX for the process of the language model apply: no window, only
   while a message is worked on, and never longer than the viewer.
 - Everything one message to Claude changed MUST be one step of undo, and the chat MUST show the changes as
-  text commands, as with the local model.
+  text commands, as with the local model; of a long list the number and the first ones are enough.
+- Several operations MAY be given in one call. They MUST be the same operations as the single tools, take effect
+  together between two frames, and leave nothing behind when one of them fails.
 
 Rationale: a small local model understands single commands; requests with context need a stronger one. The
 owner pays for Claude already, so it must not cost anything more, and a model that reads untrusted names and
@@ -347,7 +350,12 @@ pictures must not be able to do anything but use the viewer.
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.6.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-23
+**Version**: 2.7.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-25
+
+Amendment 2.7.0 (2026-12-25): Principle IX selects Claude at the start instead of the local model; Principle X says that
+nothing is sent before the first message, separates reading from changing for other sessions, and allows lists of
+operations that take effect together or not at all. Rationale: the owner uses Claude for nearly everything, and
+a request for 100 pairs of objects took about 400 calls. Existing code needs no migration.
 
 Amendment 2.6.0 (2026-12-23): Principle V brings the camera and the settings into the operations and demands one
 history for undo; Principle IX allows sending speech at once when the user switches it on; Principle X

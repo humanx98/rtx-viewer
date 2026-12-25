@@ -175,6 +175,11 @@ FLAC) as if they were spoken and logs the result; the other variables are listed
 
 ### Sentences
 
+Messages without `/` go to Claude or to a local model; choose under the input field. **Claude** is selected at every
+start. Nothing is sent before your first message, the viewer never switches by itself, and commands with `/` need neither.
+
+### The local model
+
 Write or dictate in Ukrainian what should happen, for example «Додай чайник і підніми його на 0,5». A
 language model turns the sentence into commands for scene, camera and settings, the viewer checks and runs them, and the chat shows
 every command with its result. One `/undo` takes back everything one sentence did.
@@ -209,19 +214,23 @@ Do not compare backends while the model is thinking on the same GPU: trace times
 
 ### Claude
 
-Under the input field you choose who answers messages without `/`: the **local model** (the default) or
-**Claude**. Claude sees positions, sizes and snapshots, does several steps, answers questions and remembers the
-conversation:
+Claude sees positions, sizes and snapshots, does several steps, answers questions and remembers the conversation:
 
 - "Додай ще один куб, постав його праворуч від першого впритул і поверни на 45 градусів", then "Підніми його ще трохи"
 - "Зроби куб такої ж висоти, як Люсі", "Яка матриця в Люсі?", "Подивись на сцену і скажи, що ти бачиш"
+- "Постав 100 пар: Люсі стоїть на кубі, сіткою 10 на 10, щоб пари не торкалися одна одної, і покажи всю сцену"
+
+For many objects Claude sends one list of up to 1000 changes and questions. The viewer runs all of it between two frames, or, when
+one entry fails, none of it. The chat shows the first commands of a long list and how many there were.
 
 Every change is shown as the command that does the same; one `/undo` takes back everything that one message changed.
-**Stop** ends the work at once and keeps what was done. A message takes about 2 to 6 seconds.
+**Stop** ends the work at once and keeps what was done. A message takes about 2 to 6 seconds; one that writes hundreds of
+changes takes about half a minute.
 
 **What you need**: [Claude Code](https://claude.com/claude-code) installed and signed in with your Claude subscription (run
 `claude` in a terminal and use `/login`). The viewer runs this program for each message. It never asks for,
-sees or stores your login or a key.
+sees or stores your login or a key. When the program is missing or not signed in, the answer says what to do; you can also
+choose the local model.
 
 **What leaves the computer**: with Claude, your messages, the scene data (names, positions, sizes) and the snapshots are
 sent to Anthropic, and Claude Code keeps the conversations in your user folder. With the local model nothing is sent.
@@ -238,25 +247,28 @@ other MCP servers, and none of your settings, hooks or plugins of Claude Code. T
 message, with **Stop** and with the viewer, also when the viewer crashes.
 
 **Claude settings** has the model (Haiku is the default; Sonnet and Opus use more of your limits), a new
-conversation, and another check of the login. Environment variables: `RTX_VIEWER_ASSISTANT=claude`,
+conversation, and another check of the login. Environment variables: `RTX_VIEWER_ASSISTANT=local` (start with the local model),
 `RTX_VIEWER_CLAUDE_MODEL=<name>`, `RTX_VIEWER_CLAUDE=<path of the program>`.
 
 ### Other Claude Code sessions
 
-The scene can also be changed from a Claude Code session of your own, in a terminal, through the MCP server of the viewer. It
-is off at every start.
+A Claude Code session of your own, in a terminal, can also look at the scene and change it, through the MCP server of the
+viewer. It is off at every start.
 
-1. Open **Other Claude Code sessions** in the panel and switch on **May change this scene**.
+1. Open **Other Claude Code sessions** in the panel and switch on **May look at this scene**, for questions and
+   snapshots only, or **May change this scene**, which includes looking.
 2. Press **Copy the command**, run it once in a terminal, and start a new session with `claude`.
 3. Write, for example, "Постав Люсі на куб у вʼювері і зроби знімок".
 
-The viewer has to be open with the switch on. The changes appear in the chat, and each is one step for `/undo`. The
+The viewer has to be open with the switch on. The changes appear in the chat, and each call is one step for `/undo`, also a
+list with hundreds of changes. Switching off **May change this scene** leaves looking on; switch off the other one to stop the server. The
 server listens on `127.0.0.1` only, and refuses web pages and everybody without the key. The key is in the copied command and in
 `.cache/mcp_key`, which git ignores; do not share it. For a new one switch the server off, delete the file, switch it
-on, and run `claude mcp remove --scope user rtx-viewer` before the new command. `RTX_VIEWER_MCP=1` switches the server on at
-the start; `RTX_VIEWER_MCP_PORT` changes the port (47391).
+on, and run `claude mcp remove --scope user rtx-viewer` before the new command. `RTX_VIEWER_MCP=1` switches both on at
+the start, `RTX_VIEWER_MCP=read` only looking; `RTX_VIEWER_MCP_PORT` changes the port (47391).
 
-The tools are in the [contract](specs/012-claude-assistant/contracts/mcp-tools.md).
+The tools are in the [contract](specs/012-claude-assistant/contracts/mcp-tools.md), and lists, `run_list`, in
+[their own](specs/014-operation-lists/contracts/run-list.md).
 
 ## Scene commands
 

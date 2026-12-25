@@ -121,12 +121,13 @@ makes the measurement itself part of the backend contract.
   of its instances. On every backend an instance MUST cost only its entry in the top-level structure.
 - Scene operations MUST be a layer of its own with structured arguments and structured results,
   independent of who asks for them. The user reaches them by writing or talking to the Assistant
-  (Principle IX). The UI MUST NOT have an object list panel, a gizmo or numeric edit fields.
+  (Principle IX), and opening, clearing, undo, the fixed views and snapshots also with buttons. The UI MUST NOT have an
+  object list panel, a gizmo or numeric edit fields.
 - Every change of the scene MUST go through that layer, so that undo and the active renderer never
   disagree with the scene. An edit of the instance matrix, hiding and showing MUST NOT rebuild geometry on any
   backend.
 - The camera and the settings of the viewer (pause, VSync, backend, GPUs, frame path) MUST be readable and
-  changeable through the same layer. Mouse, keyboard and the controls of the Stats panel stay; both ways MUST
+  changeable through the same layer. Mouse, keyboard and the Controls of the UI stay; both ways MUST
   show the same state. There MUST be one history for undo: it takes back the last thing the user changed, whether
   scene, camera or setting. A setting that is unavailable MUST be reported with the reason.
 - On load, the mesh's axis-aligned bounding box MUST be computed on the CPU and the initial
@@ -218,8 +219,8 @@ hardware are kept thin and behind interfaces so that the testable surface stays 
 
 ### IX. Assistant and Local Speech
 
-- The Assistant panel is the place where the user talks or writes to the viewer, and the only place
-  where the scene is edited. Everything else, opening a model file, moving the camera and changing the settings
+- The Assistant (the Chat of the UI) is the place where the user talks or writes to the viewer, and the only place
+  where objects are edited. Everything else, opening a model file, moving the camera and changing the settings
   included, MUST work without it.
   Voice input MUST stay optional: writing works without a microphone and without a speech model.
 - Text commands (messages that start with `/`) MUST work without any AI model. A command is only a
@@ -277,7 +278,8 @@ who only compares backends, and a private microphone recording must stay private
 - For the process, the rules of Principle IX for the process of the language model apply: no window, only
   while a message is worked on, and never longer than the viewer.
 - Everything one message to Claude changed MUST be one step of undo, and the chat MUST show the changes as
-  text commands, as with the local model; of a long list the number and the first ones are enough.
+  text commands, as with the local model; of a long list the number and the first ones are enough. When the
+  answer is complete, they MAY be folded under the number of changes, one click away.
 - Several operations MAY be given in one call. They MUST be the same operations as the single tools, take effect
   together between two frames, and leave nothing behind when one of them fails.
 
@@ -295,8 +297,8 @@ pictures must not be able to do anything but use the viewer.
   kept in small, dedicated places (a source file or CMake module per concern) behind a common
   interface, and operating system headers MUST NOT be included from shared headers.
 - Window and input: GLFW. UI: Dear ImGui docking branch with `imgui_impl_glfw` and
-  `imgui_impl_vulkan`. The Viewport image is presented as an ImGui texture inside a dockable
-  panel; camera input is processed only while the viewport panel is hovered or focused.
+  `imgui_impl_vulkan`. The picture fills the window and the UI floats over it; input over the
+  UI MUST NOT move the camera. Appearance MUST be separate from logic, so that the UI library can be replaced.
 - Math: glm, compiled with `GLM_FORCE_RADIANS` and `GLM_FORCE_DEPTH_ZERO_TO_ONE`.
 - Vulkan: Vulkan-Hpp headers from the SDK, VulkanMemoryAllocator for all device memory
   (memory imported from the other side of the GPU frame path is bound directly).
@@ -350,7 +352,12 @@ pictures must not be able to do anything but use the viewer.
 - Every plan and code review MUST check compliance with the Core Principles. Complexity that
   violates a principle MUST be justified in writing or removed.
 
-**Version**: 2.7.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-25
+**Version**: 2.8.0 | **Ratified**: 2026-11-06 | **Last Amended**: 2026-12-25
+
+Amendment 2.8.0 (2026-12-25): the picture fills the window instead of a dockable panel; Principles V and IX allow
+buttons for opening, clearing, undo, fixed views and snapshots besides the Assistant; Principle X allows the commands of a
+finished answer to be folded. Rationale: the owner wants a clearer UI in which the chat and ordinary clicking are two modes
+of one panel. Existing code outside `src/ui` and `src/app` needs no migration.
 
 Amendment 2.7.0 (2026-12-25): Principle IX selects Claude at the start instead of the local model; Principle X says that
 nothing is sent before the first message, separates reading from changing for other sessions, and allows lists of

@@ -33,6 +33,7 @@ file(GLOB _shared_headers
     "${_src}/claude/*.hpp"
     "${_src}/assistant/*.hpp"
     "${_src}/ui/*.hpp"
+    "${_src}/ui/imgui/*.hpp"
     "${_src}/app/*.hpp"
 )
 

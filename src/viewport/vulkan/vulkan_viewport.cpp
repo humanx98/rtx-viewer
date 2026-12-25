@@ -10,9 +10,9 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,8 +38,9 @@ using render::DeviceCandidate;
 using render::vulkan_common::check;
 using render::vulkan_common::VulkanInstance;
 
-constexpr int kDefaultWidth = 1600;
-constexpr int kDefaultHeight = 900;
+constexpr std::uint32_t kDefaultWidth = 1600;
+constexpr std::uint32_t kDefaultHeight = 900;
+constexpr std::uint32_t kLargestSide = 16384;
 constexpr const char* kCannotPresent = "Cannot present to the window";
 
 // Vsync at startup: on unless RTX_VIEWER_VSYNC=0.
@@ -57,15 +58,48 @@ constexpr const char* kCannotPresent = "Cannot present to the window";
     return false;
 }
 
-// The default font of ImGui has no Cyrillic. Glyphs are loaded on demand, so no ranges are given.
-void loadUiFont(ImGuiIO& io) {
-    constexpr float kFontSize = 16.0F;
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(RTX_UI_FONT_FILE, ec) ||
-        io.Fonts->AddFontFromFileTTF(RTX_UI_FONT_FILE, kFontSize) == nullptr) {
-        core::logWarn("Cannot load the UI font {}; Ukrainian text will not be readable",
-                      RTX_UI_FONT_FILE);
+// Reads all of `text` as a number.
+template <class T>
+[[nodiscard]] bool readNumber(std::string_view text, T& value) {
+    const char* const begin = text.data();
+    const char* const end = begin + text.size();
+    const auto [stop, error] = std::from_chars(begin, end, value);
+    return error == std::errc{} && stop == end;
+}
+
+// RTX_VIEWER_WINDOW=<width>x<height> in pixels.
+[[nodiscard]] vk::Extent2D windowSizeRequested() {
+    vk::Extent2D size{kDefaultWidth, kDefaultHeight};
+    if (const char* env = std::getenv("RTX_VIEWER_WINDOW"); env != nullptr) {
+        const std::string_view text{env};
+        const std::size_t cross = text.find('x');
+        vk::Extent2D wanted;
+        if (cross != std::string_view::npos && readNumber(text.substr(0, cross), wanted.width) &&
+            readNumber(text.substr(cross + 1), wanted.height) && wanted.width > 0 &&
+            wanted.height > 0 && wanted.width <= kLargestSide && wanted.height <= kLargestSide) {
+            size = wanted;
+        } else {
+            core::logWarn("RTX_VIEWER_WINDOW: '{}' is not <width>x<height>", text);
+        }
     }
+    return size;
+}
+
+// RTX_VIEWER_UI_SCALE instead of the scaling of the display.
+[[nodiscard]] std::optional<float> uiScaleRequested() {
+    constexpr float kSmallest = 0.5F;
+    constexpr float kLargest = 4.0F;
+    const char* env = std::getenv("RTX_VIEWER_UI_SCALE");
+    if (env == nullptr) {
+        return std::nullopt;
+    }
+    float scale = 0.0F;
+    if (readNumber(std::string_view{env}, scale) && scale >= kSmallest && scale <= kLargest) {
+        return scale;
+    }
+    core::logWarn("RTX_VIEWER_UI_SCALE: '{}' is not a number from {} to {}", env, kSmallest,
+                  kLargest);
+    return std::nullopt;
 }
 
 // The persistent half of the viewport (window, surface, ImGui context) plus the rebuildable
@@ -104,6 +138,9 @@ public:
         frameBegun_ = false;
         ImGui::Render();
         return present_.endFrame();
+    }
+    [[nodiscard]] float uiScale() const override {
+        return uiScale_ ? *uiScale_ : ImGui_ImplGlfw_GetContentScaleForWindow(window_);
     }
     [[nodiscard]] std::string_view presentDeviceName() const override {
         return present_.deviceName();
@@ -164,7 +201,8 @@ private:
     GLFWwindow* window_{nullptr};
     vk::SurfaceKHR surface_;
     bool preferSrgb_{false};
-    bool vsync_{true};  // the user's choice; kept when the device changes
+    bool vsync_{true};              // the user's choice; kept when the device changes
+    std::optional<float> uiScale_;  // instead of that of the display
     bool imguiContext_{false};
     bool frameBegun_{false};
 
@@ -242,10 +280,13 @@ VulkanViewport::init(const VulkanInstance& instance,
     instance_ = &instance;
     preferSrgb_ = preferSrgbRequested();
     vsync_ = vsyncRequested();
+    uiScale_ = uiScaleRequested();
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-    window_ = glfwCreateWindow(kDefaultWidth, kDefaultHeight, "rtx-viewer", nullptr, nullptr);
+    const vk::Extent2D size = windowSizeRequested();
+    window_ = glfwCreateWindow(static_cast<int>(size.width), static_cast<int>(size.height),
+                               "rtx-viewer", nullptr, nullptr);
     if (window_ == nullptr) {
         return core::makeError(core::ErrorCode::Vulkan, "glfwCreateWindow failed");
     }
@@ -284,16 +325,13 @@ VulkanViewport::init(const VulkanInstance& instance,
                                "No Vulkan device can present to the window: " + reasons);
     }
 
-    // ImGui context and the GLFW backend live as long as the window; the Vulkan backend of
-    // ImGui belongs to the PresentDevice.
+    // Font and style belong to the UI. ImGui context and the GLFW backend live as long as the
+    // window; the Vulkan backend of ImGui belongs to the PresentDevice.
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.IniFilename = nullptr;  // the dock layout is rebuilt on every start
-    ImGui::StyleColorsDark();
-    loadUiFont(io);
+    io.IniFilename = nullptr;  // nothing of the UI is remembered
     if (!ImGui_ImplGlfw_InitForVulkan(window_, true)) {
         return core::makeError(core::ErrorCode::Vulkan, "ImGui_ImplGlfw_InitForVulkan failed");
     }

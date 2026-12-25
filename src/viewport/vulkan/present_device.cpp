@@ -7,6 +7,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <vector>
 
 namespace rtx::viewport::vulkan {
@@ -15,6 +16,9 @@ using render::vulkan_common::check;
 using render::vulkan_common::unwrap;
 
 namespace {
+
+// #0e0f12, where there is no picture.
+constexpr std::array kWindowColor{14.0F / 255.0F, 15.0F / 255.0F, 18.0F / 255.0F, 1.0F};
 
 void imguiCheckResult(VkResult err) {
     if (err != VK_SUCCESS) {
@@ -406,14 +410,10 @@ std::expected<void, core::Error> PresentDevice::endFrame() {
     cmd.pipelineBarrier2(vk::DependencyInfo{{}, {}, {}, toColor}, dl_);
 
     const vk::RenderingAttachmentInfo colorAttachment{
-        swapchain_.imageView(imageIndex_),
-        vk::ImageLayout::eColorAttachmentOptimal,
-        vk::ResolveModeFlagBits::eNone,
-        {},
-        vk::ImageLayout::eUndefined,
-        vk::AttachmentLoadOp::eClear,
-        vk::AttachmentStoreOp::eStore,
-        vk::ClearValue{vk::ClearColorValue{std::array{0.06F, 0.06F, 0.06F, 1.0F}}}};
+        swapchain_.imageView(imageIndex_), vk::ImageLayout::eColorAttachmentOptimal,
+        vk::ResolveModeFlagBits::eNone,    {},
+        vk::ImageLayout::eUndefined,       vk::AttachmentLoadOp::eClear,
+        vk::AttachmentStoreOp::eStore,     vk::ClearValue{vk::ClearColorValue{kWindowColor}}};
     const vk::RenderingInfo renderingInfo{
         {}, vk::Rect2D{{0, 0}, swapchain_.extent()}, 1, 0, colorAttachment};
     cmd.beginRendering(renderingInfo, dl_);

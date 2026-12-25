@@ -36,7 +36,9 @@ struct OrbitCamera {
     [[nodiscard]] glm::vec3 right() const;    // unit vector perpendicular to forward and up
     [[nodiscard]] glm::mat4 view() const;
     // Perspective projection for Vulkan (depth 0..1, Y flipped so that NDC y=-1 is the top row).
-    [[nodiscard]] glm::mat4 projection(float aspect) const;
+    // `shift` moves the picture sideways without turning the camera, like a shift lens: the target
+    // is then at NDC x = shift (specs/015-viewer-ui/research.md, R1).
+    [[nodiscard]] glm::mat4 projection(float aspect, float shift = 0.0F) const;
 
     [[nodiscard]] bool operator==(const OrbitCamera&) const noexcept = default;
 };

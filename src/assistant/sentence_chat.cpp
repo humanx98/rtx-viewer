@@ -141,10 +141,21 @@ void SentenceChat::answered(const language::LanguageModel::Answered& answer) {
     }
     enter(State::Running);
     const std::vector<operations::Operation> all = wanted;
-    operations_->submitBatch(std::move(wanted),
-                             [this, all](const std::vector<operations::Step>& steps) {
-                                 finish(describe(steps, std::span{all}.subspan(steps.size())));
-                             });
+    // An undo in it reaches back to changes before it.
+    const bool undoes = std::ranges::any_of(wanted, [](const operations::Operation& operation) {
+        return std::holds_alternative<operations::Undo>(operation);
+    });
+    const scene::UndoGroup group = operations_->newGroup();
+    operations_->submitBatch(
+        std::move(wanted), group,
+        [this, all, group, undoes](const std::vector<operations::Step>& steps) {
+            Reply reply = describe(steps, std::span{all}.subspan(steps.size()));
+            if (const std::size_t count = operations::countChanges(steps); count > 0) {
+                reply.changes =
+                    Changes{.count = count, .mark = undoes ? 0 : operations_->newestChange(group)};
+            }
+            finish(std::move(reply));
+        });
 }
 
 }  // namespace rtx::assistant

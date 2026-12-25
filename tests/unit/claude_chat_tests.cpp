@@ -135,6 +135,12 @@ TEST_CASE("Claude changes the scene and answers", "[claude-chat]") {
     CHECK(shown.starts_with("/move lucy_1 0 0.5 0"));
     CHECK(plainText(f.replies[2]).contains("/list, a snapshot"));
     CHECK(plainText(f.replies[3]) == "Люсі тепер вища.");
+    CHECK(f.replies[0].detail);
+    CHECK(f.replies[0].turn == f.replies[3].turn);
+    CHECK_FALSE(f.replies[3].detail);
+    REQUIRE(f.replies[3].changes);
+    CHECK(f.replies[3].changes->count == 2);
+    CHECK(f.replies[3].changes->mark == f.operations.newestChange());
 
     // One step for undo.
     f.operations.submit(ops::Undo{}, [](const auto&) {});

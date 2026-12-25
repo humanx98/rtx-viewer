@@ -170,6 +170,13 @@ public:
     [[nodiscard]] bool isNewest(std::uint64_t step) const noexcept {
         return !history_.empty() && history_.back().number == step;
     }
+    // The number of the newest step; 0: there is nothing to undo.
+    [[nodiscard]] std::uint64_t newestStep() const noexcept {
+        return history_.empty() ? 0 : history_.back().number;
+    }
+    // The same, when undoing the last step takes back everything that was recorded in `group`;
+    // otherwise 0.
+    [[nodiscard]] std::uint64_t newestStepOf(UndoGroup group) const noexcept;
     // What the user can take back: a group counts as one.
     [[nodiscard]] std::size_t undoSteps() const noexcept;
     // Whether undoing the last step takes back more than one change.
@@ -294,6 +301,7 @@ private:
     std::uint64_t lastWhole_{0};
     std::uint64_t lastNumber_{0};
     UndoGroup lastGroup_{kNoGroup};
+    UndoGroup newestForgotten_{kNoGroup};  // of the groups that the history has dropped
 };
 
 // "lucy (#1)"

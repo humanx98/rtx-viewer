@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -42,6 +43,9 @@ struct ListResult {
     std::vector<Step> steps;             // up to the failed one; empty when nothing was run
     std::optional<ListFailure> failure;  // then nothing of the list remains
 };
+
+// How many of the steps have changed something.
+[[nodiscard]] std::size_t countChanges(std::span<const Step> steps);
 
 // Why `operation` cannot be in a list; nothing: it can.
 [[nodiscard]] std::optional<std::string> notInList(const Operation& operation);
@@ -81,6 +85,13 @@ public:
     void submitList(std::vector<Operation> operations, scene::UndoGroup group, Observer observer,
                     ListCallback done);
     [[nodiscard]] scene::UndoGroup newGroup() noexcept { return editor_->newGroup(); }
+
+    // A number for the change that undo takes back next; 0: there is none.
+    [[nodiscard]] std::uint64_t newestChange() const noexcept { return editor_->newestStep(); }
+    // The same when one undo takes back all changes of `group`; otherwise 0.
+    [[nodiscard]] std::uint64_t newestChange(scene::UndoGroup group) const noexcept {
+        return editor_->newestStepOf(group);
+    }
 
     // Runs the queue until it is empty or something takes longer. Call it only when the scene
     // may change (no other loading, no switch of the backend).

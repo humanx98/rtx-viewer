@@ -168,8 +168,6 @@ rtx_embed_shaders(TARGET rtx_viewport_vulkan SHADERS
     "${RTX_SHADER_DIR}/viewport/present_frame.vert"
     "${RTX_SHADER_DIR}/viewport/present_frame.frag"
 )
-target_compile_definitions(rtx_viewport_vulkan PRIVATE
-    "RTX_UI_FONT_FILE=\"${RTX_THIRD_PARTY_DIR}/imgui/misc/fonts/Roboto-Medium.ttf\"")
 rtx_set_warnings(rtx_viewport_vulkan)
 
 # --- speech interfaces and logic (pure CPU; no speech or audio library) -----------------------
@@ -260,15 +258,30 @@ target_link_libraries(rtx_assistant PUBLIC
     rtx_speech rtx_language rtx_operations rtx_mcp rtx_claude)
 rtx_set_warnings(rtx_assistant)
 
-# --- UI (Dear ImGui panels) -------------------------------------------------------------------
-add_library(rtx_ui STATIC
-    ui/main_window.cpp
-    ui/assistant_panel.cpp
+# --- UI logic: what is where, messages, what the chat folds (pure CPU; no UI library) -----------
+add_library(rtx_ui_logic STATIC
+    ui/layout.cpp
     ui/messages.cpp
+    ui/chat_view.cpp
 )
+target_include_directories(rtx_ui_logic PUBLIC "${RTX_SRC_DIR}")
+target_link_libraries(rtx_ui_logic PUBLIC rtx_assistant)
+rtx_set_warnings(rtx_ui_logic)
+
+# --- UI drawn with Dear ImGui -------------------------------------------------------------------
+add_library(rtx_ui STATIC
+    ui/imgui/theme.cpp
+    ui/imgui/widgets.cpp
+    ui/imgui/chat_panel.cpp
+    ui/imgui/controls_panel.cpp
+    ui/imgui/voice_section.cpp
+    ui/imgui/main_window.cpp
+)
+target_compile_definitions(rtx_ui PRIVATE
+    "RTX_UI_FONT_FILE=\"${RTX_THIRD_PARTY_DIR}/imgui/misc/fonts/Roboto-Medium.ttf\"")
 target_include_directories(rtx_ui PUBLIC "${RTX_SRC_DIR}")
 target_link_libraries(rtx_ui
-    PUBLIC rtx_scene rtx_render_api rtx_assistant
+    PUBLIC rtx_scene rtx_render_api rtx_ui_logic
     PRIVATE imgui::imgui)
 rtx_set_warnings(rtx_ui)
 

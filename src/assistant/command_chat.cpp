@@ -22,11 +22,14 @@ void CommandChat::run(std::string_view text) {
         return;
     }
     auto& sceneCommand = std::get<SceneCommand>(*command);
-    operations_->submit(
-        std::move(sceneCommand.operation),
-        [answer = answer_, view = sceneCommand.view](const operations::Result& result) {
-            answer(result ? describe(*result, view) : failure(result.error().message));
-        });
+    operations_->submit(std::move(sceneCommand.operation), [this, view = sceneCommand.view](
+                                                               const operations::Result& result) {
+        Reply reply = result ? describe(*result, view) : failure(result.error().message);
+        if (result && operations::isChange(*result)) {
+            reply.changes = Changes{.count = 1, .mark = operations_->newestChange()};
+        }
+        answer_(std::move(reply));
+    });
 }
 
 }  // namespace rtx::assistant

@@ -82,6 +82,11 @@ bool isChange(const Outcome& outcome) noexcept {
            std::holds_alternative<InstancePlaced>(outcome);
 }
 
+std::size_t countChanges(std::span<const Step> steps) {
+    return static_cast<std::size_t>(std::ranges::count_if(
+        steps, [](const Step& step) { return step.result && isChange(*step.result); }));
+}
+
 std::optional<std::string> notInList(const Operation& operation) {
     if (std::holds_alternative<Undo>(operation)) {
         return "Undo cannot be in a list, because it reaches back to changes before it.";
@@ -443,6 +448,12 @@ Result SceneOperations::addLoaded(const Loading& loading, std::shared_ptr<const 
 }
 
 void SceneOperations::startUndo() {
+    const auto& only = std::get<Undo>(active_->steps.back().operation).only;
+    if (only && *only != editor_->newestStep()) {
+        finish(core::makeError(core::ErrorCode::InvalidArgument,
+                               "Nothing was taken back: something else was changed after it."));
+        return;
+    }
     undone_.reset();
     movement_.reset();  // the next movement is a new step
     continueUndo(std::nullopt);

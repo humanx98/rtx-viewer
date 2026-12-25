@@ -9,6 +9,7 @@
 #include "render/device_info.hpp"
 #include "render/device_selection.hpp"
 #include "scene/names.hpp"
+#include "ui/layout.hpp"
 #include "viewport/vulkan/vulkan_viewport.hpp"
 
 #include <GLFW/glfw3.h>
@@ -66,10 +67,15 @@ Application::~Application() {
 }
 
 float Application::aspectRatio() const noexcept {
-    if (viewportSize_.x == 0 || viewportSize_.y == 0) {
+    if (pictureSize_.x == 0 || pictureSize_.y == 0) {
         return kDefaultAspect;
     }
-    return static_cast<float>(viewportSize_.x) / static_cast<float>(viewportSize_.y);
+    return pictureFree_ * static_cast<float>(pictureSize_.x) / static_cast<float>(pictureSize_.y);
+}
+
+render::CameraData Application::viewCamera() const {
+    return render::makeCameraData(camera_, aspectRatio() / pictureFree_,
+                                  ui::pictureShift(pictureFree_));
 }
 
 std::span<const render::DeviceInfo>
@@ -385,6 +391,7 @@ int Application::run(std::span<const std::filesystem::path> objPaths,
             performViewportRebuild();
         }
         waitWhilePaused();
+        mainWindow_.prepare(viewport_->uiScale());
         if (!viewport_->beginFrame()) {
             assistant_->update(false, true);  // a minimised window ends the recording
             if (state_ == State::Switching) {
@@ -441,8 +448,6 @@ void Application::setPaused(bool paused) {
 
 ui::UiState Application::uiState() const {
     ui::UiState state;
-    state.backendName = renderer_ ? renderer_->name() : std::string_view{"Vulkan RT pipeline"};
-    state.gpuName = renderer_ ? std::string_view{renderer_->device().name} : "none";
     state.meshCount = scene_.meshes().size();
     state.instanceCount = scene_.instances().size();
     if (state_ == State::Loading && load_ != nullptr) {
@@ -467,31 +472,16 @@ ui::UiState Application::uiState() const {
         }
         state.switchingToName = name;
     }
-    state.backends = backends_;
-    state.activeBackend = activeBackend_;
-    state.rendererDevices = rendererDevices_;
-    if (activeBackend_) {
-        state.activeRendererDevice = deviceId_;
-    }
-    state.viewportBackendName = "Vulkan";
-    state.viewportDevices = viewportDevices_;
-    state.activeViewportDevice = viewport_->presentDeviceId();
-    state.vsync = viewport_->vsync();
     state.paused = pause_.paused();
     if (state_ == State::RebuildingViewport && pendingViewportDevice_) {
-        for (const render::DeviceCandidate& c : state.viewportDevices) {
+        for (const render::DeviceCandidate& c : viewportDevices_) {
             if (c.info.id == *pendingViewportDevice_) {
                 state.rebuildingViewportName = c.info.name;
             }
         }
     }
-    state.interop = framePath_.availability();
-    state.interopState = framePath_.userState();
-    state.frameConfig = framePath_.configuration();
-    state.interopPossible = framePath_.sameGpu();
-    state.interopControlsEnabled =
-        state_ == State::Idle && renderer_ != nullptr && framePath_.sameGpu();
-    state.openEnabled = state_ == State::Idle || state_ == State::NoDevice;
+    state.newestChange = operations_->newestChange();
+    state.settings = [this] { return operations::describeSettings(viewer_->settings()); };
     return state;
 }
 
@@ -513,33 +503,62 @@ void Application::frame(float dtSeconds) {
         const double n = phases_.frames > 0 ? static_cast<double>(phases_.frames) : 1.0;
         core::logInfo("stats: {} avg {:.3f} ms fps {:.1f} | cpu per frame: render {:.2f} ms, "
                       "upload {:.2f} ms, ui+present {:.2f} ms, longest frame {:.1f} ms | path {}",
-                      state.backendName, state.stats.avgGpuMs, state.stats.fps, phases_.render / n,
-                      phases_.upload / n, phases_.other / n, phases_.longest,
+                      renderer_ ? renderer_->name() : "none", state.stats.avgGpuMs, state.stats.fps,
+                      phases_.render / n, phases_.upload / n, phases_.other / n, phases_.longest,
                       render::describe(framePath_.configuration()));
         phases_ = PhaseTimes{};
     }
-    const ui::UiActions actions =
-        mainWindow_.draw(state, messages_, [&] { viewport_->drawFrame(); });
-    drawAssistant();
-    viewportSize_ = actions.viewportContentSize;
+    const ui::UiActions actions = mainWindow_.draw(state,
+                                                   {.assistant = assistant_.get(),
+                                                    .responder = &responder_,
+                                                    .setup = languageSetup_.get(),
+                                                    .sentences = sentenceChat_.get(),
+                                                    .claude = claudeChat_.get(),
+                                                    .external = externalAccess_.get()},
+                                                   messages_, [&] { viewport_->drawFrame(); });
+    updateAssistants();
+    if (state_ == State::Idle && pendingPaths_.empty() &&
+        voiceTest_.update(*assistant_, glfwGetTime())) {
+        viewport_->requestClose();
+    }
+    pictureSize_ = actions.pictureSize;
+    if (pictureFree_ != actions.pictureFree) {
+        pictureFree_ = actions.pictureFree;
+        pause_.invalidate();  // the picture moves with the panel
+    }
 
+    carryOut(actions);
+    runSwitchTests();
+    if ((state_ == State::Idle || state_ == State::NoDevice) && !pendingPaths_.empty()) {
+        openModel(std::move(pendingPaths_.front()), LoadPurpose::CommandLine);
+        pendingPaths_.pop_front();
+    }
+    updateOperations();
+    if (state_ == State::Idle) {
+        renderScene(actions, dtSeconds);
+    } else {
+        unsignalledRead_ = true;
+    }
+}
+
+void Application::carryOut(const ui::UiActions& actions) {
     if (actions.quitRequested) {
         viewport_->requestClose();
     }
-    if (actions.requestedVsync) {
-        changeByHand(operations::VsyncValue{.on = *actions.requestedVsync});
+    if (actions.setting) {
+        changeByHand(*actions.setting);
     }
-    if (actions.requestedPause) {
-        changeByHand(operations::PauseValue{.paused = *actions.requestedPause});
-    }
-    if (actions.requestedInteropState && state_ == State::Idle) {
-        changeByHand(operations::FramePathValue{.choices = *actions.requestedInteropState});
+    if (actions.operation) {
+        runByHand(*actions.operation);
     }
     if (actions.openRequested && (state_ == State::Idle || state_ == State::NoDevice)) {
         beginLoad();
     }
-    std::optional<render::BackendId> requestedBackend = actions.requestedBackend;
-    if (!requestedBackend && switchTestRemaining_ > 0 && state_ == State::Idle && activeBackend_ &&
+}
+
+void Application::runSwitchTests() {
+    std::optional<render::BackendId> requestedBackend;
+    if (switchTestRemaining_ > 0 && state_ == State::Idle && activeBackend_ &&
         scriptedSceneReady()) {
         // Next supported backend after the active one in list order, wrapping around.
         const std::size_t count = backends_.size();
@@ -566,14 +585,10 @@ void Application::frame(float dtSeconds) {
             changeByHand(
                 operations::RendererValue{.backend = *requestedBackend, .device = *device});
         }
-    } else if (actions.requestedRendererDevice && activeBackend_) {
-        changeByHand(operations::RendererValue{.backend = *activeBackend_,
-                                               .device = *actions.requestedRendererDevice});
     }
-    std::optional<std::uint32_t> requestedViewportDevice = actions.requestedViewportDevice;
-    if (!requestedViewportDevice && viewportSwitchTestRemaining_ > 0 &&
-        (state_ == State::Idle || state_ == State::NoDevice) && scriptedSceneReady() &&
-        switchTestRemaining_ == 0) {
+    std::optional<std::uint32_t> requestedViewportDevice;
+    if (viewportSwitchTestRemaining_ > 0 && (state_ == State::Idle || state_ == State::NoDevice) &&
+        scriptedSceneReady() && switchTestRemaining_ == 0) {
         for (const render::DeviceCandidate& c : viewportDevices_) {
             if (c.selectable && c.info.id != viewport_->presentDeviceId()) {
                 requestedViewportDevice = c.info.id;
@@ -588,30 +603,6 @@ void Application::frame(float dtSeconds) {
     }
     if (requestedViewportDevice) {
         changeByHand(operations::ViewportGpuValue{.device = *requestedViewportDevice});
-    }
-    if ((state_ == State::Idle || state_ == State::NoDevice) && !pendingPaths_.empty()) {
-        openModel(std::move(pendingPaths_.front()), LoadPurpose::CommandLine);
-        pendingPaths_.pop_front();
-    }
-    updateOperations();
-    if (state_ == State::Idle) {
-        renderScene(actions, dtSeconds);
-    } else {
-        unsignalledRead_ = true;
-    }
-}
-
-void Application::drawAssistant() {
-    assistantPanel_.draw({.assistant = assistant_.get(),
-                          .responder = &responder_,
-                          .setup = languageSetup_.get(),
-                          .sentences = sentenceChat_.get(),
-                          .claude = claudeChat_.get(),
-                          .external = externalAccess_.get()});
-    updateAssistants();
-    if (state_ == State::Idle && pendingPaths_.empty() &&
-        voiceTest_.update(*assistant_, glfwGetTime())) {
-        viewport_->requestClose();
     }
 }
 
@@ -648,9 +639,14 @@ void Application::setUpOperations() {
     responder_ = startResponder();
     externalAccess_ = std::make_unique<mcp::ExternalAccess>(
         *operations_, *sceneTools_, externalAccessConfig(),
-        [answer](const mcp::Finished& finished) {
+        [this, answer](const mcp::Finished& finished) {
             assistant::Reply reply = assistant::describe(finished);
             reply.blocks.insert(reply.blocks.begin(), "From another Claude Code session:");
+            if (const std::size_t count = operations::countChanges(finished.steps);
+                count > 0 && finished.problem.empty()) {
+                reply.changes =
+                    assistant::Changes{.count = count, .mark = operations_->newestChange()};
+            }
             answer(std::move(reply));
         });
     allowExternalAccess(*externalAccess_);
@@ -666,8 +662,8 @@ void Application::setUpOperations() {
             return refusal;
         }
         if (!languageSetup_->ready()) {
-            return "Sentences need a language model; it can be downloaded below. Commands with / "
-                   "work without it";
+            return "Sentences need a language model; download it in Controls, "
+                   "Voice and Claude. Commands with / work without it";
         }
         auto refusal = sentenceChat_->refusal(text);
         if (!refusal) {
@@ -878,8 +874,7 @@ void Application::refreshFramePath() {
     const std::string key = std::format("{}|{}|{}", renderer_->name(), renderer_->device().name,
                                         viewportDevice != nullptr ? viewportDevice->name : "");
     pause_.invalidate();  // the viewport loses its frame
-    framePath_.refresh(renderer_.get(), *viewport_, render::makeCameraData(camera_, aspectRatio()),
-                       sameGpu, key);
+    framePath_.refresh(renderer_.get(), *viewport_, viewCamera(), sameGpu, key);
     // Required levels (--frame-path gpu, --frame-sync semaphore, --frames-in-flight 2) are
     // checked once, at startup; later device or backend changes fall back like `auto`.
     if (!framePathRequirementsChecked_) {
@@ -1043,10 +1038,9 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
         }
     }
 
-    const render::Extent2D extent{.width = actions.viewportContentSize.x,
-                                  .height = actions.viewportContentSize.y};
+    const render::Extent2D extent{.width = actions.pictureSize.x, .height = actions.pictureSize.y};
     if (extent.pixelCount() == 0) {
-        return;  // collapsed / hidden panel: rendering pauses
+        return;
     }
     if (!pause_.takeFrame(extent)) {
         unsignalledRead_ = true;
@@ -1054,7 +1048,7 @@ void Application::renderScene(const ui::UiActions& actions, float dtSeconds) {
         return;
     }
 
-    const render::CameraData cameraData = render::makeCameraData(camera_, aspectRatio());
+    const render::CameraData cameraData = viewCamera();
     if (renderOnGpuPath(cameraData, extent)) {
         if (pause_.paused()) {
             presentPendingFrame();

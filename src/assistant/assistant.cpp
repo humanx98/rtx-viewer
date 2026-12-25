@@ -78,6 +78,15 @@ bool Assistant::deliver(const std::string& message, std::vector<Phrase>& phrases
     return true;
 }
 
+void Assistant::markUndone(std::uint64_t mark) {
+    for (ChatEntry& entry : history_) {
+        if (auto* reply = std::get_if<Reply>(&entry);
+            reply != nullptr && reply->changes && reply->changes->mark == mark) {
+            reply->changes->undone = true;
+        }
+    }
+}
+
 speech::Engine Assistant::engine() const {
     const speech::ModelInfo& model = models_[model_];
     return {.modelFile = config_.modelDirectory / model.fileName(),

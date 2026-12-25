@@ -125,7 +125,10 @@ struct FrameObject {
     std::string object;
 };
 struct ResetCamera {};
-struct Undo {};
+struct Undo {
+    // Only when this is the newest change, see SceneOperations::newestChange().
+    std::optional<std::uint64_t> only = std::nullopt;
+};
 
 // --- Files ---
 // A new PNG of the Viewport in the folder for snapshots; nothing that undo takes back.

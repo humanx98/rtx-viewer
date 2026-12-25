@@ -64,6 +64,7 @@ void ClaudeChat::run(std::string_view message, std::string_view model) {
     group_ = operations_->newGroup();
     running_ = 0;
     changes_ = 0;
+    undid_ = false;
     looks_.clear();
     text_.clear();
     retrying_ = false;
@@ -120,7 +121,15 @@ void ClaudeChat::finish(Reply reply) {
             line += std::format(" and {} more", looks_.size() - kShownLooks);
         }
         looks_.clear();
-        answer_(plain(std::move(line)));
+        Reply looked = plain(std::move(line));
+        looked.turn = number_;
+        looked.detail = true;
+        answer_(std::move(looked));
+    }
+    reply.turn = number_;
+    if (changes_ > 0) {
+        reply.changes =
+            Changes{.count = changes_, .mark = undid_ ? 0 : operations_->newestChange(group_)};
     }
     answer_(std::move(reply));
 }
@@ -240,13 +249,17 @@ void ClaudeChat::finishedCall(std::uint64_t message, const std::string& tool,
             continue;
         }
         changing = true;
+        undid_ = undid_ || (present && std::holds_alternative<operations::Undo>(step.operation));
         if (present && finished.problem.empty() && step.result &&
             operations::isChange(*step.result)) {
             ++changes_;
         }
     }
     if (changing) {
-        answer_(describe(finished));
+        Reply reply = describe(finished);
+        reply.turn = message;
+        reply.detail = true;
+        answer_(std::move(reply));
     }
 }
 

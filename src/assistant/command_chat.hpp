@@ -13,7 +13,8 @@ class CommandChat {
 public:
     using Answer = std::function<void(Reply)>;
 
-    // `operations` and whatever `answer` uses must outlive the operations that are still queued.
+    // `operations` must outlive this object, and both what `answer` uses and this object the
+    // operations that are still queued.
     CommandChat(operations::SceneOperations& operations, Answer answer);
 
     // `text` starts with `/`. The answer may come later: scene operations wait for loading models.

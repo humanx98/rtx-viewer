@@ -296,6 +296,7 @@ void SceneEditor::shortenHistory() {
     for (std::size_t steps = undoSteps(); steps > kUndoDepth; --steps) {
         // A group is never taken back in part.
         const UndoGroup oldest = history_.front().group;
+        newestForgotten_ = std::max(newestForgotten_, oldest);
         do {
             history_.pop_front();
         } while (oldest != kNoGroup && !history_.empty() && history_.front().group == oldest);
@@ -332,6 +333,23 @@ std::size_t SceneEditor::undoSteps() const noexcept {
         previous = step.group;
     }
     return steps;
+}
+
+std::uint64_t SceneEditor::newestStepOf(UndoGroup group) const noexcept {
+    if (group == kNoGroup || group <= newestForgotten_ || history_.empty() ||
+        history_.back().group != group) {
+        return 0;
+    }
+    // Steps of others can be between those of the group; undo stops there.
+    bool interrupted = false;
+    for (const UndoStep& step : history_ | std::views::reverse) {
+        if (step.group != group) {
+            interrupted = true;
+        } else if (interrupted) {
+            return 0;
+        }
+    }
+    return history_.back().number;
 }
 
 SceneEditor::Status SceneEditor::insert(SceneMesh mesh,

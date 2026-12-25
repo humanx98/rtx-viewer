@@ -49,6 +49,8 @@ public:
     // Since the message was sent.
     [[nodiscard]] double seconds() const;
     [[nodiscard]] bool retrying() const noexcept { return retrying_; }
+    // The number of the present or last message, as in Reply::turn.
+    [[nodiscard]] std::uint64_t turn() const noexcept { return number_; }
     // What Claude is writing at the moment.
     [[nodiscard]] const std::string& text() const noexcept { return text_; }
 
@@ -86,6 +88,7 @@ private:
     scene::UndoGroup group_{0};
     std::size_t running_{0};  // calls
     std::size_t changes_{0};
+    bool undid_{false};               // Claude has used undo
     std::vector<std::string> looks_;  // what was read, as commands
     std::string text_;
     bool retrying_{false};

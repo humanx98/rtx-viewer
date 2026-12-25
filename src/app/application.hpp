@@ -24,7 +24,6 @@
 #include "scene/obj_mesh_loader.hpp"
 #include "scene/scene.hpp"
 #include "scene/scene_editor.hpp"
-#include "ui/assistant_panel.hpp"
 #include "ui/main_window.hpp"
 #include "ui/messages.hpp"
 #include "viewport/viewport.hpp"
@@ -75,7 +74,10 @@ private:
     resolveDeviceOption(std::span<const render::DeviceCandidate> candidates,
                         const std::string& text, std::string_view useVerb);
     void frame(float dtSeconds);
-    void drawAssistant();
+    // What the user has clicked or pressed.
+    void carryOut(const ui::UiActions& actions);
+    // Scripted switches of backend and viewport GPU, one at a time.
+    void runSwitchTests();
     // Connects the chat with the operations on the scene.
     void setUpOperations();
     // Lets everybody who answers in the chat go on.
@@ -136,11 +138,15 @@ private:
     static constexpr std::string_view kMinimized =
         "The viewport GPU cannot be changed while the window is minimized.";
     [[nodiscard]] std::unique_ptr<operations::Viewer> createViewerPort();
-    // A click in the Stats panel; undo can take it back.
+    // A click in the panel; undo can take it back.
     void changeByHand(const operations::SettingValue& value);
+    void runByHand(operations::Operation operation);
     // A switch or rebuild has ended: tells who has asked for it.
     void settingDone(std::expected<void, core::Error> result);
+    // Of the part of the picture that the panel leaves free; what is framed has to fit there.
     [[nodiscard]] float aspectRatio() const noexcept;
+    // The camera for the whole picture, with its target in the middle of the free part.
+    [[nodiscard]] render::CameraData viewCamera() const;
 
     bool glfwInitialized_{false};
     bool dialogsInitialized_{false};
@@ -173,7 +179,6 @@ private:
     ui::MessageLog messages_;
     ui::MainWindow mainWindow_;
     std::unique_ptr<assistant::Assistant> assistant_;
-    ui::AssistantPanel assistantPanel_;
     VoiceTest voiceTest_;
 
     State state_{State::Idle};
@@ -181,7 +186,8 @@ private:
     std::unique_ptr<ModelLoad> load_;
     LoadPurpose loadPurpose_{LoadPurpose::FileOpen};
     std::deque<std::filesystem::path> pendingPaths_;  // command-line models not loaded yet
-    glm::uvec2 viewportSize_{0};
+    glm::uvec2 pictureSize_{0};
+    float pictureFree_{1.0F};  // the part from the left that the panel does not hide
     double lastTime_{0.0};
 
     // Backends and devices: the active renderer is {activeBackend_, deviceId_}; the device list

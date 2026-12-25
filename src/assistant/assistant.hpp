@@ -10,6 +10,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -77,6 +78,8 @@ public:
     using SentenceHandler = std::function<std::optional<std::string>(std::string_view)>;
     void onSentence(SentenceHandler handler) { sentenceHandler_ = std::move(handler); }
     void addReply(Reply reply) { history_.emplace_back(std::move(reply)); }
+    // The changes with this mark were taken back with the button of their reply.
+    void markUndone(std::uint64_t mark);
 
     // --- Voice input ---
     [[nodiscard]] bool canRecord() const;

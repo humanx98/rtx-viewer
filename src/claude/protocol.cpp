@@ -109,7 +109,7 @@ namespace json = core::json;
 
 constexpr std::string_view kSignIn =
     "Open a terminal, run claude, sign in with /login and send the message again. Or choose the "
-    "local model below.";
+    "local model in Controls, Voice and Claude.";
 
 }  // namespace
 

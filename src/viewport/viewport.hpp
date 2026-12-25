@@ -55,6 +55,9 @@ public:
     // Renders the UI (including the frame) and presents to the window surface.
     [[nodiscard]] virtual std::expected<void, core::Error> endFrame() = 0;
 
+    // How much larger than at 100 % the UI has to be drawn. Can change while the window is open.
+    [[nodiscard]] virtual float uiScale() const = 0;
+
     // Name of the GPU used for presentation (for diagnostics).
     [[nodiscard]] virtual std::string_view presentDeviceName() const = 0;
 
@@ -67,8 +70,8 @@ public:
     [[nodiscard]] virtual std::uint32_t presentDeviceId() const = 0;
 
     // Rebuilds presentation (device, swapchain, UI renderer backend, frame buffers) on
-    // `deviceId`. MUST be called outside a frame. The window, its size and the UI context (dock
-    // layout) are kept. On failure the previous device is restored and the error returned; if
+    // `deviceId`. MUST be called outside a frame. The window, its size and the UI context
+    // are kept. On failure the previous device is restored and the error returned; if
     // restoring fails too, `fatal` is set and the viewport is unusable.
     struct SetDeviceError {
         core::Error error;

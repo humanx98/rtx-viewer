@@ -32,6 +32,7 @@ add_executable(rtx_unit_tests
     unit/claude_chat_tests.cpp
     unit/operation_list_tests.cpp
     unit/viewer_control_tests.cpp
+    unit/ui_tests.cpp
 )
 target_link_libraries(rtx_unit_tests PRIVATE
     rtx_core
@@ -44,6 +45,7 @@ target_link_libraries(rtx_unit_tests PRIVATE
     rtx_mcp
     rtx_claude
     rtx_assistant
+    rtx_ui_logic
     Catch2::Catch2WithMain
 )
 # Stands in for Claude Code: needs neither an account nor the network.

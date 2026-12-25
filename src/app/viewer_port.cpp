@@ -2,6 +2,7 @@
 // (specs/013-viewer-control/plan.md).
 
 #include "app/application.hpp"
+#include "core/path_text.hpp"
 #include "core/png.hpp"
 #include "render/backend_registry.hpp"
 #include "render/device_selection.hpp"
@@ -49,7 +50,7 @@ public:
 
     [[nodiscard]] std::expected<operations::Picture, core::Error> takePicture() override {
         constexpr render::Extent2D kWithoutViewport{.width = 1280, .height = 720};
-        const glm::uvec2 size = app_->viewportSize_;
+        const glm::uvec2 size = app_->pictureSize_;
         const render::Extent2D extent = size.x > 0 && size.y > 0
                                             ? render::Extent2D{.width = size.x, .height = size.y}
                                             : kWithoutViewport;
@@ -172,6 +173,35 @@ void Application::changeByHand(const operations::SettingValue& value) {
     }
 }
 
+void Application::runByHand(operations::Operation operation) {
+    const auto* undo = std::get_if<operations::Undo>(&operation);
+    const std::uint64_t mark = undo != nullptr ? undo->only.value_or(0) : 0;
+    operations_->submit(std::move(operation), [this, mark](const operations::Result& result) {
+        if (!result) {
+            messages_.add(result.error().message);
+            return;
+        }
+        if (const auto* saved = std::get_if<operations::SnapshotSaved>(&*result);
+            saved != nullptr) {
+            messages_.showNote("Saved " + core::utf8(saved->path.parent_path().filename() /
+                                                     saved->path.filename()));
+        } else if (const auto* undone = std::get_if<operations::ChangeUndone>(&*result);
+                   undone != nullptr) {
+            if (mark != 0) {
+                assistant_->markUndone(mark);
+            } else {
+                messages_.showNote("Taken back: " + undone->what);
+            }
+            for (const std::string& problem : undone->problems) {
+                messages_.add(problem);
+            }
+            if (undone->changedSource) {
+                messages_.showNote("A mesh came back with new content: its file has changed.");
+            }
+        }
+    });
+}
+
 void Application::settingDone(std::expected<void, core::Error> result) {
     const auto before = std::exchange(beforeChangeByHand_, std::nullopt);
     if (std::exchange(changedByOperation_, false)) {
@@ -205,7 +235,7 @@ std::expected<std::string, core::Error> Application::tracePicture(render::Extent
 
 std::expected<mcp::ToolResult, core::Error> Application::takeSnapshot() {
     constexpr float kLongestSide = 768.0F;
-    const float aspect = aspectRatio();
+    const float aspect = aspectRatio() / pictureFree_;
     const auto side = [](float length) {
         return static_cast<std::uint32_t>(std::max(1L, std::lround(length)));
     };

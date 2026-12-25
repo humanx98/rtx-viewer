@@ -1,7 +1,7 @@
 # rtx-viewer
 
 A C++23 desktop viewer for Linux and Windows, for comparing the ray tracing
-performance of several GPU backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a dockable viewport
+performance of several GPU backends on identical scenes. It loads Wavefront OBJ meshes, shows them in a window that is all picture,
 rendered as world-space surface normals, lets you orbit (mouse) and move (WASD) the camera, and
 displays the GPU time of the ray dispatch for the active backend. Models are loaded, placed,
 repeated, hidden and deleted, the camera is moved and the settings are changed with text commands or with ordinary Ukrainian sentences, which a language model on
@@ -82,16 +82,16 @@ under `third_party/` (git submodules) is exempt.
 
 | Action | Effect |
 |--------|--------|
-| `File → Open OBJ…` (`Ctrl+O`) | Add an OBJ model to the scene |
-| Stats → Renderer | Pick the renderer backend (Vulkan RT pipeline / Vulkan ray query / HIPRT) and the GPU it runs on |
-| Stats → Viewport | Pick the GPU the window is presented from (the viewport backend is Vulkan only, for now) |
-| Stats → Viewport → VSync | Limit the frame rate to the display refresh (on by default) |
-| Stats → `Pause` / `Resume` | Stop rendering and continue it |
-| Left-drag in the Viewport | Orbit the camera |
-| `W` / `A` / `S` / `D` | Move forward / left / back / right |
-| Assistant → `Enter` or `Send` | Run the command in the input field (`/help`), or put its text into the history (`Shift+Enter`: new line) |
-| Assistant → hold `Hold to talk` | Record speech while the button is held; the text is added to the input field |
-| Assistant → `Send speech at once` | Send the recognised text when the button is released (off at every start); what is in the input field stays there |
+| `Chat` / `Controls` | What the panel shows; nothing is lost by switching |
+| Minus / `Panel` | Collapse the panel to one button and open it again |
+| Controls → Scene | `Open OBJ` (`Ctrl+O`) adds a model, `Undo` takes the last change back, `Clear` deletes all objects |
+| Controls → Camera | `Front`, `Side`, `Top`, and `Reset` to the view of the start |
+| Controls → Rendering | `Pause` / `Resume`, `Snapshot`, renderer, GPU, viewport GPU, [frame path](#gpu-frame-path), VSync, messages |
+| Controls → `Voice and Claude` | Who answers, and the settings of Claude, speech and the local model |
+| Left-drag in the picture | Orbit the camera |
+| `W` / `A` / `S` / `D` | Move forward / left / back / right, unless you are typing |
+| Chat → `Enter` or `Send` | Run the command (`/help`) or send the sentence (`Shift+Enter`: new line) |
+| Chat → hold the microphone | Record speech while the button is held; the text is added to the input field |
 | `Ctrl+Q` | Quit |
 
 `rtx-viewer [--backend vulkan-rt|vulkan-rq|hiprt] [--gpu <text>] [--viewport-gpu <text>] [model.obj ...]`
@@ -101,26 +101,29 @@ at startup, `--gpu` (or `RTX_VIEWER_GPU`) the renderer GPU and `--viewport-gpu` 
 case-insensitive substrings of the device name and must match exactly one device; otherwise a
 message explains why and the default is used.
 
-The **Renderer** section of the Stats panel has a backend radio group and, under it, the device
-list of the selected backend: discrete GPUs that meet the backend's requirements are selectable,
-integrated and incapable devices are listed disabled with the reason. Choosing a backend or a
-device re-creates the renderer with the scene re-added and the camera kept. The **Viewport**
-section has its own backend selector (Vulkan) and the list of devices that can present to the
+The picture fills the window. The panel floats over it at the right, and the camera shows its target in the middle of the part
+that stays free, so nothing is framed behind the panel. When less than a quarter of the window is free, the panel is not
+taken into account. The label at the top left has the frame rate and the trace time. An error appears in red under it for 15 seconds and
+stays under **Messages** in Controls. What is not possible at the moment is dimmed; hold the pointer over it to read why.
+
+**Renderer** picks the backend and **GPU** the device it runs on: discrete GPUs that meet the backend's requirements are
+selectable, integrated and incapable devices are listed dimmed with the reason. Choosing a backend or a
+device re-creates the renderer with the scene re-added and the camera kept. **Viewport GPU** lists the devices that can present to the
 window; choosing one rebuilds the presentation side (device, swapchain, UI backend) while the
 scene, camera and renderer stay. The renderer and the viewport may run on different GPUs; frames
 then travel through the CPU.
 
-The **VSync** checkbox of the Viewport section limits the frame rate to the refresh rate of the
+The **VSync** switch limits the frame rate to the refresh rate of the
 display (present mode FIFO). It is on by default and can be switched at any time. **Switch it off
 when you compare backends**: the frame rate is then unlimited (the first available of IMMEDIATE /
 MAILBOX), while with vsync the GPU is idle most of the time, may lower its clocks and then reports
 longer trace times.
 
-**Pause** at the top of the Stats panel stops rendering while you do not need it, so that the GPU is
+**Pause** stops rendering while you do not need it, so that the GPU is
 almost idle; the button then reads **Resume**. The last frame stays visible, mouse and keys do not move the camera,
-and no trace time or frame rate is shown. Everything else keeps working, including the Assistant: a change of the scene or the camera
+and no trace time or frame rate is shown. Everything else keeps working, including the chat: a change of the scene or the camera
 through the chat traces one new picture.
-A single new frame is rendered when the picture has to change: after resizing the Viewport, opening a
+A single new frame is rendered when the picture has to change: after resizing the window, opening or collapsing the panel, opening a
 model, changing the scene with a command or choosing another backend or GPU. The viewer always starts unpaused.
 
 Environment variables: `RTX_VIEWER_VSYNC=1|0` starts with vsync on or off (default: on);
@@ -135,17 +138,24 @@ fail or injects a run-time failure on the 100th GPU frame (fallback checks).
 backend in list order) and
 `RTX_VIEWER_VIEWPORT_SWITCH_TEST=<n>` n viewport device changes before the dump;
 `RTX_VIEWER_LOG_STATS=1` logs every stats refresh (scripted checks).
+`RTX_VIEWER_UI_SCALE=<factor>` (0.5 to 4) replaces the scaling of the display for text and controls, and
+`RTX_VIEWER_WINDOW=<width>x<height>` sets the size of the window at the start, in pixels.
 
-## Assistant panel
+## Chat
 
-The Assistant panel next to Stats is a text chat with voice input. A message that starts with `/` is a
+The panel opens on a text chat with voice input. A message that starts with `/` is a
 [scene command](#scene-commands); every other message is a [sentence](#sentences) for the language
 model on your machine, or a message to [Claude](#claude).
-The history is not saved.
+The history is not saved. Every message has a button that copies it.
 
-Hold **Hold to talk** while you speak and release it when you are done. The recording is recognised
+An answer that changed something ends with a line such as "3 changes" and `Undo`, which takes back exactly these changes. When
+anything else was changed after them, the button is dimmed; `/undo` still goes back step by step. For answers of Claude, the arrow in this line
+shows the commands.
+
+Hold the microphone button while you speak and release it when you are done. The recording is recognised
 on this machine and its text is added to the input field, where you can correct it before sending;
-nothing is sent by itself. Recordings under 0.3 s and recordings without speech are ignored, and a recording ends
+nothing is sent by itself, unless **Send speech at once** in `Voice and Claude` is on (off at every start; what is in the input field
+stays there). Recordings under 0.3 s and recordings without speech are ignored, and a recording ends
 after 120 s or when the window loses the focus. Audio is never stored and never leaves the machine.
 
 Voice input needs a speech model in `models/` (not in git). The panel offers to download
@@ -153,10 +163,10 @@ Voice input needs a speech model in `models/` (not in git). The panel offers to 
 of the system; Windows includes it, on Linux install the package `curl`. An interrupted download
 continues where it stopped. After that no network is needed. Other
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) models work too: put `ggml-<name>.bin` into
-`models/` and choose it under **Voice settings**. The model is loaded at the first use of the button
+`models/` and choose it as the **Speech model** in Controls, `Voice and Claude`. The model is loaded at the first use of the button
 and then stays in the memory of the chosen device; choosing another model or device frees it.
 
-**Voice settings** has the model, the device (the discrete GPU by default, other GPUs, the CPU) and
+The section also has the model, the device (the discrete GPU by default, other GPUs, the CPU) and
 the language (Ukrainian by default, English, or detection between these two). Russian is not
 supported: recognition cannot write the letters `ё ъ ы э`. When the GPU cannot load the model, the CPU
 is used and the panel says so.
@@ -175,7 +185,7 @@ FLAC) as if they were spoken and logs the result; the other variables are listed
 
 ### Sentences
 
-Messages without `/` go to Claude or to a local model; choose under the input field. **Claude** is selected at every
+Messages without `/` go to Claude or to a local model; choose under **Who answers** in Controls, `Voice and Claude`. **Claude** is selected at every
 start. Nothing is sent before your first message, the viewer never switches by itself, and commands with `/` need neither.
 
 ### The local model
@@ -205,7 +215,7 @@ the machine.
 The panel offers to download both parts once, with `curl` and `tar` of the system, checked by SHA-256:
 llama.cpp (30 MB, into `models/llama.cpp/`) and the model Gemma 4 E4B (5.2 GB, Apache-2.0, into
 `models/llm/`), which takes about 3 GB of video memory while it is loaded. Any other
-`*.gguf` file in `models/llm/` can be chosen under **Language model settings**, and so can the device (the discrete
+`*.gguf` file in `models/llm/` can be chosen as the **Local model** in `Voice and Claude`, and so can the device (the discrete
 GPU by default, other GPUs, the CPU). When the GPU cannot load the model, the CPU is used and the panel says
 so. How the model was chosen, with its results and limits, is in the
 [comparison](specs/011-language-model/model-comparison.md).
@@ -246,7 +256,7 @@ the disk. It has no other files, no commands, no web, none of your
 other MCP servers, and none of your settings, hooks or plugins of Claude Code. The process ends with each
 message, with **Stop** and with the viewer, also when the viewer crashes.
 
-**Claude settings** has the model (Haiku is the default; Sonnet and Opus use more of your limits), a new
+`Voice and Claude` has the model (Haiku is the default; Sonnet and Opus use more of your limits), a new
 conversation, and another check of the login. Environment variables: `RTX_VIEWER_ASSISTANT=local` (start with the local model),
 `RTX_VIEWER_CLAUDE_MODEL=<name>`, `RTX_VIEWER_CLAUDE=<path of the program>`.
 
@@ -255,7 +265,7 @@ conversation, and another check of the login. Environment variables: `RTX_VIEWER
 A Claude Code session of your own, in a terminal, can also look at the scene and change it, through the MCP server of the
 viewer. It is off at every start.
 
-1. Open **Other Claude Code sessions** in the panel and switch on **May look at this scene**, for questions and
+1. Find **Other Claude Code sessions** in Controls, `Voice and Claude`, and switch on **May look at this scene**, for questions and
    snapshots only, or **May change this scene**, which includes looking.
 2. Press **Copy the command**, run it once in a terminal, and start a new session with `claude`.
 3. Write, for example, "Постав Люсі на куб у вʼювері і зроби знімок".
@@ -272,7 +282,7 @@ The tools are in the [contract](specs/012-claude-assistant/contracts/mcp-tools.m
 
 ## Scene commands
 
-Type a command into the Assistant panel. No model is behind it: a wrong command changes nothing and
+Type a command into the chat. No model is behind it: a wrong command changes nothing and
 is answered with the correct usage.
 
 | Command | Effect |
@@ -304,7 +314,7 @@ is answered with the correct usage.
 | `/camera frame <object>`, `/camera reset` | Show all of an object from the present direction; the view of the start |
 | `/settings` | All settings with their possible values, frame rate and trace time |
 | `/set <setting> <value>`, `/pause`, `/resume` | Change a setting, see below |
-| `/snapshot [name]` | Save the picture of the Viewport as PNG in `snapshots/` |
+| `/snapshot [name]` | Save the picture as PNG in `snapshots/` |
 | `/undo` | Take the last change back: scene, camera or setting (up to 100) |
 
 A **mesh** is a loaded model, for example `lucy`; an **instance** is one appearance of it in the scene, for
@@ -317,19 +327,19 @@ its largest side is 2 units long; when others are at the same place, the answer 
 an instance around its centre, around the axes of the scene in the order X, Y, Z.
 
 A model that is loaded already is not loaded again: `/add mesh` points to `/add instance`, and
-`File → Open OBJ…` and the command line add an instance.
+`Open OBJ` and the command line add an instance.
 
-`/set` has the settings of the Stats panel, and both always agree: `pause`, `vsync`, `shared-buffer` and `shared-semaphore`
+`/set` has the settings of the Controls, and both always agree: `pause`, `vsync`, `shared-buffer` and `shared-semaphore`
 are `on` or `off`, `frames-in-flight` is `1` or `2`, `backend` is `vulkan-rt`, `vulkan-rq` or `hiprt`, and `gpu` and
 `viewport-gpu` take a part of the name, or `discrete` or `integrated`. What is not possible is refused with the
 reason. The viewport GPU cannot be changed while the window is minimized.
 
 `/undo` takes back the last change, whatever it was. One message is one step, also when it changed scene, camera and
 settings. Movements with mouse and keys with nothing else between them are one step, and so is each click in the
-Stats panel, or a model opened with `File → Open OBJ…`. The models of the command line stay. A setting that cannot be brought back is
+Controls, or a model opened with `Open OBJ`. The models of the command line stay. A setting that cannot be brought back is
 named and skipped. There is no redo, and the scene is not saved.
 
-A snapshot has the size of the Viewport and shows the scene only. Without a name it gets date and time. An existing file is
+A snapshot has the size of the window and shows the scene only, with the target of the camera in its middle. Without a name it gets date and time. An existing file is
 never replaced: the new one gets a number. The name cannot contain a folder. `snapshots/` is ignored by git, and `/undo`
 does not delete files.
 
@@ -374,15 +384,15 @@ HIPRT compiles its ray tracing kernels at first use and caches them in
 `build/<preset>/src/hiprt_cache` (next to the executable; delete the directory to force a
 recompilation). The first run on a machine takes about half a minute while the viewport shows
 `Compiling HIPRT kernels…`; later starts load the cache in about a second. HIPRT lists the HIP
-devices in the Renderer section; its default device is the physical GPU currently used by Vulkan,
+devices under GPU; its default device is the physical GPU currently used by Vulkan,
 recognised by its adapter LUID on Windows and its PCI address on Linux.
 
 ## GPU frame path
 
 By default every rendered frame travels renderer GPU buffer → CPU memory → viewport GPU buffer,
 which costs several milliseconds per frame. When the renderer and the viewport run on the same
-physical GPU, the viewer instead shares the frame on the GPU, in three layered levels shown in
-the **Frame path** section of the Stats panel, each with a checkbox and its availability:
+physical GPU, the viewer instead shares the frame on the GPU, in three layered levels shown
+under **Rendering** in the Controls, each with a switch and the reason when it is not available:
 
 1. **Shared frame buffer**: the renderer writes straight into the viewport's frame memory
    (Vulkan → Vulkan directly, HIPRT → Vulkan through HIP's external memory). The memory is shared
@@ -405,7 +415,7 @@ dispatch only) on every path; the handover is outside it.
 
 ## Comparing backends
 
-Measure trace times with vsync off (the VSync checkbox or `RTX_VIEWER_VSYNC=0`): a mostly idle
+Measure trace times with vsync off (the VSync switch or `RTX_VIEWER_VSYNC=0`): a mostly idle
 GPU may lower its clocks and report longer times (0.30 ms instead of 0.07 ms for the cube on an
 RX 6800M).
 

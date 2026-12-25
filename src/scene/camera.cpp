@@ -200,11 +200,10 @@ glm::mat4 OrbitCamera::view() const {
     return glm::lookAt(eye(), target, kWorldUp);
 }
 
-glm::mat4 OrbitCamera::projection(float aspect, float shift) const {
+glm::mat4 OrbitCamera::projection(float aspect) const {
     const float safeAspect = aspect > 0.0F ? aspect : 1.0F;
     glm::mat4 proj = glm::perspective(fovY, safeAspect, kNearPlane, kFarPlane);
     proj[1][1] *= -1.0F;  // Vulkan: NDC y points down
-    proj[2][0] = -shift;  // times z, and w is -z
     return proj;
 }
 

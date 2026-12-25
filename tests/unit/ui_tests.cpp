@@ -2,14 +2,11 @@
 #include "assistant/command_chat.hpp"
 #include "fake_mirror.hpp"
 #include "fake_viewer.hpp"
-#include "scene/camera.hpp"
 #include "ui/chat_view.hpp"
 #include "ui/layout.hpp"
 #include "ui/messages.hpp"
 
-#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <glm/glm.hpp>
 
 #include <cstdint>
 #include <string>
@@ -69,18 +66,17 @@ TEST_CASE("The panel is at the right with a margin around it", "[ui]") {
     CHECK(layout.panel.width == 256.0F);
     CHECK(layout.panel.height == 876.0F);
     CHECK(layout.freeWidth == 1320.0F);
-    CHECK(layout.pictureFree == Catch::Approx(0.825F));
+    CHECK(layout.textWidth == 1320.0F);
 
     const PanelLayout twice = layOut({.width = 3200.0F, .height = 1800.0F}, 2.0F, true);
     CHECK(twice.panel.width == 512.0F);
-    CHECK(twice.pictureFree == Catch::Approx(0.825F));
+    CHECK(twice.textWidth == 2640.0F);
 }
 
 TEST_CASE("Without the panel all of the picture is free", "[ui]") {
     const PanelLayout layout = layOut({.width = 1600.0F, .height = 900.0F}, 1.0F, false);
     CHECK(layout.freeWidth == 1600.0F);
-    CHECK(layout.pictureFree == 1.0F);
-    CHECK(pictureShift(layout.pictureFree) == 0.0F);
+    CHECK(layout.textWidth == 1600.0F);
 }
 
 TEST_CASE("The panel fits into small windows", "[ui]") {
@@ -89,34 +85,11 @@ TEST_CASE("The panel fits into small windows", "[ui]") {
         CHECK(layout.panel.width >= 1.0F);
         CHECK(layout.panel.x >= 0.0F);
         CHECK(layout.freeWidth >= 0.0F);
-        // Hardly anything is free: the camera uses all of the picture.
-        CHECK(layout.pictureFree == 1.0F);
+        // Hardly anything is free: texts use all of the picture.
+        CHECK(layout.textWidth == width);
     }
     CHECK(layOut({.width = 280.0F, .height = 1.0F}, 1.0F, true).panel.width == 256.0F);
     CHECK(layOut({.width = 280.0F, .height = 1.0F}, 1.0F, true).panel.height == 1.0F);
-}
-
-TEST_CASE("The target is in the middle of the free part and frames fit there", "[ui][camera]") {
-    const Size window{.width = 1600.0F, .height = 900.0F};
-    const float free = layOut(window, 1.0F, true).pictureFree;
-    const float whole = window.width / window.height;
-    rtx::scene::OrbitCamera camera;
-    camera.reset(whole * free);
-    const glm::mat4 clip = camera.projection(whole, pictureShift(free)) * camera.view();
-    const auto across = [&](const glm::vec3& point) {
-        const glm::vec4 p = clip * glm::vec4{point, 1.0F};
-        return p.x / p.w;
-    };
-    // -1 is the left edge of the window and 1 the right one.
-    CHECK(across(camera.target) == Catch::Approx(free - 1.0F).margin(1e-5));
-    for (const float x : {-1.0F, 1.0F}) {
-        for (const float y : {-1.0F, 1.0F}) {
-            for (const float z : {-1.0F, 1.0F}) {
-                CHECK(across({x, y, z}) > -1.0F);
-                CHECK(across({x, y, z}) < (2.0F * free) - 1.0F);
-            }
-        }
-    }
 }
 
 TEST_CASE("Errors stay in the list and leave the picture after a while", "[ui]") {

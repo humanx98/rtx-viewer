@@ -143,9 +143,8 @@ private:
     void runByHand(operations::Operation operation);
     // A switch or rebuild has ended: tells who has asked for it.
     void settingDone(std::expected<void, core::Error> result);
-    // Of the part of the picture that the panel leaves free; what is framed has to fit there.
+    // Of the whole picture; the panel lies over it and changes nothing.
     [[nodiscard]] float aspectRatio() const noexcept;
-    // The camera for the whole picture, with its target in the middle of the free part.
     [[nodiscard]] render::CameraData viewCamera() const;
 
     bool glfwInitialized_{false};
@@ -187,7 +186,6 @@ private:
     LoadPurpose loadPurpose_{LoadPurpose::FileOpen};
     std::deque<std::filesystem::path> pendingPaths_;  // command-line models not loaded yet
     glm::uvec2 pictureSize_{0};
-    float pictureFree_{1.0F};  // the part from the left that the panel does not hide
     double lastTime_{0.0};
 
     // Backends and devices: the active renderer is {activeBackend_, deviceId_}; the device list

@@ -235,7 +235,7 @@ std::expected<std::string, core::Error> Application::tracePicture(render::Extent
 
 std::expected<mcp::ToolResult, core::Error> Application::takeSnapshot() {
     constexpr float kLongestSide = 768.0F;
-    const float aspect = aspectRatio() / pictureFree_;
+    const float aspect = aspectRatio();
     const auto side = [](float length) {
         return static_cast<std::uint32_t>(std::max(1L, std::lround(length)));
     };

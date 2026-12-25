@@ -167,10 +167,9 @@ void MainWindow::Impl::drawPicture(const UiState& state, UiActions& actions,
     actions.pictureSize = {
         static_cast<std::uint32_t>(std::max(0.0F, std::floor(size.x * scale.x))),
         static_cast<std::uint32_t>(std::max(0.0F, std::floor(size.y * scale.y)))};
-    actions.pictureFree = layout_.pictureFree;
 
     const ImVec2 origin = ImGui::GetCursorScreenPos();
-    const ImVec2 free{layout_.pictureFree * size.x, size.y};
+    const ImVec2 free{layout_.textWidth, size.y};
     if (state.noDeviceMessage) {
         centeredText(origin, free, *state.noDeviceMessage, graphite::kText);
     } else {

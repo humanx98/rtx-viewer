@@ -8,13 +8,13 @@ Numbers refer to [quickstart.md](quickstart.md). "Mouse" is real mouse input sen
 
 | # | Check | Result |
 |---|-------|--------|
-| 1 | Build of `debug` and `release`; `ctest`; clang-format on the changed files; clang-tidy on `src` | no warnings; 301 of 301 in both; clean; clean after corrections, the corrected files checked again |
+| 1 | Build of `debug` and `release`; `ctest`; clang-format on the changed files; clang-tidy on `src` | no warnings; 300 of 300 in both; clean; clean after corrections, the corrected files checked again |
 | 2 | Screenshots, looked at | see [screenshots/](screenshots/); not every state at every scaling, see below |
 | 2 | Long names | an instance name without spaces breaks in the answer, a table scrolls sideways, model names end in "..." |
 | 3 | Mouse: `Chat` / `Controls`, minus, `Panel`, `Side`, `Clear`, `Undo`, `Snapshot`, `Pause`, renderer to HIPRT, shared buffer off, GPU list, `Voice and Claude` | work; `Clear` and `Side` taken back |
 | 4 | Drag from the panel over the picture; typing "wasd" in the chat; drag and `S` over the picture | the camera moves only for the last two |
 | 4 | `Ctrl+O`, a file chosen, `Ctrl+Q` | work |
-| 5 | Start, `/camera frame` with the panel open, 1000 x 650 and 700 x 480; collapse | the object is in the middle of the free area; collapsing moves the picture only |
+| 5 | Panel open and collapsed, 1200 x 800, same start; the pictures compared beside the panel (every second pixel) | no difference. The collapsed state came from a build that starts collapsed, not from a click |
 | 6 | Three backends with 1 and 2 frames in flight, each with 4 switches of the backend and 2 of the viewport; debug, validation layer | no message about the viewer; only the loader about layers of other programs |
 | 6 | Resize, minimise, restore while paused | new picture at once, the viewer goes on |
 | 7 | Changes through commands and Claude; `Undo` in the chat; camera moved in between; `Stop`; `Controls` while Claude works | right; the button is dimmed after another change; unsent text stays |
@@ -35,6 +35,8 @@ new version was also measured with a window of the old picture size.
 
 The middle column has a smaller window than the first one, so there is less to present as well. In the same window HIPRT is slower than
 before, because the picture has twice the pixels.
+
+The screenshots with a model and the frame rates are from the version that still moved the picture beside the panel.
 
 ## One unexplained exit
 

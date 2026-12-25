@@ -9,7 +9,6 @@
 #include "render/device_info.hpp"
 #include "render/device_selection.hpp"
 #include "scene/names.hpp"
-#include "ui/layout.hpp"
 #include "viewport/vulkan/vulkan_viewport.hpp"
 
 #include <GLFW/glfw3.h>
@@ -70,12 +69,11 @@ float Application::aspectRatio() const noexcept {
     if (pictureSize_.x == 0 || pictureSize_.y == 0) {
         return kDefaultAspect;
     }
-    return pictureFree_ * static_cast<float>(pictureSize_.x) / static_cast<float>(pictureSize_.y);
+    return static_cast<float>(pictureSize_.x) / static_cast<float>(pictureSize_.y);
 }
 
 render::CameraData Application::viewCamera() const {
-    return render::makeCameraData(camera_, aspectRatio() / pictureFree_,
-                                  ui::pictureShift(pictureFree_));
+    return render::makeCameraData(camera_, aspectRatio());
 }
 
 std::span<const render::DeviceInfo>
@@ -522,10 +520,6 @@ void Application::frame(float dtSeconds) {
         viewport_->requestClose();
     }
     pictureSize_ = actions.pictureSize;
-    if (pictureFree_ != actions.pictureFree) {
-        pictureFree_ = actions.pictureFree;
-        pause_.invalidate();  // the picture moves with the panel
-    }
 
     carryOut(actions);
     runSwitchTests();

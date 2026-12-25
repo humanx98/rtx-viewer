@@ -34,11 +34,9 @@ struct CameraData {
     glm::mat4 projInverse{1.0F};
 };
 
-// `shift`: where the target of the camera is across the picture, see OrbitCamera::projection().
-[[nodiscard]] inline CameraData makeCameraData(const scene::OrbitCamera& camera, float aspect,
-                                               float shift = 0.0F) {
+[[nodiscard]] inline CameraData makeCameraData(const scene::OrbitCamera& camera, float aspect) {
     return CameraData{.viewInverse = glm::inverse(camera.view()),
-                      .projInverse = glm::inverse(camera.projection(aspect, shift))};
+                      .projInverse = glm::inverse(camera.projection(aspect))};
 }
 
 // One appearance of a mesh that was added with Renderer::addMesh().

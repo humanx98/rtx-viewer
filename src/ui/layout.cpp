@@ -9,7 +9,7 @@ namespace rtx::ui {
 
 namespace {
 
-// An object squeezed into a strip that is narrower than this part of the window helps nobody.
+// A text squeezed into a strip that is narrower than this part of the window is not readable.
 constexpr float kLeastFree = 0.25F;
 
 }  // namespace
@@ -24,10 +24,8 @@ PanelLayout layOut(Size window, float scale, bool open) {
                     .width = width,
                     .height = std::max(1.0F, window.height - (2.0F * margin))};
     layout.freeWidth = open ? std::max(0.0F, layout.panel.x - margin) : window.width;
-    if (open && window.width > 0.0F) {
-        const float part = layout.freeWidth / window.width;
-        layout.pictureFree = part >= kLeastFree ? part : 1.0F;
-    }
+    layout.textWidth =
+        layout.freeWidth >= kLeastFree * window.width ? layout.freeWidth : window.width;
     return layout;
 }
 

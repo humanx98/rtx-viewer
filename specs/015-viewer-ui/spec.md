@@ -35,12 +35,12 @@ The user writes or says what should happen, sees the scene change in the whole w
 2. **Given** a setting changed through the chat, **Then** `Controls` shows the new value.
 3. **Given** a setting that is not possible, **Then** it is dimmed and the reason appears on hover.
 
-### User Story 3 - Nothing is hidden behind the panel (Priority: P2)
+### User Story 3 - The panel lies over the picture (Priority: P2)
 
 **Acceptance Scenarios**:
 
-1. **Given** the open panel, **When** the scene or an object is framed or the camera is reset, **Then** all of it is in the free area.
-2. **Given** the open panel, **When** the user orbits, **Then** the target of the camera stays in the middle of the free area.
+1. **When** the panel is opened or collapsed, **Then** the picture beside it does not change at all.
+2. **When** the scene or an object is framed or the camera is reset, **Then** it is in the middle of the window, with the panel open or collapsed.
 3. **Given** the pointer over the panel, **When** the user drags, scrolls or types, **Then** the camera does not move.
 
 ### User Story 4 - Readable on every display (Priority: P1)
@@ -69,7 +69,7 @@ The user writes or says what should happen, sees the scene change in the whole w
   is no longer shown; its text goes to the input field and is not sent.
 - **FR-004**: There is no menu bar. `Ctrl+O` and `Ctrl+Q` MUST work, also while text is being typed.
 - **FR-005**: Input over the panel MUST NOT move the camera.
-- **FR-006**: Framing, resetting and the fixed views MUST centre on the free area. Snapshots MUST show the scene as before, without the panel and centred.
+- **FR-006**: The panel MUST NOT influence the camera or the picture (changed after the user tried the first version, which moved the picture beside the panel). Snapshots MUST show the scene as before, without the panel and centred.
 - **FR-007**: What takes time on the GPU or in the background MUST be visible also when `Chat` is not.
 
 ### Chat

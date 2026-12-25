@@ -59,7 +59,6 @@ struct UiActions {
     bool openRequested{false};
     bool quitRequested{false};
     glm::uvec2 pictureSize{0};       // framebuffer pixels
-    float pictureFree{1.0F};         // PanelLayout::pictureFree
     scene::CameraInput cameraInput;  // zero unless it is meant for the picture
     std::optional<operations::SettingValue> setting;
     std::optional<operations::Operation> operation;

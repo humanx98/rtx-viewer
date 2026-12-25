@@ -8,7 +8,7 @@
 ## Phase 1: Foundation
 
 - [x] T001 Amend `.specify/memory/constitution.md` to 2.8.0
-- [x] T002 [P] Shift of the picture in `src/scene/camera.*`, `src/render/renderer.hpp`
+- [x] T002 [P] Shift of the picture in `src/scene/camera.*`, `src/render/renderer.hpp` (removed again, T015)
 - [x] T003 [P] Newest change and undo of one certain change in `src/scene/scene_editor.*`, `src/operations/`
 - [x] T004 [P] Scaling and window size in `src/viewport/`
 - [x] T005 [US4] Theme and widgets in `src/ui/imgui/`
@@ -26,4 +26,5 @@
 - [x] T011 [US4] Screenshots at all scalings, looked at and corrected
 - [x] T012 `README.md`
 - [x] T013 Validate on Windows: `validation.md`
+- [x] T015 [US3] The panel changes nothing in the picture: remove the shift
 - [ ] T014 Validate on Linux

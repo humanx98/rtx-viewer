@@ -101,9 +101,8 @@ at startup, `--gpu` (or `RTX_VIEWER_GPU`) the renderer GPU and `--viewport-gpu` 
 case-insensitive substrings of the device name and must match exactly one device; otherwise a
 message explains why and the default is used.
 
-The picture fills the window. The panel floats over it at the right, and the camera shows its target in the middle of the part
-that stays free, so nothing is framed behind the panel. When less than a quarter of the window is free, the panel is not
-taken into account. The label at the top left has the frame rate and the trace time. An error appears in red under it for 15 seconds and
+The picture fills the window. The panel lies over its right side and changes nothing in it: opening or
+collapsing the panel does not move the picture, and a wide object may reach under the panel. The label at the top left has the frame rate and the trace time. An error appears in red under it for 15 seconds and
 stays under **Messages** in Controls. What is not possible at the moment is dimmed; hold the pointer over it to read why.
 
 **Renderer** picks the backend and **GPU** the device it runs on: discrete GPUs that meet the backend's requirements are
@@ -123,7 +122,7 @@ longer trace times.
 almost idle; the button then reads **Resume**. The last frame stays visible, mouse and keys do not move the camera,
 and no trace time or frame rate is shown. Everything else keeps working, including the chat: a change of the scene or the camera
 through the chat traces one new picture.
-A single new frame is rendered when the picture has to change: after resizing the window, opening or collapsing the panel, opening a
+A single new frame is rendered when the picture has to change: after resizing the window, opening a
 model, changing the scene with a command or choosing another backend or GPU. The viewer always starts unpaused.
 
 Environment variables: `RTX_VIEWER_VSYNC=1|0` starts with vsync on or off (default: on);

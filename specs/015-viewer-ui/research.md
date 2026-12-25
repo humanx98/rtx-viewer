@@ -1,22 +1,14 @@
 # Research: Viewer UI with a Floating Panel
 
-## R1 Nothing behind the panel
+## R1 The panel and the picture
 
 | Way | Result |
 |-----|--------|
-| Move the target of the camera sideways when framing | the camera then orbits around a point beside the object, which swings behind the panel |
-| Render only the free area | the picture no longer fills the window |
-| **Shift the picture, like a shift lens** | chosen |
+| Shift the picture, so that the target is in the middle of the part beside the panel | first version; the picture jumps when the panel is opened or collapsed, and it looks as if the viewport changed |
+| **The panel lies over the picture and changes nothing** | chosen by the user |
 
-The projection gets an offset, so that the target of the camera is in the middle of the free area. The picture in the free area is exactly the
-one that a window of that size would show. Only the matrix changes, so all backends behave the same. `framed()` and the camera of the start use
-the proportions of the free area. Opening or collapsing the panel moves the picture sideways and nothing else; while paused, one
-new picture is traced.
-
-When less than a quarter of the window is free, the panel is ignored: an object squeezed into a narrow strip helps nobody.
-
-**Snapshots** stay without the shift and have the size of the whole picture. They contain everything that the free area shows, and the object is
-in the middle.
+The camera, framing and the picture do not know about the panel. A wide object can reach under it; collapsing the panel shows it. Only texts
+in the middle of the picture, such as "Compiling HIPRT kernels", are centred beside the panel.
 
 ## R2 `Undo` under a message
 
